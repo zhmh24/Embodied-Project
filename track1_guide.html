@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Track 1 Field Guide · LeRobot SO-101</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172929;
+      --muted: #425956;
+      --paper: #f7f6f0;
+      --surface: #fffffc;
+      --line: #cbd5cc;
+      --accent: #145d53;
+      --soft: #e4eee6;
+      --warn: #fbecd5;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.65 system-ui, sans-serif; }
+    a { color: var(--accent); text-underline-offset: .16em; }
+    a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+    .wrap { width: min(70rem, calc(100% - 3rem)); margin-inline: auto; }
+    header { background: #153b36; color: #fffdf2; padding: 3.15rem 0 3.45rem; }
+    header .wrap { display: grid; grid-template-columns: 1fr 15rem; gap: 2rem; align-items: end; }
+    .course { margin: 0 0 .65rem; font-size: .88rem; font-weight: 650; color: #caf0db; }
+    h1, h2 { font-family: Georgia, serif; font-weight: 500; letter-spacing: -.035em; line-height: 1.08; }
+    h1 { margin: 0; font-size: clamp(2.75rem, 6.6vw, 5.15rem); }
+    h2 { margin: 0 0 1rem; font-size: clamp(1.9rem, 4vw, 2.9rem); }
+    h3 { margin: 0 0 .45rem; font-size: 1.17rem; line-height: 1.25; }
+    p { margin: 0 0 .8rem; }
+    .lead { max-width: 57ch; margin: 1.15rem 0 0; color: #e5f2e7; font-size: 1.13rem; }
+    .deadline { border-left: 3px solid #9ed1ae; padding: .2rem 0 .2rem 1rem; }
+    .deadline span { color: #caf0db; font-size: .88rem; }
+    .deadline a { color: #fffdf2; display: block; font-size: 1.25rem; font-weight: 680; }
+    nav { border-bottom: 1px solid var(--line); background: var(--surface); }
+    nav .wrap { display: flex; flex-wrap: wrap; column-gap: 1.55rem; row-gap: .25rem; padding-block: .7rem; }
+    nav a { font-weight: 630; font-size: .92rem; }
+    main { padding-block: 1.65rem 3.65rem; }
+    section { padding-block: 1.85rem; border-bottom: 1px solid var(--line); scroll-margin-top: .75rem; }
+    section:last-child { border-bottom: 0; }
+    section > p { max-width: 76ch; }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85rem; margin: 1.15rem 0; }
+    .card { background: var(--surface); border: 1px solid var(--line); border-radius: .65rem; padding: 1.1rem; }
+    .card p:last-child, .note p:last-child { margin-bottom: 0; }
+    .label { font-size: .83rem; font-weight: 670; color: var(--accent); }
+    .zones { display: grid; grid-template-columns: repeat(3, 1fr); gap: .24rem; margin: .8rem 0; padding: .25rem; border: 1px solid var(--line); border-radius: .35rem; }
+    .zone { display: flex; flex-direction: column; justify-content: space-between; align-items: center; gap: .25rem; min-height: 3.25rem; padding: .26rem .15rem; background: var(--paper); color: var(--muted); font-size: .73rem; border-radius: .19rem; }
+    .zone.start { background: var(--soft); }
+    .blocks { display: flex; gap: .3rem; align-items: center; }
+    .block { display: grid; place-items: center; line-height: 1; width: 1.25rem; height: 1.25rem; border-radius: .18rem; color: white; font-size: .68rem; font-weight: 700; }
+    .red { background: #a33d36; }
+    .green { background: #30694a; }
+    .note { border-left: 3px solid #99641f; background: var(--warn); padding: .75rem 1rem; margin-block: 1rem; }
+    .note p { max-width: 85ch; }
+    .steps { list-style: none; padding: 0; }
+    .steps .card { border-top: 3px solid #79ac92; }
+    dl { display: grid; grid-template-columns: 10rem minmax(0, 1fr); gap: .55rem 1rem; margin-block: 1.25rem; }
+    dt { font-weight: 670; }
+    dd { margin: 0; }
+    li + li { margin-top: .36rem; }
+    .grid li + li { margin-top: 0; }
+    table { border-collapse: collapse; width: 100%; background: var(--surface); margin: 1rem 0; }
+    th, td { text-align: left; vertical-align: top; padding: .65rem .8rem; border-bottom: 1px solid var(--line); }
+    thead th { background: var(--soft); }
+    tbody th { width: 29%; }
+    tbody th, td { font-size: .94rem; }
+    .refs { font-size: .88rem; color: var(--muted); margin: .85rem 0 0; }
+    code { font: .9em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+    footer { border-top: 1px solid var(--line); padding-block: 1.4rem 2rem; color: var(--muted); font-size: .9rem; }
+    footer p { margin-bottom: .4rem; }
+    @media (max-width: 45rem) {
+      header .wrap, .grid { grid-template-columns: 1fr; }
+      header { padding-block: 2.45rem; }
+      .wrap { width: calc(100% - 2rem); }
+      dl { grid-template-columns: 1fr; gap: .1rem; }
+      dd + dt { margin-top: .55rem; }
+      th, td { padding: .5rem; }
+    }
+    @media print {
+      body, header, nav, .card, table { background: white; color: black; }
+      header { padding-block: .4rem; }
+      header .wrap { grid-template-columns: 1fr; gap: .5rem; }
+      header .lead, header .course, .deadline span, .deadline a { color: black; }
+      nav { display: none; }
+      .wrap { width: 100%; }
+      main, section { padding-block: .6rem; }
+      h2, h3 { break-after: avoid; }
+      .card, .note, tr { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <div>
+        <p class="course">Embodied Artificial Intelligence 2026 · Track 1</p>
+        <h1>LeRobot SO-101</h1>
+        <p class="lead">Build a virtual tabletop, teach a robot arm to manipulate blocks, and measure how well your controller works in simulation and on the course robot.</p>
+      </div>
+      <div class="deadline">
+        <span>Midterm written report</span>
+        <a href="#midterm"><time datetime="2026-12-02">December 2, 2026</time></a>
+      </div>
+    </div>
+  </header>
+  <nav aria-label="Guide sections">
+    <div class="wrap">
+      <a href="#tasks">Benchmark tasks</a>
+      <a href="#loop">The control loop</a>
+      <a href="#methods">Data and methods</a>
+      <a href="#hardware">Real robot</a>
+      <a href="#grading">Grading</a>
+      <a href="#midterm">Midterm plan</a>
+    </div>
+  </nav>
+  <main class="wrap">
+    <section id="tasks">
+      <h2>What are we building?</h2>
+      <p>SO-101 is a small robot arm with a gripper. The course tabletop has two follower arms that manipulate objects. A person can move matching leader arms to demonstrate a task. Your software replaces that person during evaluation by deciding what joint positions to command.</p>
+      <p>The benchmark rubric scores three simulation tasks separately. Each cube is 3 cm on a side. The shaded cells below show where cubes start, viewed from the arm bases. R means red and G means green.</p>
+      <div class="grid">
+        <article class="card">
+          <h3>Lift</h3>
+          <p class="label">Right arm</p>
+          <div class="zones" aria-hidden="true">
+            <div class="zone">Left</div><div class="zone">Middle</div><div class="zone start"><span>Right</span><span class="block red">R</span></div>
+          </div>
+          <p>Start the red cube in the right region. Grasp it and raise it at least <strong>5 cm above the tabletop</strong>.</p>
+        </article>
+        <article class="card">
+          <h3>Stack</h3>
+          <p class="label">Right arm</p>
+          <div class="zones" aria-hidden="true">
+            <div class="zone">Left</div><div class="zone">Middle</div><div class="zone start"><span>Right</span><span class="blocks"><span class="block red">R</span><span class="block green">G</span></span></div>
+          </div>
+          <p>Start both cubes in the right region. Place red centrally on top of green and let the stack settle in place.</p>
+        </article>
+        <article class="card">
+          <h3>Sort</h3>
+          <p class="label">Both arms</p>
+          <div class="zones" aria-hidden="true">
+            <div class="zone">Left</div><div class="zone start"><span>Middle</span><span class="blocks"><span class="block red">R</span><span class="block green">G</span></span></div><div class="zone">Right</div>
+          </div>
+          <p>Start both cubes in the middle region. Move each cube into its assigned outer region and let both settle.</p>
+        </article>
+      </div>
+      <aside class="note">
+        <p><strong>Confirm the Sort mapping with the TAs.</strong> Figure 6 shows green on the left and red on the right in the completed scene. Its legend assigns the shaded target areas to the opposite cube colors. It also helps to document which side you call “left” by fixing a tabletop coordinate frame.</p>
+      </aside>
+      <p>Use the handout’s tabletop diagram for the relative layout, dimensions, and robot base locations. A basic simulator can use plain surfaces and cubes with the documented dimensions and task logic. The supplement allows approximate real-world geometry.</p>
+      <p class="refs"><a href="project_announcement.pdf#page=2">Announcement §§4.1–4.2</a> · <a href="track1_details/track1_realworld_details.pdf#page=1">Real-world handout §§1–2, Figures 2–6</a></p>
+    </section>
+
+    <section id="loop">
+      <h2>How one episode works</h2>
+      <p>The <strong>environment</strong> is the simulator, scene, and rules that decide whether the task succeeded. The <strong>policy</strong> is the controller. It receives observations of the scene and chooses commands for the robot. An <strong>episode</strong> is one attempt, from the initial setup to the outcome or time limit.</p>
+      <ol class="grid steps">
+        <li class="card">
+          <h3>Reset the scene</h3>
+          <p><code>reset(seed)</code> returns the first observation after placing the arm and sampling valid cube positions in their starting region. A seed lets you repeat the same starting conditions.</p>
+        </li>
+        <li class="card">
+          <h3>Choose and apply an action</h3>
+          <p>The policy reads camera images, the task prompt, and the arm’s own joint readings. It chooses target joint positions. <code>step(action)</code> advances the scene and returns the next observation and episode status.</p>
+        </li>
+        <li class="card">
+          <h3>Check the result</h3>
+          <p>The evaluator checks a <strong>success predicate</strong>, a rule that returns true when the task is complete. Stop at success or the episode limit and record the result. Repeat using a list of evaluation seeds.</p>
+        </li>
+      </ol>
+      <p><strong>Proprioception</strong> means measurements of the robot’s own configuration, such as its current joint readings. A <strong>target joint position</strong> is what you want a joint to move to. The simulator can read the cube’s exact pose to score success. The deployable controller has to infer where the cube is from its allowed observations.</p>
+      <p>For each task, document the tabletop coordinate frame and scene coordinates, the distribution used to sample resets, the action interface, the success rule, the maximum episode length, and the evaluation seeds. Specify how you measure Lift height, how you judge whether Stack is centered, and how you decide whether the cubes have settled and are inside the Sort regions. The handouts leave those implementation tolerances open.</p>
+      <p>Calculate success rate as successful episodes divided by attempted episodes. For example, 12 successes in 20 seeded evaluation attempts would be 60%. Report the counts per task and include a representative success and failure, such as a grasp that slipped during Lift.</p>
+      <p class="refs"><a href="project_announcement.pdf#page=3">Announcement §§4.2–4.4</a> · <a href="https://gymnasium.farama.org/api/env/">Gymnasium environment API</a></p>
+    </section>
+
+    <section id="methods">
+      <h2>Where trajectories and policies come from</h2>
+      <p>A <strong>trajectory</strong> is the time-ordered log of an episode. It pairs observations with the actions taken, so you can replay the attempt, diagnose failures, or use it as an example for training. A successful demonstration is a trajectory where the robot achieves the goal.</p>
+      <dl>
+        <dt>Scripted controller</dt>
+        <dd>Write stages such as approach, close gripper, and raise. Inverse kinematics (IK) converts a desired gripper pose into joint positions. A simulator-only script can read exact cube poses to generate demonstrations and check the environment.</dd>
+        <dt>Imitation learning</dt>
+        <dd>Train a model to predict the demonstrator’s next action or short sequence of actions from what the robot can observe. Behavior cloning is the basic version of this approach.</dd>
+        <dt>Other methods</dt>
+        <dd>Reinforcement learning learns from rewards across attempts. Vision-based control estimates scene features from camera images and uses them to choose motions. The assignment also allows combining methods.</dd>
+      </dl>
+      <p>The supplement describes <strong>250 LeRobot-format demonstrations</strong> from the course: 50 Lift, 100 Stack, and 100 Sort. Real demonstrations can supply training data for a deployable policy. Plan separately for the rubric item that asks the team to collect trajectories on the three benchmark tasks. The local reference bundle contains examples and calibration materials. The course dataset location and exact field layout still need verification.</p>
+      <p>For data work, keep episode boundaries intact when splitting train and evaluation sets. Record where each trajectory came from, the camera and joint fields, and the action convention. Track every collection attempt when reporting a collection success rate, including failures that were filtered out of training.</p>
+      <p class="refs"><a href="project_announcement.pdf#page=3">Announcement §§4.2 and 4.4</a> · <a href="track1_details/track1_realworld_details.pdf#page=5">Real-world handout §§4 and 6</a></p>
+    </section>
+
+    <section id="hardware">
+      <h2>What has to work on the real robot?</h2>
+      <p>The course policy inputs are <strong>RGB images, a task prompt, and robot proprioception</strong>. The hardware takes target joint positions. You can use other control modes inside the simulator, such as gripper pose or velocity, and plan how to convert the deployable controller’s output to the hardware interface.</p>
+      <p>The rig has a front RGB camera and a wrist RGB camera on each arm. The course example uses front plus the active wrist for single-arm control, and front plus both wrists for dual-arm control. It returns six target values per arm per step, with left then right in the dual-arm action. It sends a short sequence of targets between policy calls.</p>
+      <p>The handout describes a policy action function and an optional reset. The example spells the method <code>get_action(observation)</code> and uses <code>observation["prompt"]</code>. The example and the handout leave some details to confirm with course staff, including the final state keys, joint ordering and units, and action sequence timing.</p>
+      <p>The front camera has noticeable lens distortion. This is one example of the <strong>sim-to-real gap</strong>: a policy trained on simulated observations may struggle when real camera geometry, lighting, or contacts differ. The handout describes one on-site session of about 30 minutes, tentatively in Week 14. Test logistics are expected after the midterm deadline.</p>
+      <p class="refs"><a href="track1_details/track1_realworld_details.pdf#page=4">Real-world handout §§3–5</a> · <a href="track1_details/track1_reference_scripts/scripts/dummy_eval.py">Reference evaluation script</a> · <a href="https://huggingface.co/docs/lerobot/so101">LeRobot SO-101 documentation</a></p>
+    </section>
+
+    <section id="grading">
+      <h2>How the work is scored</h2>
+      <p>The announcement assigns 5 points to the midterm written report, 10 to the in-class presentation, and 20 to the final written report, plus possible bonus points. Section 4.4 gives the following Track 1 grading reference for planning the final project.</p>
+      <table aria-label="Track 1 grading reference">
+        <thead><tr><th scope="col">Area</th><th scope="col">Evidence and thresholds</th><th scope="col">Points</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Simulation</th><td>One Gym-style environment each for Lift, Stack, and Sort.</td><td>3</td></tr>
+          <tr><th scope="row">Trajectory collection</th><td>One point per task where collection success exceeds 50%.</td><td>3</td></tr>
+          <tr><th scope="row">Deployable policy in simulation</th><td>Per task: below 20% earns 0, 20–50% earns 0.5, above 50% earns 1.</td><td>3</td></tr>
+          <tr><th scope="row">Real-robot evaluation</th><td>Subject to testing access. Per task: below 10% earns 0, 10–30% earns 0.5, above 30% earns 1.</td><td>3</td></tr>
+          <tr><th scope="row">Literature review</th><td>Relevant prior work for the self-defined task or method.</td><td>2</td></tr>
+          <tr><th scope="row">Self-defined task and method</th><td>Explain task complexity, method contribution, efficiency, generalization, success, and analysis. Examples of complexity include coordinated arms and longer task sequences.</td><td>6</td></tr>
+          <tr><th scope="row">Custom task deployment</th><td>Run the self-defined task on hardware if approved and feasible.</td><td>+2 bonus</td></tr>
+        </tbody>
+      </table>
+      <p>The benchmark is a practical starting point. If your team wants to cover the full rubric, reserve time for related work and a self-defined contribution. Section 4.1 allows a new method on a benchmark, while the six-point rubric item explicitly scores task complexity. Confirm how the TAs would grade a method-only extension before choosing that route.</p>
+      <p class="refs"><a href="project_announcement.pdf#page=1">Announcement milestone table</a> · <a href="project_announcement.pdf#page=3">Track 1 grading reference, pp. 3–4</a></p>
+    </section>
+
+    <section id="midterm">
+      <h2>What to have by December 2</h2>
+      <p>Submit one brief written report per four-person team. Aim for about <strong>one page</strong>, with a <strong>two-page maximum</strong>. The announcement recommends the official NeurIPS 2026 LaTeX template.</p>
+      <ul>
+        <li>State the selected topic and team members.</li>
+        <li>Give a detailed timeline for the work after the midterm.</li>
+        <li>Describe technical progress and any methods actually implemented.</li>
+        <li>Include preliminary visual or quantitative results.</li>
+      </ul>
+      <h3>A workable first week</h3>
+      <ol>
+        <li><strong>Nov 23–25.</strong> Agree on project scope and team owners, choose a simulator, and locate the demonstrations. Start with Lift because it uses one arm and a measurable height criterion.</li>
+        <li><strong>Nov 26–29.</strong> Aim for a rendered Lift scene and a seeded attempt from reset to outcome. Save a frame or clip, and if enough trials run, report the preliminary success count and denominator. Record what failed and where.</li>
+        <li><strong>Nov 30–Dec 1.</strong> Draft the report around the evidence you have. Assign dates for Stack, Sort, collection, policy evaluation, the proposed extension, and preparation for hardware.</li>
+      </ol>
+      <p>The local announcement specifies a written report for the midterm. Check any separate course-platform instructions for a repository hand-in. Keep the team repository ready to reproduce the evidence from the report.</p>
+      <p><strong>Later milestones.</strong> The December 30 presentation calls for experimental results and a demo video, plus methods, limitations, and team contributions. The January 6, 2027 final report covers the full workflow and failure analysis. The final ZIP includes source code, report, model checkpoints, configurations, and run instructions. Include the needed objects or scene assets for custom tasks.</p>
+      <p class="refs"><a href="project_announcement.pdf#page=1">Announcement §§1–3</a> · <a href="project_announcement.pdf#page=5">Announcement §6</a></p>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap">
+      <p>Course source links open the handouts and reference scripts from the local course bundle.</p>
+    </div>
+  </footer>
+</body>
+</html>
