@@ -9,10 +9,9 @@ from pathlib import Path
 import platform
 
 import numpy as np
-from PIL import Image
-
 from track1.front_cube import FrontCubeLocator
 from track1.lift import COURSE_URDF, JOINT_NAMES, LIFT_CLEARANCE, LiftEnv
+from track1.rollout_media import RolloutMedia
 from track1.scripted_lift import ScriptedLift
 
 
@@ -29,13 +28,7 @@ def run_attempt(env, controller, seed, cube_xy, media_dir, locator=None):
     info = initial
     outcome = "cube_not_localized" if estimate is None else "ik_unreachable"
     phase = "plan"
-    frames = []
-    if media_dir:
-        media_dir.mkdir()
-        views = env.render_cameras()
-        for view, image in views.items():
-            Image.fromarray(image).save(media_dir / f"initial_{view}.png")
-        frames.append(Image.fromarray(views["front"]).resize((320, 240)))
+    media = RolloutMedia(env, media_dir) if media_dir else None
 
     for waypoint in waypoints:
         phase = waypoint.phase
@@ -43,8 +36,8 @@ def run_attempt(env, controller, seed, cube_xy, media_dir, locator=None):
             _, _, terminated, truncated, info = env.step(waypoint.target)
             peak = max(peak, info["clearance_m"])
             grasped |= info["grasped"]
-            if media_dir and env.steps % 4 == 0:
-                frames.append(Image.fromarray(env.render()).resize((320, 240)))
+            if media:
+                media.record()
             if terminated or truncated:
                 break
         if terminated or truncated:
@@ -59,15 +52,8 @@ def run_attempt(env, controller, seed, cube_xy, media_dir, locator=None):
             outcome = "lost_grasp"
         else:
             outcome = "below_clearance_threshold"
-    if media_dir:
-        final = Image.fromarray(env.render())
-        final.save(media_dir / "final_front.png")
-        frames.append(final.resize((320, 240)))
-        duration = round(1000 * 4 * env.config.substeps / env.config.physics_hz)
-        frames[0].save(
-            media_dir / "attempt.gif", save_all=True, append_images=frames[1:],
-            duration=[duration] * (len(frames) - 1) + [1000], loop=0,
-        )
+    if media:
+        media.finish()
     return {
         "seed": seed,
         "initial_cube_position_m": position.tolist(),

@@ -3,8 +3,14 @@
 ## Current state
 
 - Team track: Embodied Artificial Intelligence 2026, Track 1, LeRobot SO-101. The course specifies four-person teams. Team names, owners, and the exact project title still need to be recorded.
-- 2026-11-23: Reviewed the project announcement, real-world supplement, and reference evaluation script. Created the beginner-facing [Track 1 guide](track1_guide.html). Simulator choice, dataset access, implementation, preliminary results, and robot testing are pending.
+- 2026-11-23: Reviewed the project announcement, real-world supplement, and reference evaluation script. Created the beginner-facing [Track 1 guide](track1_guide.html).
+- 2026-11-24: Implemented Lift and Stack in SAPIEN/Gymnasium. The Lift scripted and front-RGB baselines each passed 20/20 seeded starts. The scripted Stack baseline passed 20/20 held-out starts and 48/50 additional starts. See [run instructions](README.md) and the [dated work log](worklog/2026-11-24.md). Sort, course dataset access, and hardware evaluation are pending.
 - The team uses HTML for human-facing project explanations and Git for its code and working records. As implementation begins, maintain detailed developer documentation and dated logs that another teammate can use to repeat or continue the work.
+
+## Project communication
+
+- Write long-form project feedback in HTML.
+- While the user is exploring design preferences, try a distinct visual direction with each new project HTML deliverable and use their feedback to guide the next version.
 
 ## Course sources
 
@@ -33,7 +39,7 @@ Suggested first milestone for the team: a seeded Lift attempt with a rendered fr
 - Use the SO-101 as the primary platform. The rubric awards one simulation point per Gym-style task. Use the course diagrams for the tabletop layout, object sizes, and initial and target regions. Approximate physical geometry and basic visuals are acceptable per the supplement.
 - **Lift:** Right arm, one 3 cm red cube in the right region, grasp and lift at least 5 cm above the tabletop. Record the height reference used by the evaluator.
 - **Stack:** Right arm, red and green 3 cm cubes in the right region, red centered on top of green and stable. Define placement and settling tolerances in the evaluation configuration.
-- **Sort:** Both arms, two 3 cm cubes initially in the middle region, both cubes stable inside their assigned outer regions. The completed example in Figure 6 places green left and red right. The legend reverses the mapping. Confirm it with the TAs before treating either arrangement as authoritative or generating labeled Sort data.
+- **Sort:** Both arms, two 3 cm cubes initially in the middle region. For project implementation and evaluation, follow the completed example in Figure 6: green finishes in the left outer region and red in the right outer region, both stable. Apply this mapping in the Sort configuration and record it with run results.
 - Provide a repeatable reset, a step interface, a task-specific success predicate, and multiple seeded evaluation attempts. Document scene coordinates and frames, reset distributions, action interface, episode limits, and evaluation seeds. Report per-task success counts and rates with representative success and failure evidence.
 - Keep simulator scoring and scripted demonstration generation distinct from deployable-policy evaluation. Simulator-only code may use privileged object poses. Deployable policy inputs are restricted to RGB, the task prompt, and robot proprioception. Hardware accepts target joint positions.
 - The course dummy script uses front plus `wrist` for single arm and front plus `left_wrist` and `right_wrist` for dual arm. It samples RGB arrays of shape `(480, 640, 3)` and dtype `uint8`. The executed observation schema in the example uses `state.left_arm` and `state.right_arm` for single arm and `state.arm` for dual arm. The example inserts `prompt`, calls `get_action(observation)`, and consumes `float32` action chunks of shape `(horizon, 6)` or `(horizon, 12)`. Dual-arm actions concatenate left then right. The prose handout describes a “get actions” function and optional reset. Treat the dummy shapes and names as reference behavior. Verify final state keys, function signature, joint order, units, calibration, update rate, and chunk semantics when the official runner is available.
@@ -77,8 +83,7 @@ As code is added, give teammates a runnable repository entry point with setup, c
 
 Commit original source, configs, reproducibility notes, and small summaries. Store large demonstrations, checkpoints, and generated media outside regular Git and add stable references to them in the relevant run notes. Verify what course materials can be shared before distributing the final bundle or publishing a repository.
 
-## Before the first implementation
+## Open project coordination
 
 - Confirm team names and owners, and check the course platform for any midterm hand-in instructions beyond the announcement.
-- Decide on a simulator and specify the first Lift scene, camera inputs, action convention, and evaluation settings. The bundled SAPIEN robot and camera examples are optional references.
-- Confirm the dataset access instructions and the Sort target mapping. Log the actual answers here or in the dated project records.
+- Confirm the course dataset access instructions and the official runner interface. Log the answers here or in the dated project records.

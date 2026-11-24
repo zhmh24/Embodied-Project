@@ -6,7 +6,7 @@ import numpy as np
 import sapien
 from scipy.optimize import least_squares
 
-from track1.lift import HOME, LiftEnv, load_so101
+from track1.lift import HOME, RightArmTabletopEnv, load_so101
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class Waypoint:
 
 
 class ScriptedLift:
-    def __init__(self, env: LiftEnv):
+    def __init__(self, env: RightArmTabletopEnv):
         # A second robot computes FK from candidate angles without touching the
         # benchmark scene or relying on a system Pinocchio installation.
         self.kinematics = sapien.Scene([sapien.physx.PhysxCpuSystem()])
@@ -25,6 +25,10 @@ class ScriptedLift:
         self.tip = next(link for link in self.model.links if link.name == "gripper_frame_link")
         self.lower = env.action_space.low[:5].astype(float)
         self.upper = env.action_space.high[:5].astype(float)
+
+    def _tip_transform(self, angles):
+        self.model.set_qpos(np.r_[angles, HOME[-1]])
+        return self.tip.entity_pose.to_transformation_matrix()
 
     def _solve(self, position, seed):
         radial = np.array([*position[:2], 0.])
@@ -34,14 +38,16 @@ class ScriptedLift:
         lateral = np.cross([0., 0., 1.], radial)
 
         def residual(angles):
-            self.model.set_qpos(np.r_[angles, HOME[-1]])
-            tip = self.tip.entity_pose.to_transformation_matrix()
+            tip = self._tip_transform(angles)
             return np.r_[
                 tip[:3, 3] - position,
                 0.075 * (tip[:3, 2] - down),
                 0.040 * (tip[:3, 1] - lateral),
             ]
 
+        return self._fit(residual, seed)
+
+    def _fit(self, residual, seed):
         # SAPIEN poses are float32, so use a finite difference larger than
         # SciPy's default step for float64 inputs.
         def jacobian(angles):

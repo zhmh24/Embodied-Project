@@ -48,7 +48,9 @@ def load_so101(scene, urdf, *, visuals):
     return builder.build()
 
 
-class LiftEnv(gym.Env):
+class RightArmTabletopEnv(gym.Env):
+    """Shared SO-101 scene, joint controls, and episode handling."""
+
     metadata = {"render_modes": ["rgb_array"], "render_fps": 30}
 
     def __init__(
@@ -84,15 +86,7 @@ class LiftEnv(gym.Env):
         low, high = self.robot.get_qlimits().astype(np.float32).T
         self.action_space = spaces.Box(low, high, dtype=np.float32)
 
-        builder = self.scene.create_actor_builder()
-        builder.add_box_collision(
-            half_size=[CUBE_HALF] * 3, density=500,
-            material=sapien.physx.PhysxMaterial(1.15, 1.0, 0.0),
-        )
-        if self._has_visuals:
-            builder.add_box_visual(half_size=[CUBE_HALF] * 3, material=[0.85, 0.03, 0.03])
-        self.cube = builder.build(name="lift_cube")
-        self.cube_body = self.cube.find_component_by_type(sapien.physx.PhysxRigidDynamicComponent)
+        self._build_cubes()
         self.steps = 0
         self._held_steps = 0
         self._done = True
@@ -108,6 +102,18 @@ class LiftEnv(gym.Env):
                 for key in self.cameras
             })
         self.observation_space = spaces.Dict(observation_spaces)
+
+    def _make_cube(self, name, color):
+        builder = self.scene.create_actor_builder()
+        builder.add_box_collision(
+            half_size=[CUBE_HALF] * 3, density=500,
+            material=sapien.physx.PhysxMaterial(1.15, 1.0, 0.0),
+        )
+        if self._has_visuals:
+            builder.add_box_visual(half_size=[CUBE_HALF] * 3, material=color)
+        cube = builder.build(name=name)
+        body = cube.find_component_by_type(sapien.physx.PhysxRigidDynamicComponent)
+        return cube, body
 
     def _build_table(self):
         # Nominal 60 cm depth and 118.2 cm total width. The other task regions
@@ -159,28 +165,33 @@ class LiftEnv(gym.Env):
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
-        options = options or {}
-        low = np.array([self.config.region_x[0], self.config.region_y[0]]) + CUBE_HALF
-        high = np.array([self.config.region_x[1], self.config.region_y[1]]) - CUBE_HALF
-        xy = (
-            np.asarray(options["cube_xy"], dtype=float) if "cube_xy" in options
-            else self.np_random.uniform(low, high)
-        )
-        if xy.shape != (2,) or not np.all(np.isfinite(xy)) or np.any(xy < low) or np.any(xy > high):
-            raise ValueError("Cube must start fully inside the right region")
+        self._reset_cubes(options or {})
         self.robot.set_qpos(HOME)
         self.robot.set_qvel(np.zeros(len(JOINT_NAMES)))
         self._targets = HOME.copy()
         self._set_targets(self._targets)
-        self.cube.set_pose(sapien.Pose([*xy, CUBE_HALF + 0.0001]))
-        self.cube_body.set_linear_velocity([0, 0, 0])
-        self.cube_body.set_angular_velocity([0, 0, 0])
         for _ in range(self.config.substeps * 4):
             self.scene.step()
         self.steps = 0
         self._held_steps = 0
         self._done = False
         return self._observation(), self._diagnostics()
+
+    def _cube_center_bounds(self):
+        low = np.array([self.config.region_x[0], self.config.region_y[0]]) + CUBE_HALF
+        high = np.array([self.config.region_x[1], self.config.region_y[1]]) - CUBE_HALF
+        return low, high
+
+    def _validate_cube_xy(self, xy):
+        low, high = self._cube_center_bounds()
+        if xy.shape != (2,) or not np.all(np.isfinite(xy)) or np.any(xy < low) or np.any(xy > high):
+            raise ValueError("Cube must start fully inside the right region")
+
+    @staticmethod
+    def _reset_cube(cube, body, xy):
+        cube.set_pose(sapien.Pose([*xy, CUBE_HALF + 0.0001]))
+        body.set_linear_velocity([0, 0, 0])
+        body.set_angular_velocity([0, 0, 0])
 
     def _set_targets(self, action):
         for joint, target in zip(self.joints, action, strict=True):
@@ -201,33 +212,17 @@ class LiftEnv(gym.Env):
             self.scene.step()
         self.steps += 1
         info = self._diagnostics()
-        above_threshold = info["grasped"] and info["clearance_m"] >= LIFT_CLEARANCE
-        self._held_steps = self._held_steps + 1 if above_threshold else 0
+        self._held_steps = self._held_steps + 1 if self._satisfies_task(info) else 0
         terminated = self._held_steps >= self.config.success_hold_steps
         info["success"] = terminated
         truncated = self.steps >= self.config.max_steps and not terminated
         self._done = terminated or truncated
         return self._observation(), float(terminated), terminated, truncated, info
 
-    def _diagnostics(self):
-        pose = self.cube.pose
-        rotation = pose.to_transformation_matrix()[:3, :3]
-        clearance = float(pose.p[2] - CUBE_HALF * np.abs(rotation[2]).sum())
-        jaw_contacts = set()
+    def _active_contacts(self):
         for contact in self.scene.get_contacts():
-            names = {body.entity.name for body in contact.bodies}
-            if self.cube.name in names and any(
-                np.linalg.norm(point.impulse) > 1e-6 for point in contact.points
-            ):
-                jaw_contacts.update(names & GRIPPER_LINKS)
-        held = jaw_contacts == GRIPPER_LINKS
-        return {
-            "cube_position_m": pose.p.copy(),
-            "clearance_m": clearance,
-            "jaw_contacts": sorted(jaw_contacts),
-            "grasped": held,
-            "success": self._held_steps >= self.config.success_hold_steps,
-        }
+            if any(np.linalg.norm(point.impulse) > 1e-6 for point in contact.points):
+                yield frozenset(body.entity.name for body in contact.bodies)
 
     def _observation(self):
         qpos = np.clip(self.robot.get_qpos(), self.action_space.low, self.action_space.high)
@@ -251,3 +246,36 @@ class LiftEnv(gym.Env):
     def render(self):
         if self.render_mode == "rgb_array":
             return self.render_cameras("front")["front"]
+
+
+class LiftEnv(RightArmTabletopEnv):
+    def _build_cubes(self):
+        self.cube, self.cube_body = self._make_cube("lift_cube", [0.85, 0.03, 0.03])
+
+    def _reset_cubes(self, options):
+        xy = (
+            np.asarray(options["cube_xy"], dtype=float) if "cube_xy" in options
+            else self.np_random.uniform(*self._cube_center_bounds())
+        )
+        self._validate_cube_xy(xy)
+        self._reset_cube(self.cube, self.cube_body, xy)
+
+    def _diagnostics(self):
+        pose = self.cube.pose
+        rotation = pose.to_transformation_matrix()[:3, :3]
+        clearance = float(pose.p[2] - CUBE_HALF * np.abs(rotation[2]).sum())
+        jaw_contacts = set()
+        for pair in self._active_contacts():
+            if self.cube.name in pair:
+                jaw_contacts.update(pair & GRIPPER_LINKS)
+        return {
+            "cube_position_m": pose.p.copy(),
+            "clearance_m": clearance,
+            "jaw_contacts": sorted(jaw_contacts),
+            "grasped": jaw_contacts == GRIPPER_LINKS,
+            "success": self._held_steps >= self.config.success_hold_steps,
+        }
+
+    @staticmethod
+    def _satisfies_task(info):
+        return info["grasped"] and info["clearance_m"] >= LIFT_CLEARANCE

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack progress · SO-101</title>
+<style>
+  :root { font: 17px/1.55 system-ui, sans-serif; color: #152421; background: #f2f6f1; --rule: #aabcb3; --link: #155747 }
+  * { box-sizing: border-box }
+  body { width: min(100% - 2rem, 70rem); margin: auto }
+  a { color: var(--link); text-underline-offset: .22em }
+  nav { display: flex; flex-wrap: wrap; gap: .7rem 1.3rem; padding: 1.3rem 0; border-bottom: 1px solid var(--rule); font-size: .92rem }
+  :focus-visible { outline: 2px solid var(--link); outline-offset: 4px }
+  h1, h2, h3 { line-height: 1.12; letter-spacing: -.035em }
+  h1 { font-size: clamp(2.6rem, 7vw, 5.2rem); margin: .15em 0 .25em; text-wrap: balance }
+  h2 { font-size: 1.7rem; margin: 0 0 .7rem }
+  p { margin: 0 0 .9rem }
+  header { padding: 2.5rem 0 1.8rem }
+  .date { color: #4a6459; font: 600 .82rem/1.4 Consolas, monospace; margin: 0 }
+  .summary { max-width: 57ch; font-size: 1.13rem }
+  .filmstrip { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem }
+  figure { margin: 0; background: white; border: 1px solid var(--rule) }
+  img { display: block; max-width: 100%; height: auto }
+  figcaption { padding: .75rem 1rem; font-size: .92rem }
+  .replay { margin-top: .85rem }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6rem; margin: 2rem 0 }
+  .split section { padding: 1rem 1.1rem; border-top: 3px solid #5d8472; background: white }
+  dl { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; margin: 0 0 1rem }
+  dt { font-size: .83rem; color: #49655a }
+  dd { margin: .15rem 0 0; font-size: clamp(1.45rem, 4vw, 2.35rem); font-weight: 730; line-height: 1.15; font-variant-numeric: tabular-nums }
+  .note { max-width: 67ch; padding: 0 0 1.5rem }
+  footer { padding: 1rem 0 2rem; border-top: 1px solid var(--rule); font-size: .92rem }
+  @media (max-width: 37rem) {
+    header { padding-top: 1.7rem }
+    .split, .filmstrip { grid-template-columns: 1fr }
+  }
+  @media print {
+    nav { display: none }
+    body { width: 100%; background: white }
+    figure, section { break-inside: avoid }
+  }
+</style>
+</head>
+<body>
+<nav aria-label="Project links">
+  <a href="track1_guide.html">Assignment guide</a>
+  <a href="track1_plan.html">Lift results</a>
+  <a href="README.md#run-stack">Run Stack</a>
+</nav>
+<main>
+  <header>
+    <p class="date">24 November 2026 · Simulation</p>
+    <h1>Red on top of green</h1>
+    <p class="summary">The SO-101 picks up the red cube, carries it over the green cube, and releases it. We checked whether the stack stayed centered after the gripper moved away.</p>
+  </header>
+  <div class="filmstrip">
+    <figure>
+      <img src="runs/stack-scripted-20261124/seed_100/initial_front.png" width="640" height="480" alt="The red and green cubes sit apart in the right region of the simulated tabletop">
+      <figcaption><strong>Start.</strong> Both cubes are on the tabletop in the right region.</figcaption>
+    </figure>
+    <figure>
+      <img src="runs/stack-scripted-20261124/seed_100/final_front.png" width="640" height="480" alt="The red cube rests on the green cube below the open gripper">
+      <figcaption><strong>After release.</strong> Seed 100 finished with 0.35 mm of centre error.</figcaption>
+    </figure>
+  </div>
+  <p class="replay"><a href="runs/stack-scripted-20261124/seed_100/attempt.gif">Play the complete attempt</a></p>
+  <div class="split">
+    <section aria-labelledby="method">
+      <h2 id="method">How the arm places the cube</h2>
+      <p>Stack reuses the Lift scene, joint controls and pickup sequence. After lifting, the controller measures how the red cube sits in the jaws. It uses that offset and the green cube’s position to plan where to lower the red cube before release.</p>
+      <p>The controller reads exact simulator poses. The trial checks the released physical stack for half a second, with at most 4 mm of horizontal centre error and limits on height, tilt and motion.</p>
+    </section>
+    <section aria-labelledby="results">
+      <h2 id="results">Seeded evaluation</h2>
+      <dl>
+        <div><dt>Held-out starts</dt><dd>20 / 20</dd></div>
+        <div><dt>Additional starts</dt><dd>48 / 50</dd></div>
+      </dl>
+      <p>Both misses stayed stacked but exceeded the centre tolerance. On seed 202 the error was 6.55 mm, enough to fail even though the cubes remained in contact.</p>
+      <p><a href="runs/stack-off-center-20261124/seed_202/attempt.gif">Play the off-centre attempt</a></p>
+    </section>
+  </div>
+  <section class="note" aria-labelledby="sort">
+    <h2 id="sort">Sort direction</h2>
+    <p>For the next task, both cubes start in the middle region. We’ll follow the completed Figure 6 drawing, with green going left and red going right. <a href="track1_details/track1_realworld_details.pdf#page=3">Course task diagrams</a></p>
+  </section>
+</main>
+<footer><a href="worklog/2026-11-24.md#stack-baseline">Experiment log</a> · <a href="runs/stack-scripted-20261124/metrics.json">Held-out metrics</a> · <a href="runs/stack-scripted-extra-20261124/metrics.json">Additional metrics</a></footer>
+</body>
+</html>
