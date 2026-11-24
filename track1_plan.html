@@ -1,46 +1,179 @@
 <!doctype html>
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Track 1 implementation plan · SO-101</title>
+<title>SO-101 Lift · Project progress</title>
 <style>
-  :root { color-scheme: light; font: 17px/1.58 system-ui,sans-serif; color: #182f33; background: #faf9f4 }
-  body { max-width: 49rem; margin: auto; padding: 2rem 1.25rem 4rem }
-  h1,h2 { font-family: Georgia,serif; line-height: 1.15 }
-  h1 { font-size: clamp(2.2rem,6vw,3.4rem); margin: .35em 0 }
-  h2 { font-size: 1.65rem; margin-top: 1.6em; border-top: 1px solid #bbc6c0; padding-top: 1em }
-  a { color: #006454 } li { margin: .65em 0 } code { font-size: .93em }
-  header p { font-size: 1.12rem } small { color: #4a6263 }
-  @media print { body { padding: 0 } h2 { break-after: avoid } }
+  :root {
+    color-scheme: dark;
+    --ink: #f4f3f0;
+    --muted: #aeb7c4;
+    --paper: #11151b;
+    --panel: #1a2029;
+    --line: #38404d;
+    --accent: #ffa58e;
+    --measure: #f5cf78;
+    font: 16px/1.55 "Segoe UI", system-ui, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  * { box-sizing: border-box }
+  body { margin: 0 }
+  a { color: var(--accent); text-underline-offset: .22em }
+  a:hover { color: var(--ink) }
+  :focus-visible { outline: 2px solid var(--measure); outline-offset: 4px }
+  .page { width: min(100% - 3rem, 73rem); margin-inline: auto }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem 2rem; flex-wrap: wrap; padding-block: 1rem; border-bottom: 1px solid var(--line) }
+  nav { display: flex; gap: .55rem 1.3rem; flex-wrap: wrap }
+  nav a { color: var(--muted); font-size: .9rem }
+  .project { font-weight: 650 }
+  header { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: center; padding: 3rem 0 }
+  .label, dt, thead { color: var(--muted); font: 600 .78rem/1.5 Consolas, monospace; letter-spacing: .06em }
+  .label { text-transform: uppercase; margin: 0 }
+  h1, h2, h3 { font-weight: 700; line-height: 1.12; text-wrap: balance }
+  h1 { font-size: clamp(2.8rem, 6vw, 5rem); letter-spacing: -.06em; margin: .22em 0 .3em }
+  h2 { font-size: clamp(1.65rem, 3.5vw, 2.6rem); letter-spacing: -.04em; margin: 0 0 .7em }
+  h3 { font-size: 1.11rem; margin: 0 0 .45em }
+  p, ul { margin: 0 0 1rem }
+  .intro { color: var(--muted); font-size: 1.09rem; max-width: 41ch }
+  .scores { display: grid; grid-template-columns: 1fr 1fr; margin: 1.5rem 0 0; gap: 1rem }
+  .scores div { border-top: 2px solid var(--line); padding-top: .65rem }
+  .scores dd { color: var(--measure); font-size: clamp(1.7rem, 4vw, 2.5rem); font-weight: 700; line-height: 1.15; margin: .1rem 0 0; font-variant-numeric: tabular-nums; letter-spacing: -.035em }
+  figure { margin: 0; align-self: start; background: var(--panel); border: 1px solid var(--line); border-radius: .75rem; overflow: hidden }
+  figure img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: contain; background: #bfbfbf }
+  figcaption { display: flex; gap: .55rem 1rem; flex-wrap: wrap; justify-content: space-between; align-items: center; padding: .8rem 1rem; color: var(--muted); font-size: .84rem }
+  button { border: 1px solid var(--accent); border-radius: .35rem; background: transparent; color: var(--accent); font: inherit; font-weight: 650; padding: .35rem .75rem; cursor: pointer }
+  button:hover { background: var(--accent); color: var(--paper) }
+  section { padding: 2rem 0; border-top: 1px solid var(--line) }
+  .methods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem }
+  .methods article { min-width: 0; padding-left: 1rem; border-left: 2px solid var(--line) }
+  .methods p, .note { color: var(--muted) }
+  .methods p:last-child { margin-bottom: 0 }
+  .table-wrap { overflow-x: auto; margin-bottom: 1.1rem }
+  table { width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums }
+  th, td { padding: .7rem .8rem; border-bottom: 1px solid var(--line) }
+  thead { background: var(--panel) }
+  tbody th { font-weight: 600 }
+  .measure { color: var(--measure); font-weight: 700 }
+  .note { max-width: 76ch }
+  .sources { font-size: .91rem; margin-bottom: 0 }
+  .pending { padding-left: 1.2rem }
+  .pending li + li { margin-top: .65rem }
+  footer { border-top: 1px solid var(--line); padding: 1.2rem 0 2.5rem; color: var(--muted); font-size: .9rem }
+  code { font-family: Consolas, monospace; color: var(--measure) }
+  @media (max-width: 52rem) {
+    header { gap: 1.5rem; padding-block: 2rem }
+    .methods { grid-template-columns: 1fr }
+  }
+  @media (max-width: 39rem) {
+    .page { width: calc(100% - 2rem) }
+    header { grid-template-columns: 1fr }
+    th, td { padding: .55rem .45rem }
+  }
+  @media print {
+    :root { color-scheme: light; --paper: white; --ink: #18212b; --panel: #eef1f4; --muted: #374454; --line: #a0aab6; --accent: #962e24; --measure: #714601 }
+    .page { width: auto }
+    .top nav, button { display: none }
+    header { gap: 1rem }
+    figure, table { break-inside: avoid }
+    h2 { break-after: avoid }
+  }
 </style>
-<main>
-<header>
-<small>Embodied Artificial Intelligence · Track 1 · November 24, 2026</small>
-<h1>A working Lift baseline</h1>
-<p>Build one SO-101 environment in SAPIEN and one scripted controller that can attempt a physical grasp. The midterm evidence will be a reproducible run, a camera view, and an account of what happened when the cube started in different positions.</p>
-</header>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <span class="project">Embodied AI · Track 1</span>
+    <nav aria-label="Project links">
+      <a href="#results">Results</a>
+      <a href="#next">Next work</a>
+      <a href="track1_guide.html">Assignment guide</a>
+      <a href="README.md">Run instructions</a>
+    </nav>
+  </div>
+  <main>
+    <header>
+      <div>
+        <p class="label"><time datetime="2026-11-24">24 November 2026</time> · Simulation</p>
+        <h1>The SO-101 can lift the cube</h1>
+        <p class="intro">The right arm grips a 3 cm red cube and raises it clear of the tabletop. Two controllers passed the same 20 seeded simulation trials.</p>
+        <dl class="scores">
+          <div><dt>Simulated position</dt><dd>20 / 20</dd></div>
+          <div><dt>Front-camera RGB</dt><dd>20 / 20</dd></div>
+        </dl>
+      </div>
+      <figure>
+        <img id="lift-view" src="runs/lift-rgb-20261124/seed_100/final_front.png" width="640" height="480" alt="Simulated SO-101 gripping the red cube above the outlined tabletop">
+        <figcaption>
+          <span>Front-camera run · Seed 100</span>
+          <button type="button" id="replay" hidden>Play attempt</button>
+          <noscript><a href="runs/lift-rgb-20261124/seed_100/attempt.gif">Open animation</a></noscript>
+        </figcaption>
+      </figure>
+    </header>
 
-<h2>What we can reuse</h2>
-<p>The course supplies the SO-101 robot description. A local inspection found six movable joints and resolved all 13 distinct mesh paths in the URDF. The robot example loads the arm and attaches its wrist camera. Its red block has different visual and collision dimensions. Use the front-camera example’s 0.015 m half-extents on all three axes for <em>both</em> versions of the Lift cube. Use Figure 4 for the initial area because the example hard-codes a single position. <a href="track1_details/track1_reference_scripts/scripts/robot.py">Robot example</a> · <a href="track1_details/track1_reference_scripts/scripts/front_camera.py">Camera and cube example</a> · <a href="track1_details/track1_realworld_details.pdf#page=2">Lift diagram</a></p>
-<p>Start with SAPIEN directly to reuse those examples. This machine’s Windows Python launcher lists CPython 3.13, and SAPIEN 3.0.3 publishes a matching Windows x86-64 wheel. Rendering and physics still need a local run. ManiSkill’s SO-100 pick-cube source is a reference for reset and evaluation code. It uses a different robot and tests proximity to a goal position, so retain the course model and Lift criterion. <a href="https://pypi.org/project/sapien/3.0.3/#files">SAPIEN release files</a> · <a href="https://maniskill.readthedocs.io/en/latest/_modules/mani_skill/envs/tasks/tabletop/pick_cube.html">ManiSkill pick-cube source</a></p>
+    <section aria-labelledby="implemented">
+      <h2 id="implemented">What we built</h2>
+      <div class="methods">
+        <article>
+          <h3>A repeatable Lift scene</h3>
+          <p>SAPIEN loads the course’s SO-101 model on an approximate course tabletop. A Gymnasium reset places the cube flat in the right region. Each step commands five arm joints and the gripper at 30 Hz. Front and wrist RGB views are available.</p>
+        </article>
+        <article>
+          <h3>One grasp sequence</h3>
+          <p>Inverse kinematics turns the target position into joint angles. The arm approaches, descends, closes the gripper and lifts. The scripted collector starts from the simulator’s exact cube position.</p>
+        </article>
+        <article>
+          <h3>A camera-based variant</h3>
+          <p>From one front image at reset, the controller finds the red pixels. It fits the projected outline of a known 3 cm cube using the simulated camera calibration, then uses the estimated position to plan the same grasp.</p>
+        </article>
+      </div>
+    </section>
 
-<h2>Build and check before midterm</h2>
-<ol>
-<li><strong>Load the right arm and verify it moves.</strong> Create an isolated environment with SAPIEN 3.0.3, NumPy, Tyro and Gymnasium. Load the course URDF, print the simulator’s active joint names and limits, and command one small joint movement and one gripper open/close. Record target and measured positions. Render one front image and one wrist image. If native Windows rendering fails, try the same scene on a graphics-capable Linux machine and record the working versions. <a href="track1_details/track1_reference_scripts/README.md">Course setup examples</a> · <a href="https://sapien-sim.github.io/docs/user_guide/getting_started/installation.html">SAPIEN installation guide</a></li>
-<li><strong>Implement one Gymnasium Lift environment.</strong> Set the table surface to <code>z = 0</code>. Use Figures 2 and 4 to place the right arm and define the right start region in metres. Save its bounds, origin and axis directions in the scene configuration. In <code>reset(seed=...)</code>, open the gripper and sample a flat cube pose uniformly with the cube fully inside that region. Repeat a seed and check the initial poses match. In <code>step(action)</code>, apply five arm joint targets and one gripper target through the simulator drives, advance physics, and return the observations, reward, termination flags and diagnostics. Log the control period and cap each attempt at a proposed 200 control steps. <a href="track1_details/track1_realworld_details.pdf#page=1">Tabletop measurements</a> · <a href="https://gymnasium.farama.org/tutorials/gymnasium_basics/environment_creation/">Gymnasium environment guide</a></li>
-<li><strong>Define success before tuning.</strong> The course threshold is a grasp and a lift of at least 5 cm above the table. Our proposed measurement is clearance from the table to the cube’s lowest corner, computed from its simulated pose and dimensions. Check that the cube is held by the gripper at the threshold. Test a resting cube, an empty gripper raised above the table, and a held cube at the threshold. Save peak clearance on failures. This measurement convention is a team choice. <a href="project_announcement.pdf#page=3">Benchmark success criteria</a></li>
-<li><strong>Make a scripted grasp work at a fixed pose.</strong> Set a reachable cube position and tune a sequence of joint targets for open, approach, descend, close, and lift. Observe actual gripper contact and cube motion. Then use the simulator’s cube pose to adjust the approach and grasp waypoints with inverse kinematics. If the fixed-pose grasp works but random starts fail, record the failing phase and the starts that produced it. Label these runs <em>scripted collector</em>.</li>
-<li><strong>Evaluate once the controller is frozen.</strong> Use seeds 0–4 for debugging. Reserve 100–119 for a proposed 20-attempt batch. Store one row per attempted episode with seed, starting pose, success, peak clearance and outcome such as miss, slip or timeout. Report successes divided by attempts actually run. Save a representative clip or frame, plus a failure when one occurs. Keep a dated run note with command, commit, configuration, dependency versions and media location. A teammate should be able to rerun one listed seed.</li>
-</ol>
-<p><strong>Report deliverable.</strong> Aim for one page, maximum two. Include the topic and actual team members, implemented method, a figure or count from a real run, and the course-required remaining timeline agreed by the team. If only a seeded attempt is ready, report its observed outcome and explain where the grasp stopped. Confirm any additional hand-in instructions on the course platform. <a href="project_announcement.pdf#page=1">Midterm requirements</a></p>
-<p><strong>Optional once Lift evidence exists.</strong> Try the same controller with the cube position estimated from front RGB. Detect the red cube and calibrate the image-to-table mapping using known tabletop points. Check localization on several starts before running the grasp. Give this policy only the camera images, prompt and joint readings. Report its trials separately. The course dummy evaluator demonstrates the action interface and generates random actions and rewards. <a href="track1_details/track1_reference_scripts/scripts/dummy_eval.py">Evaluation example</a></p>
+    <section id="results" aria-labelledby="evaluation">
+      <h2 id="evaluation">What the trials showed</h2>
+      <p class="note">Each controller ran seeds 100–119 with identical starting positions. A trial passed when both jaws contacted the cube and its lowest point cleared the tabletop by at least 5 cm for three consecutive control samples.</p>
+      <div class="table-wrap">
+        <table aria-label="Lift evaluation on 20 starts per controller">
+          <thead><tr><th scope="col">Controller input at reset</th><th scope="col">Passed</th><th scope="col">Peak clearance range</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Simulator cube position</th><td class="measure">20 / 20</td><td>6.67–7.99 cm</td></tr>
+            <tr><th scope="row">Front RGB + camera calibration</th><td class="measure">20 / 20</td><td>6.57–8.02 cm</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p>The first gripper settings pushed the cube forward during closure. Lower torque and damping, together with smaller changes between joint targets, reduced that motion. The final scripted batch also reproduced all 20 successes without rendering.</p>
+      <p class="note">The RGB trials used an axis-aligned cube, a fixed calibrated camera, and a pinhole image model under simulated lighting. Real-camera calibration and robot testing are pending.</p>
+      <p class="sources"><a href="worklog/2026-11-24.md">Experiment log</a> · <a href="runs/lift-scripted-20261124/metrics.json">Scripted trials</a> · <a href="runs/lift-rgb-20261124/metrics.json">RGB trials</a></p>
+    </section>
 
-<h2>After midterm · provisional</h2>
-<ul>
-<li><strong>Extend the environment.</strong> Reuse the grasp sequence for Stack, then add release, centering and settling checks. For Sort, add the second follower arm, both wrist views and two target checks. Confirm the color-to-region mapping with the TAs before labeling demonstrations because Figure 6 and its legend disagree. <a href="track1_details/track1_realworld_details.pdf#page=3">Stack and Sort diagrams</a></li>
-<li><strong>Try imitation learning if suitable data is available.</strong> The handout lists 50 Lift, 100 Stack and 100 Sort demonstrations. Obtain the release, inspect joint order, units and image/action timing, and split by whole episode. A first candidate is one ACT policy per task with the prompt selecting the policy. ACT predicts chunks of joint actions from images and joint readings, which fits the example interface. Compare its success with the scripted collector on common evaluation starts. <a href="track1_details/track1_realworld_details.pdf#page=5">Course data</a> · <a href="https://tonyzhaozh.github.io/aloha/">Original ACT paper and project</a> · <a href="https://huggingface.co/docs/lerobot/act">LeRobot implementation</a></li>
-<li><strong>Revisit the extension and hardware scope after Lift results.</strong> Choose a self-defined task or method based on the baseline’s observed limitations and the rubric. Once course testing is confirmed, verify joint order, units, camera keys and action cadence with the official runner. Record hardware results separately and use the final presentation and report to show successes, failures and team contributions. <a href="project_announcement.pdf#page=4">Extension and deployment rubric</a></li>
-</ul>
-<p><a href="track1_guide.html">Track 1 assignment guide</a></p>
-</main>
+    <section id="next" aria-labelledby="remaining">
+      <h2 id="remaining">What’s next</h2>
+      <p><strong>Midterm report.</strong> Use a rendered frame and the two measured counts. The course brief also asks for the team members, implemented method and remaining timeline. <a href="project_announcement.pdf#page=1">Midterm requirements</a></p>
+      <ul class="pending">
+        <li><strong>Stack and Sort, provisional.</strong> Extend the grasp to placement and settling for Stack. Sort adds the second arm and needs TA confirmation of the target colors because Figure 6 and its legend disagree. <a href="track1_details/track1_realworld_details.pdf#page=3">Task diagrams</a></li>
+        <li><strong>Learning and robot testing, provisional.</strong> Inspect the course demonstrations once available. ACT remains a candidate for learning from them. Confirm the official runner’s joint order, camera inputs and action cadence before real-robot testing. <a href="https://tonyzhaozh.github.io/aloha/">ACT project</a></li>
+      </ul>
+    </section>
+  </main>
+  <footer>Implementation <code>492f452</code> · <a href="README.md">Setup and reproducibility</a></footer>
+</div>
+<script>
+  const button = document.querySelector("#replay");
+  const view = document.querySelector("#lift-view");
+  const still = view.getAttribute("src");
+  const clip = "runs/lift-rgb-20261124/seed_100/attempt.gif";
+  let playing = false;
+  button.hidden = false;
+  button.addEventListener("click", () => {
+    playing = !playing;
+    view.src = playing ? clip : still;
+    view.alt = playing
+      ? "Animation of the SO-101 approaching, gripping and lifting the red cube"
+      : "Simulated SO-101 gripping the red cube above the outlined tabletop";
+    button.textContent = playing ? "Show still" : "Play attempt";
+  });
+</script>
+</body>
 </html>
