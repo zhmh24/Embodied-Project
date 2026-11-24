@@ -3,3 +3,9 @@
 /track1_details.zip
 /track1_details/
 /intructions.txt
+
+# Local runtime and generated evidence.
+/.venv/
+/.cache/
+/runs/
+__pycache__/

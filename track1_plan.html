@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track 1 implementation plan · SO-101</title>
+<style>
+  :root { color-scheme: light; font: 17px/1.58 system-ui,sans-serif; color: #182f33; background: #faf9f4 }
+  body { max-width: 49rem; margin: auto; padding: 2rem 1.25rem 4rem }
+  h1,h2 { font-family: Georgia,serif; line-height: 1.15 }
+  h1 { font-size: clamp(2.2rem,6vw,3.4rem); margin: .35em 0 }
+  h2 { font-size: 1.65rem; margin-top: 1.6em; border-top: 1px solid #bbc6c0; padding-top: 1em }
+  a { color: #006454 } li { margin: .65em 0 } code { font-size: .93em }
+  header p { font-size: 1.12rem } small { color: #4a6263 }
+  @media print { body { padding: 0 } h2 { break-after: avoid } }
+</style>
+<main>
+<header>
+<small>Embodied Artificial Intelligence · Track 1 · November 24, 2026</small>
+<h1>A working Lift baseline</h1>
+<p>Build one SO-101 environment in SAPIEN and one scripted controller that can attempt a physical grasp. The midterm evidence will be a reproducible run, a camera view, and an account of what happened when the cube started in different positions.</p>
+</header>
+
+<h2>What we can reuse</h2>
+<p>The course supplies the SO-101 robot description. A local inspection found six movable joints and resolved all 13 distinct mesh paths in the URDF. The robot example loads the arm and attaches its wrist camera. Its red block has different visual and collision dimensions. Use the front-camera example’s 0.015 m half-extents on all three axes for <em>both</em> versions of the Lift cube. Use Figure 4 for the initial area because the example hard-codes a single position. <a href="track1_details/track1_reference_scripts/scripts/robot.py">Robot example</a> · <a href="track1_details/track1_reference_scripts/scripts/front_camera.py">Camera and cube example</a> · <a href="track1_details/track1_realworld_details.pdf#page=2">Lift diagram</a></p>
+<p>Start with SAPIEN directly to reuse those examples. This machine’s Windows Python launcher lists CPython 3.13, and SAPIEN 3.0.3 publishes a matching Windows x86-64 wheel. Rendering and physics still need a local run. ManiSkill’s SO-100 pick-cube source is a reference for reset and evaluation code. It uses a different robot and tests proximity to a goal position, so retain the course model and Lift criterion. <a href="https://pypi.org/project/sapien/3.0.3/#files">SAPIEN release files</a> · <a href="https://maniskill.readthedocs.io/en/latest/_modules/mani_skill/envs/tasks/tabletop/pick_cube.html">ManiSkill pick-cube source</a></p>
+
+<h2>Build and check before midterm</h2>
+<ol>
+<li><strong>Load the right arm and verify it moves.</strong> Create an isolated environment with SAPIEN 3.0.3, NumPy, Tyro and Gymnasium. Load the course URDF, print the simulator’s active joint names and limits, and command one small joint movement and one gripper open/close. Record target and measured positions. Render one front image and one wrist image. If native Windows rendering fails, try the same scene on a graphics-capable Linux machine and record the working versions. <a href="track1_details/track1_reference_scripts/README.md">Course setup examples</a> · <a href="https://sapien-sim.github.io/docs/user_guide/getting_started/installation.html">SAPIEN installation guide</a></li>
+<li><strong>Implement one Gymnasium Lift environment.</strong> Set the table surface to <code>z = 0</code>. Use Figures 2 and 4 to place the right arm and define the right start region in metres. Save its bounds, origin and axis directions in the scene configuration. In <code>reset(seed=...)</code>, open the gripper and sample a flat cube pose uniformly with the cube fully inside that region. Repeat a seed and check the initial poses match. In <code>step(action)</code>, apply five arm joint targets and one gripper target through the simulator drives, advance physics, and return the observations, reward, termination flags and diagnostics. Log the control period and cap each attempt at a proposed 200 control steps. <a href="track1_details/track1_realworld_details.pdf#page=1">Tabletop measurements</a> · <a href="https://gymnasium.farama.org/tutorials/gymnasium_basics/environment_creation/">Gymnasium environment guide</a></li>
+<li><strong>Define success before tuning.</strong> The course threshold is a grasp and a lift of at least 5 cm above the table. Our proposed measurement is clearance from the table to the cube’s lowest corner, computed from its simulated pose and dimensions. Check that the cube is held by the gripper at the threshold. Test a resting cube, an empty gripper raised above the table, and a held cube at the threshold. Save peak clearance on failures. This measurement convention is a team choice. <a href="project_announcement.pdf#page=3">Benchmark success criteria</a></li>
+<li><strong>Make a scripted grasp work at a fixed pose.</strong> Set a reachable cube position and tune a sequence of joint targets for open, approach, descend, close, and lift. Observe actual gripper contact and cube motion. Then use the simulator’s cube pose to adjust the approach and grasp waypoints with inverse kinematics. If the fixed-pose grasp works but random starts fail, record the failing phase and the starts that produced it. Label these runs <em>scripted collector</em>.</li>
+<li><strong>Evaluate once the controller is frozen.</strong> Use seeds 0–4 for debugging. Reserve 100–119 for a proposed 20-attempt batch. Store one row per attempted episode with seed, starting pose, success, peak clearance and outcome such as miss, slip or timeout. Report successes divided by attempts actually run. Save a representative clip or frame, plus a failure when one occurs. Keep a dated run note with command, commit, configuration, dependency versions and media location. A teammate should be able to rerun one listed seed.</li>
+</ol>
+<p><strong>Report deliverable.</strong> Aim for one page, maximum two. Include the topic and actual team members, implemented method, a figure or count from a real run, and the course-required remaining timeline agreed by the team. If only a seeded attempt is ready, report its observed outcome and explain where the grasp stopped. Confirm any additional hand-in instructions on the course platform. <a href="project_announcement.pdf#page=1">Midterm requirements</a></p>
+<p><strong>Optional once Lift evidence exists.</strong> Try the same controller with the cube position estimated from front RGB. Detect the red cube and calibrate the image-to-table mapping using known tabletop points. Check localization on several starts before running the grasp. Give this policy only the camera images, prompt and joint readings. Report its trials separately. The course dummy evaluator demonstrates the action interface and generates random actions and rewards. <a href="track1_details/track1_reference_scripts/scripts/dummy_eval.py">Evaluation example</a></p>
+
+<h2>After midterm · provisional</h2>
+<ul>
+<li><strong>Extend the environment.</strong> Reuse the grasp sequence for Stack, then add release, centering and settling checks. For Sort, add the second follower arm, both wrist views and two target checks. Confirm the color-to-region mapping with the TAs before labeling demonstrations because Figure 6 and its legend disagree. <a href="track1_details/track1_realworld_details.pdf#page=3">Stack and Sort diagrams</a></li>
+<li><strong>Try imitation learning if suitable data is available.</strong> The handout lists 50 Lift, 100 Stack and 100 Sort demonstrations. Obtain the release, inspect joint order, units and image/action timing, and split by whole episode. A first candidate is one ACT policy per task with the prompt selecting the policy. ACT predicts chunks of joint actions from images and joint readings, which fits the example interface. Compare its success with the scripted collector on common evaluation starts. <a href="track1_details/track1_realworld_details.pdf#page=5">Course data</a> · <a href="https://tonyzhaozh.github.io/aloha/">Original ACT paper and project</a> · <a href="https://huggingface.co/docs/lerobot/act">LeRobot implementation</a></li>
+<li><strong>Revisit the extension and hardware scope after Lift results.</strong> Choose a self-defined task or method based on the baseline’s observed limitations and the rubric. Once course testing is confirmed, verify joint order, units, camera keys and action cadence with the official runner. Record hardware results separately and use the final presentation and report to show successes, failures and team contributions. <a href="project_announcement.pdf#page=4">Extension and deployment rubric</a></li>
+</ul>
+<p><a href="track1_guide.html">Track 1 assignment guide</a></p>
+</main>
+</html>

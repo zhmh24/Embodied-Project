@@ -1,0 +1,5 @@
+gymnasium==1.2.3
+numpy==2.5.5
+Pillow==12.1.1
+sapien==3.0.3
+scipy==1.17.0
