@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How the SO-101 stacks two cubes</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --paper: #111923;
+    --ink: #f3f6f9;
+    --muted: #b3c2d1;
+    --rule: #394858;
+    --surface: #1b2734;
+    --accent: #9de1d0;
+    --warm: #ffc6a9;
+    font: 17px/1.62 "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  * { box-sizing: border-box }
+  body { margin: 0 }
+  .page { width: min(100% - 2.5rem, 72rem); margin-inline: auto }
+  a { color: var(--accent); text-underline-offset: .22em }
+  a:hover { color: var(--ink) }
+  :focus-visible { outline: 2px solid var(--warm); outline-offset: 4px }
+  nav, footer { display: flex; flex-wrap: wrap; gap: .6rem 1.25rem; padding: 1rem 0; font-size: .91rem }
+  nav { border-bottom: 1px solid var(--rule) }
+  footer { border-top: 1px solid var(--rule); margin-top: 1rem; padding-bottom: 2rem }
+  h1, h2 { line-height: 1.13; letter-spacing: -.035em; text-wrap: balance }
+  h1 { font-size: clamp(2.65rem, 5.9vw, 5.2rem); margin: 0 0 .3em }
+  h2 { font-size: clamp(1.45rem, 3vw, 2.15rem); margin: 0 0 .55em }
+  p { margin: 0 0 .9rem }
+  header { padding: 2.7rem 0 2rem }
+  .intro { max-width: 60ch; font-size: 1.15rem; color: var(--muted) }
+  .layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 4rem) }
+  .steps { display: grid; grid-template-columns: 2rem minmax(0, 1fr); gap: 0 1.1rem; list-style: none; padding: 0; margin: 0 }
+  .steps li { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; padding: 1.3rem 0; border-top: 1px solid var(--rule) }
+  .step-number { color: var(--accent); font: 600 1rem/1.9 Consolas, monospace }
+  .steps p:last-child { margin-bottom: 0 }
+  figure { margin: 0; background: var(--surface); border: 1px solid var(--rule) }
+  figure img { display: block; width: 100%; height: auto }
+  figcaption { padding: .85rem 1rem; font-size: .93rem; color: var(--muted) }
+  aside section { margin: 1.4rem 0; padding: 1rem; background: var(--surface); border-top: 3px solid var(--accent) }
+  aside section p:last-child { margin-bottom: 0 }
+  .metric { color: var(--warm); font-weight: 700; font-variant-numeric: tabular-nums }
+  .muted { color: var(--muted) }
+  details { margin-top: .8rem; padding: .65rem .8rem; background: var(--surface) }
+  summary { color: var(--accent); cursor: pointer }
+  details p { margin: .6rem 0 }
+  .formula { overflow-wrap: anywhere; font: .88rem/1.7 Consolas, monospace; color: var(--warm) }
+  @media (max-width: 46rem) {
+    .layout { grid-template-columns: 1fr }
+    header { padding-top: 1.8rem }
+    aside { max-width: 34rem }
+  }
+  @media print {
+    :root { color-scheme: light; --paper: white; --ink: #162430; --muted: #3a4c57; --rule: #b4c3cb; --surface: #eef2f6; --accent: #134e46; --warm: #743a24 }
+    nav { display: none }
+    .page { width: 100% }
+    figure, .steps li { break-inside: avoid }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <nav aria-label="Project links">
+    <a href="stack_progress.html">Stack results</a>
+    <a href="runs/stack-scripted-20261124/seed_100/attempt.gif">Watch seed 100</a>
+    <a href="README.md#run-stack">Run Stack</a>
+  </nav>
+  <main>
+    <header>
+      <h1>How the arm stacks two cubes</h1>
+      <p class="intro">The right arm picks up the red cube, measures how it sits in the jaws, and uses that measurement to aim above the green cube. The controller is scripted and reads exact poses from the simulator.</p>
+    </header>
+    <div class="layout">
+      <ol class="steps">
+        <li>
+          <span class="step-number" aria-hidden="true">01</span>
+          <div>
+            <h2>Set up a repeatable start</h2>
+            <p>Gymnasium resets the SO-101 and places two flat, axis-aligned 3 cm cubes within the right region of the tabletop. The seed selects their positions, with at least 6.5 cm between their centers. SAPIEN simulates the gripper contacts, friction and gravity as the arm moves.</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-number" aria-hidden="true">02</span>
+          <div>
+            <h2>Turn the pickup target into joint angles</h2>
+            <p>The controller reuses Lift’s approach, descend, close and lift sequence. It reads the red cube’s center and aims the jaw opening at it, allowing for the offset between the jaws and the robot model’s gripper reference point.</p>
+            <p><strong>Inverse kinematics</strong> finds the five arm angles for each target. A copy of the robot model predicts where candidate angles would put the gripper. A bounded least-squares solver adjusts those angles to reduce position and orientation error within the joint limits. The gripper has its own open or close target. During execution, the simulator limits how much the commanded angles can change per control step.</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-number" aria-hidden="true">03</span>
+          <div>
+            <h2>Aim the cube itself</h2>
+            <p>After lift, the controller checks for contact with both jaws. The red cube can sit a little off-center or tilted in the grasp. The placement solver measures the cube’s offset and its up direction relative to the gripper. It then finds the joint angles that would bring the <em>cube</em> over the green center and make it as upright as possible.</p>
+            <p>The arm first carries the cube over the target at height. It checks the grip again and recomputes the offset before solving the lower waypoint.</p>
+            <details>
+              <summary>Placement calculation</summary>
+              <p class="formula">Predicted red center = candidate gripper position + candidate gripper rotation × held red offset</p>
+              <p>The offset is the vector from the gripper origin to the red center, expressed in the gripper’s axes. The solver also rotates the measured cube up direction into tabletop coordinates and compares it with vertical.</p>
+            </details>
+          </div>
+        </li>
+        <li>
+          <span class="step-number" aria-hidden="true">04</span>
+          <div>
+            <h2>Lower, open and move away</h2>
+            <p>The lowering target puts the red center 33 mm above the green center. For upright 30 mm cubes, that leaves a planned face-to-face gap of <strong>3 mm</strong>. The gap gives the position controller room for small tracking and grasp errors that could otherwise make it press into the green cube.</p>
+            <p>Once the fixed lowering phase ends, the gripper opens at the same arm pose and then retreats. The actual gap at release varies with the grasp and tracking error. A contact-triggered placement would monitor support from the green cube while lowering, then open the jaws when the green cube carries the load.</p>
+          </div>
+        </li>
+        <li>
+          <span class="step-number" aria-hidden="true">05</span>
+          <div>
+            <h2>Check the released stack</h2>
+            <p>The simulation must see red touching green, green touching the table, and both cubes clear of the jaws. The horizontal center error must be at most 4 mm, the center-height difference within 2 mm of 30 mm, and each cube within 8° of upright. Both cubes must also be below the configured speed limits. All checks must hold for 15 consecutive control steps, or half a second at 30 Hz.</p>
+          </div>
+        </li>
+      </ol>
+      <aside aria-label="Worked example and results">
+        <figure>
+          <img src="runs/stack-scripted-20261124/seed_100/final_front.png" width="640" height="480" alt="After release, the red cube rests on the green cube below the open gripper">
+          <figcaption>Seed 100 finished with <span class="metric">0.35 mm</span> of horizontal center error. <a href="runs/stack-scripted-20261124/seed_100/attempt.gif">Watch the replay</a>.</figcaption>
+        </figure>
+        <section aria-labelledby="scores">
+          <h2 id="scores">What the rule catches</h2>
+          <p><span class="metric">20 / 20</span> held-out starts passed. A further batch passed <span class="metric">48 / 50</span>.</p>
+          <p class="muted">The two misses stayed stacked but were off-center by 6.55 mm and 4.98 mm. <a href="runs/stack-off-center-20261124/seed_202/attempt.gif">Watch the 6.55 mm miss</a>.</p>
+        </section>
+        <section aria-labelledby="scope">
+          <h2 id="scope">What the method assumes</h2>
+          <p>Pickup and placement both use the simulator’s object positions and orientations. A camera-based Stack controller would need to estimate the green target and account for how the red cube sits in the jaws. Hardware placement is still untested.</p>
+        </section>
+      </aside>
+    </div>
+  </main>
+  <footer>
+    <a href="track1/scripted_stack.py">Placement controller</a>
+    <a href="track1/scripted_lift.py">Shared pickup and inverse kinematics</a>
+    <a href="track1/stack.py">Success checks</a>
+    <a href="worklog/2026-11-24.md#stack-baseline">Experiment log</a>
+  </footer>
+</div>
+</body>
+</html>
