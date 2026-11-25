@@ -1,6 +1,6 @@
 # SO-101 Track 1
 
-Right-arm Lift and Stack are implemented. See the [course guide](track1_guide.html), [Lift progress](track1_plan.html) and [Stack progress](stack_progress.html).
+Lift, Stack and Sort are implemented. See the [course guide](track1_guide.html) and the simulation results for [Lift](track1_plan.html), [Stack](stack_progress.html) and [Sort](sort_progress.html).
 
 ## Run Lift
 
@@ -34,6 +34,20 @@ Stack reuses the right-arm scene and joint interface. Both 3 cm cubes start flat
 The scripted collector grasps the red cube, estimates its offset relative to the gripper from simulator poses, and solves a new placement pose above the green cube. It lowers the red cube, opens the jaws and retreats. The evaluator requires red-on-green contact, green-on-table contact and no gripper contact during a stable 0.5-second window. The horizontal centre error must be at most 4 mm, vertical separation must be within 2 mm of 30 mm, and each cube must be within 8° of upright. The speed limits are 15 mm/s and 0.20 rad/s. The environment cap is 420 control steps. Each trial reports both initial and final cube positions, centre and height errors, and outcome.
 
 Stack uses simulator cube poses for both pickup and placement. The front-RGB controller currently covers Lift.
+
+## Run Sort
+
+```powershell
+.venv/Scripts/python.exe -m track1.evaluate_sort --seeds (100..119) --render-seeds 100 --out runs/sort-repeat
+```
+
+The right base stays at the tabletop-frame origin. The left base is at `(0, 0.358, 0)` m. Both arms face +x. The right, middle and left interiors share x = 0.150–0.314 m and use y = −0.083–0.083 m, 0.101–0.257 m and 0.275–0.441 m, respectively. Both cube centres are sampled from the middle interior inset by 15 mm, conditional on at least 55 mm between them. Either color can start anywhere in that inset. Use paired `--red-xy` and `--green-xy` options for a fixed start.
+
+The environment uses 12 absolute joint targets in radians, six for the left arm followed by six for the right. Each arm uses the same joint order as Lift. Proprioception is `state.arm` in the same order. With `rgb_observations=True`, `image` includes `front`, `left_wrist` and `right_wrist`. Omit `--render-seeds` for a CPU-only evaluation. The scene advances eight physics steps at 240 Hz per 30 Hz control sample, with a 960-step cap.
+
+The scripted controller uses exact simulator cube poses. The right arm moves red to the right, returns home, and then the left arm moves green to the left. During lowering the controller aims for 3 mm of tabletop clearance and checks that the actual lowest corner is within 8 mm before commanding the gripper to open.
+
+Success requires the entire footprint of each cube to be inside its assigned region. Both cubes must touch the tabletop, be free of arm contact, and remain under 15 mm/s linear and 0.20 rad/s angular speed for 15 consecutive samples. The evaluator records both cube positions, target and settling status, pre-opening clearance, and sampled arm-to-arm contact. See the [Sort work log](worklog/2026-11-25.md) for results.
 
 ## Scene and interface
 

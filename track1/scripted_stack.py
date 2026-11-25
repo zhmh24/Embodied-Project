@@ -14,22 +14,12 @@ class ScriptedStack(ScriptedLift):
         )
 
     def _place_at(self, env, goal_z):
-        gripper = self.gripper_frame.entity_pose.to_transformation_matrix()
-        rotation, position = gripper[:3, :3], gripper[:3, 3]
-        red = env.red.pose.to_transformation_matrix()
-        offset = rotation.T @ (red[:3, 3] - position)
-        local_up = rotation.T @ red[:3, 2]
-        target = np.array([*env.green.pose.p[:2], goal_z])
-
-        def residual(angles):
-            tip = self._tip_transform(angles)
-            tip_rotation = tip[:3, :3]
-            return np.r_[
-                tip[:3, 3] + tip_rotation @ offset - target,
-                0.065 * (tip_rotation @ local_up - [0, 0, 1]),
-            ]
-
-        return self._fit(residual, env.robot.get_qpos()[:5])
+        return self._solve_held_position(
+            self.gripper_frame.entity_pose.to_transformation_matrix(),
+            env.red.pose.to_transformation_matrix(),
+            [*env.green.pose.p[:2], goal_z],
+            env.robot.get_qpos()[:5],
+        )
 
     def phases(self, env):
         pickup, _ = self.plan(env.red.pose.p[:2])

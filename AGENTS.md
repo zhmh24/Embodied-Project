@@ -4,13 +4,15 @@
 
 - Team track: Embodied Artificial Intelligence 2026, Track 1, LeRobot SO-101. The course specifies four-person teams. Team names, owners, and the exact project title still need to be recorded.
 - 2026-11-23: Reviewed the project announcement, real-world supplement, and reference evaluation script. Created the beginner-facing [Track 1 guide](track1_guide.html).
-- 2026-11-24: Implemented Lift and Stack in SAPIEN/Gymnasium. The Lift scripted and front-RGB baselines each passed 20/20 seeded starts. The scripted Stack baseline passed 20/20 held-out starts and 48/50 additional starts. See [run instructions](README.md) and the [dated work log](worklog/2026-11-24.md). Sort, course dataset access, and hardware evaluation are pending.
+- 2026-11-24: Implemented Lift and Stack in SAPIEN/Gymnasium. The Lift scripted and front-RGB baselines each passed 20/20 seeded starts. The scripted Stack baseline passed 20/20 held-out starts and 48/50 additional starts. See the [Lift and Stack work log](worklog/2026-11-24.md).
+- 2026-11-25: Implemented dual-arm Sort. The sequential scripted baseline passed 20/20 held-out starts and 50/50 additional starts. Green finishes left and red right. See the [Sort work log](worklog/2026-11-25.md) and [replay](sort_progress.html). Course dataset access and hardware evaluation are pending.
 - The team uses HTML for human-facing project explanations and Git for its code and working records. As implementation begins, maintain detailed developer documentation and dated logs that another teammate can use to repeat or continue the work.
 
 ## Project communication
 
 - Write long-form project feedback in HTML.
 - While the user is exploring design preferences, try a distinct visual direction with each new project HTML deliverable and use their feedback to guide the next version.
+- Vary the reading order, section grouping, and placement of examples when experimenting with HTML layouts. Organize the text around what the reader needs to understand first.
 
 ## Course sources
 

@@ -22,6 +22,8 @@ CUBE_HALF = 0.015
 LIFT_CLEARANCE = 0.05
 HOME = np.array([0., -0.45, 0.55, 0.55, 0., 1.0], dtype=np.float32)
 TARGET_DELTA_LIMIT = np.array([0.05] * 5 + [0.035], dtype=np.float32)
+REGION_BAND_M = 0.018
+MIDDLE_REGION_WIDTH_M = 0.156
 
 
 @dataclass(frozen=True)
@@ -48,7 +50,7 @@ def load_so101(scene, urdf, *, visuals):
     return builder.build()
 
 
-class RightArmTabletopEnv(gym.Env):
+class TabletopEnv(gym.Env):
     """Shared SO-101 scene, joint controls, and episode handling."""
 
     metadata = {"render_modes": ["rgb_array"], "render_fps": 30}
@@ -76,15 +78,35 @@ class RightArmTabletopEnv(gym.Env):
         )
         self.scene.set_timestep(1 / config.physics_hz)
         self._build_table()
-        self.robot = load_so101(self.scene, self.urdf, visuals=self._has_visuals)
-        self.joints = self.robot.active_joints
-        if tuple(joint.name for joint in self.joints) != JOINT_NAMES:
-            raise ValueError("Unexpected SO-101 articulation joint order")
-        for joint in self.joints[:-1]:
-            joint.set_drive_properties(stiffness=350, damping=20, force_limit=10)
-        self.joints[-1].set_drive_properties(stiffness=2, damping=0.12, force_limit=0.16)
-        low, high = self.robot.get_qlimits().astype(np.float32).T
+        self.arm_origins = self._arm_origins()
+        self.robots = {}
+        self.joints = []
+        self.wrist_links = {}
+        limits = []
+        for side, origin in self.arm_origins.items():
+            robot = load_so101(self.scene, self.urdf, visuals=self._has_visuals)
+            robot.set_root_pose(sapien.Pose(origin))
+            joints = robot.active_joints
+            if tuple(joint.name for joint in joints) != JOINT_NAMES:
+                raise ValueError("Unexpected SO-101 articulation joint order")
+            for joint in joints[:-1]:
+                joint.set_drive_properties(stiffness=350, damping=20, force_limit=10)
+            joints[-1].set_drive_properties(stiffness=2, damping=0.12, force_limit=0.16)
+            self.robots[side] = robot
+            self.joints.extend(joints)
+            self.wrist_links[side] = next(link for link in robot.links if link.name == "camera_link")
+            limits.append(robot.get_qlimits())
+        self.robot = self.robots["right"]
+        self.dual_arm = len(self.robots) == 2
+        if self.dual_arm:
+            for side, robot in self.robots.items():
+                for link in robot.links:
+                    link.entity.name = f"{side}_{link.name}"
+        low, high = np.concatenate(limits).astype(np.float32).T
         self.action_space = spaces.Box(low, high, dtype=np.float32)
+        self.home_action = np.tile(HOME, len(self.robots))
+        self._target_delta = np.tile(TARGET_DELTA_LIMIT, len(self.robots))
+        self.state_key = "arm" if self.dual_arm else "right_arm"
 
         self._build_cubes()
         self.steps = 0
@@ -92,7 +114,7 @@ class RightArmTabletopEnv(gym.Env):
         self._done = True
         self.cameras = {}
         observation_spaces = {
-            "state": spaces.Dict({"right_arm": spaces.Box(low, high, dtype=np.float32)})
+            "state": spaces.Dict({self.state_key: spaces.Box(low, high, dtype=np.float32)})
         }
         if self._has_visuals:
             self._build_cameras()
@@ -102,6 +124,9 @@ class RightArmTabletopEnv(gym.Env):
                 for key in self.cameras
             })
         self.observation_space = spaces.Dict(observation_spaces)
+
+    def _arm_origins(self):
+        return {"right": np.zeros(3)}
 
     def _make_cube(self, name, color):
         builder = self.scene.create_actor_builder()
@@ -116,8 +141,7 @@ class RightArmTabletopEnv(gym.Env):
         return cube, body
 
     def _build_table(self):
-        # Nominal 60 cm depth and 118.2 cm total width. The other task regions
-        # are implied by the three outlined lanes. Only the right arm is loaded.
+        # Nominal 60 cm depth and 118.2 cm total width.
         builder = self.scene.create_actor_builder()
         builder.add_box_collision(half_size=[0.300, 0.591, 0.020])
         if self._has_visuals:
@@ -128,8 +152,8 @@ class RightArmTabletopEnv(gym.Env):
             return
         x0, x1 = self.config.region_x
         y0, y1 = self.config.region_y
-        band = 0.018
-        outer_left = y1 + 0.156 + 0.166 + 2 * band
+        band = REGION_BAND_M
+        outer_left = y1 + MIDDLE_REGION_WIDTH_M + 0.166 + 2 * band
         marking = self.scene.create_actor_builder()
         for x in (x0 - band / 2, x1 + band / 2):
             marking.add_box_visual(
@@ -137,7 +161,10 @@ class RightArmTabletopEnv(gym.Env):
                 half_size=[band / 2, (outer_left - y0) / 2 + band, 0.0001],
                 material=[0.04, 0.05, 0.05],
             )
-        for y in (y0 - band / 2, y1 + band / 2, y1 + 1.5 * band + 0.156, outer_left + band / 2):
+        for y in (
+            y0 - band / 2, y1 + band / 2, y1 + 1.5 * band + MIDDLE_REGION_WIDTH_M,
+            outer_left + band / 2,
+        ):
             marking.add_box_visual(
                 pose=sapien.Pose([(x0 + x1) / 2, y, 0.0001]),
                 half_size=[(x1 - x0) / 2, band / 2, 0.0001],
@@ -148,27 +175,32 @@ class RightArmTabletopEnv(gym.Env):
     def _build_cameras(self):
         self.scene.set_ambient_light([0.55] * 3)
         self.scene.add_directional_light([0.5, -0.5, -1], [1.1] * 3)
-        front = self.scene.add_camera("front", 640, 480, np.deg2rad(46), 0.01, 5)
-        # Approximate viewpoint for Lift evidence; the course front lens is distorted.
-        position = np.array([0.49, 0.24, 0.407])
-        forward = np.array([0.19, 0.02, 0.045]) - position
+        position, look_at, fovy = self._front_view()
+        front = self.scene.add_camera("front", 640, 480, np.deg2rad(fovy), 0.01, 5)
+        forward = look_at - position
         forward /= np.linalg.norm(forward)
         left = np.cross([0, 0, 1], forward)
         left /= np.linalg.norm(left)
         rotation = Rotation.from_matrix(np.column_stack([forward, left, np.cross(forward, left)]))
         front.set_local_pose(sapien.Pose(position, rotation.as_quat(scalar_first=True)))
-        camera_link = next(link for link in self.robot.links if link.name == "camera_link")
-        wrist = self.scene.add_mounted_camera(
-            "wrist", camera_link.entity, sapien.Pose(), 640, 480, np.deg2rad(50), 0.01, 5,
-        )
-        self.cameras = {"front": front, "wrist": wrist}
+        self.cameras = {"front": front}
+        for side, link in self.wrist_links.items():
+            name = f"{side}_wrist" if self.dual_arm else "wrist"
+            self.cameras[name] = self.scene.add_mounted_camera(
+                name, link.entity, sapien.Pose(), 640, 480, np.deg2rad(50), 0.01, 5,
+            )
+
+    def _front_view(self):
+        # Approximate pinhole viewpoint; the real course lens is distorted.
+        return np.array([0.49, 0.24, 0.407]), np.array([0.19, 0.02, 0.045]), 46
 
     def reset(self, *, seed=None, options=None):
         super().reset(seed=seed)
         self._reset_cubes(options or {})
-        self.robot.set_qpos(HOME)
-        self.robot.set_qvel(np.zeros(len(JOINT_NAMES)))
-        self._targets = HOME.copy()
+        for robot in self.robots.values():
+            robot.set_qpos(HOME)
+            robot.set_qvel(np.zeros(len(JOINT_NAMES)))
+        self._targets = self.home_action.copy()
         self._set_targets(self._targets)
         for _ in range(self.config.substeps * 4):
             self.scene.step()
@@ -202,11 +234,11 @@ class RightArmTabletopEnv(gym.Env):
             raise gym.error.ResetNeeded("Call reset() before starting another episode")
         action = np.asarray(action, dtype=np.float32)
         if action.shape != self.action_space.shape or not np.all(np.isfinite(action)):
-            raise ValueError("Expected six finite joint targets in radians")
+            raise ValueError(f"Expected {len(self.joints)} finite joint targets in radians")
         action = np.clip(action, self.action_space.low, self.action_space.high)
         # Slew from the preceding command so contact deflection does not move
         # the reference the drives are trying to hold.
-        self._targets += np.clip(action - self._targets, -TARGET_DELTA_LIMIT, TARGET_DELTA_LIMIT)
+        self._targets += np.clip(action - self._targets, -self._target_delta, self._target_delta)
         self._set_targets(self._targets)
         for _ in range(self.config.substeps):
             self.scene.step()
@@ -225,8 +257,9 @@ class RightArmTabletopEnv(gym.Env):
                 yield frozenset(body.entity.name for body in contact.bodies)
 
     def _observation(self):
-        qpos = np.clip(self.robot.get_qpos(), self.action_space.low, self.action_space.high)
-        observation = {"state": {"right_arm": qpos.astype(np.float32)}}
+        qpos = np.concatenate([robot.get_qpos() for robot in self.robots.values()])
+        qpos = np.clip(qpos, self.action_space.low, self.action_space.high)
+        observation = {"state": {self.state_key: qpos.astype(np.float32)}}
         if self.rgb_observations:
             observation["image"] = self.render_cameras()
         return observation
@@ -248,7 +281,7 @@ class RightArmTabletopEnv(gym.Env):
             return self.render_cameras("front")["front"]
 
 
-class LiftEnv(RightArmTabletopEnv):
+class LiftEnv(TabletopEnv):
     def _build_cubes(self):
         self.cube, self.cube_body = self._make_cube("lift_cube", [0.85, 0.03, 0.03])
 

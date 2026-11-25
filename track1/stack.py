@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from track1.lift import CUBE_HALF, GRIPPER_LINKS, LiftConfig, RightArmTabletopEnv
+from track1.lift import CUBE_HALF, GRIPPER_LINKS, LiftConfig, TabletopEnv
 
 
 @dataclass(frozen=True)
@@ -19,7 +19,7 @@ class StackConfig(LiftConfig):
     max_angular_speed_rad_s: float = 0.20
 
 
-class StackEnv(RightArmTabletopEnv):
+class StackEnv(TabletopEnv):
     def __init__(self, config: StackConfig = StackConfig(), **kwargs):
         super().__init__(config, **kwargs)
 

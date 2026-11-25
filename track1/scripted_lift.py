@@ -6,7 +6,7 @@ import numpy as np
 import sapien
 from scipy.optimize import least_squares
 
-from track1.lift import HOME, RightArmTabletopEnv, load_so101
+from track1.lift import HOME, TabletopEnv, load_so101
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,7 @@ class Waypoint:
 
 
 class ScriptedLift:
-    def __init__(self, env: RightArmTabletopEnv):
+    def __init__(self, env: TabletopEnv):
         # A second robot computes FK from candidate angles without touching the
         # benchmark scene or relying on a system Pinocchio installation.
         self.kinematics = sapien.Scene([sapien.physx.PhysxCpuSystem()])
@@ -30,12 +30,15 @@ class ScriptedLift:
         self.model.set_qpos(np.r_[angles, HOME[-1]])
         return self.tip.entity_pose.to_transformation_matrix()
 
-    def _solve(self, position, seed):
+    def _solve(self, position, seed, tilt_deg=-10, pinch_axis=None):
         radial = np.array([*position[:2], 0.])
         radial /= np.linalg.norm(radial)
-        tilt = np.deg2rad(-10)
+        tilt = np.deg2rad(tilt_deg)
         down = np.sin(tilt) * radial + np.array([0., 0., -np.cos(tilt)])
         lateral = np.cross([0., 0., 1.], radial)
+        if pinch_axis is not None:
+            lateral = np.cross(pinch_axis, down)
+            lateral /= np.linalg.norm(lateral)
 
         def residual(angles):
             tip = self._tip_transform(angles)
@@ -63,6 +66,28 @@ class ScriptedLift:
             max_nfev=100, ftol=1e-6, xtol=1e-6, gtol=1e-6,
         )
         return result.x, np.linalg.norm(result.fun[:3])
+
+    def _solve_held_position(
+        self, gripper, cube, target, joint_seed, base=(0, 0, 0), preserve_rotation=False,
+    ):
+        rotation = gripper[:3, :3]
+        offset = rotation.T @ (cube[:3, 3] - gripper[:3, 3])
+        local_up = rotation.T @ cube[:3, 2]
+        local_target = np.asarray(target) - base
+
+        def residual(angles):
+            tip = self._tip_transform(angles)
+            tip_rotation = tip[:3, :3]
+            orientation = (
+                0.075 * (tip_rotation - rotation).ravel() if preserve_rotation
+                else 0.065 * (tip_rotation @ local_up - [0, 0, 1])
+            )
+            return np.r_[
+                tip[:3, 3] + tip_rotation @ offset - local_target,
+                orientation,
+            ]
+
+        return self._fit(residual, joint_seed)
 
     def plan(self, cube_xy):
         # The jaw opening is offset from the URDF's nominal gripper frame.

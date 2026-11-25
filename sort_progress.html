@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sort · Two SO-101 arms</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --paper: #171320; --panel: #211b2c; --ink: #f6f2fa; --muted: #cbc0d5;
+    --rule: #4b4057; --accent: #e7bbff; --green: #8de0ae; --red: #ff9a9a;
+    font: 17px/1.6 system-ui, sans-serif; background: var(--paper); color: var(--ink);
+  }
+  * { box-sizing: border-box }
+  body { width: min(100% - 2.25rem, 67rem); margin: auto }
+  a { color: var(--accent); text-underline-offset: .22em }
+  a:hover { color: var(--ink) }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
+  nav, footer { display: flex; flex-wrap: wrap; gap: .6rem 1.2rem; padding: 1rem 0; font-size: .9rem }
+  nav { border-bottom: 1px solid var(--rule) }
+  header { padding: 2.2rem 0 1.3rem }
+  h1, h2 { line-height: 1.1; letter-spacing: -.035em; text-wrap: balance }
+  h1 { margin: 0 0 .4em; font-size: clamp(2.4rem, 6vw, 4.9rem) }
+  h2 { margin: 0 0 .6em; font-size: clamp(1.5rem, 3vw, 2.2rem) }
+  p { margin: 0 0 .85rem }
+  .intro { max-width: 62ch; color: var(--muted); font-size: 1.1rem }
+  .example { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: 1.5rem; align-items: start }
+  figure { margin: 0; background: var(--panel); border: 1px solid var(--rule) }
+  figure img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3 }
+  figcaption { padding: .75rem 1rem }
+  .controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .7rem }
+  .controls[hidden] { display: none }
+  button { border: 1px solid var(--rule); border-radius: .28rem; background: var(--paper); color: var(--ink); font: inherit; font-size: .9rem; padding: .3rem .7rem; cursor: pointer }
+  button[aria-pressed="true"], button:hover { color: var(--paper); background: var(--accent); border-color: var(--accent) }
+  #frame-description { color: var(--muted); font-size: .91rem; margin: 0 }
+  aside { padding: .9rem 0 .2rem 1.1rem; border-left: 2px solid var(--rule) }
+  .mapping { margin: 0 0 1.2rem; display: grid; grid-template-columns: 1fr 1fr; gap: .5rem }
+  .mapping div { border-bottom: 1px solid var(--rule); padding-bottom: .6rem }
+  dt { color: var(--muted); font-size: .84rem }
+  dd { margin: .1rem 0; font-weight: 700 }
+  .green { color: var(--green) } .red { color: var(--red) }
+  .counts { line-height: 1.35; margin-bottom: 1rem; font-variant-numeric: tabular-nums }
+  .counts strong { display: block; color: var(--accent); font-size: 1.55rem }
+  .detail { margin-top: 1.8rem; padding-top: 1.3rem; border-top: 1px solid var(--rule); display: grid; grid-template-columns: 1fr 1fr; gap: 1.8rem }
+  .detail p { color: var(--muted) }
+  footer { border-top: 1px solid var(--rule); margin: 1rem 0 }
+  @media (max-width: 44rem) {
+    .example, .detail { grid-template-columns: 1fr }
+    header { padding-top: 1.4rem }
+    aside { padding-left: 0; border-left: 0 }
+  }
+</style>
+</head>
+<body>
+<nav aria-label="Project links">
+  <a href="track1_plan.html">Lift</a><a href="stack_progress.html">Stack</a><a href="README.md#run-sort">Run Sort</a>
+</nav>
+<main>
+  <header>
+    <h1>From the middle to both sides</h1>
+    <p class="intro">Sort uses both SO-101 arms. The right arm clears the red cube first, then the left arm moves the green cube. Both start in the middle region.</p>
+  </header>
+  <div class="example">
+    <figure>
+      <img id="sort-frame" src="runs/sort-baseline-20261125/seed_100/final_front.png" width="640" height="480" alt="Green rests in the left region and red rests in the right region">
+      <figcaption>
+        <div class="controls" id="controls" hidden>
+          <button type="button" data-frame="initial" aria-pressed="false">Start</button>
+          <button type="button" data-frame="final" aria-pressed="true">Finish</button>
+          <button type="button" data-frame="replay" aria-pressed="false">Replay</button>
+        </div>
+        <p id="frame-description" aria-live="polite">Seed 100 · Both cubes have settled in their target regions.</p>
+        <noscript><a href="runs/sort-baseline-20261125/seed_100/attempt.gif">Open replay</a></noscript>
+      </figcaption>
+    </figure>
+    <aside aria-label="Target mapping and evaluation results">
+      <dl class="mapping">
+        <div><dt>Left region</dt><dd class="green">Green cube</dd></div>
+        <div><dt>Right region</dt><dd class="red">Red cube</dd></div>
+      </dl>
+      <p class="counts"><strong>20 / 20</strong>held-out starts passed</p>
+      <p class="counts"><strong>50 / 50</strong>additional starts passed</p>
+      <p>Neither batch recorded arm-to-arm contact at the sampled control steps. The scripted controller uses exact cube poses from simulation.</p>
+    </aside>
+  </div>
+  <div class="detail">
+    <section>
+      <h2>What changed from Stack</h2>
+      <p>Each arm plans in its own base frame and stays parked while the other works. Attempts to grasp across the table initially slipped at cube corners. The controller now aims at opposite faces and lifts in two short motions to keep the grip orientation steady.</p>
+      <p>To release, the arm aims for 3 mm above the tabletop. It replans if the observed gap is too large and opens only within 8 mm. The largest observed pre-opening gap was about 3.45 mm.</p>
+    </section>
+    <section>
+      <h2>What counts as sorted</h2>
+      <p>A cube’s full footprint must fit inside the correct outer region. Both cubes must rest on the table with low linear and angular speed and be free of arm contact for 15 control steps, or half a second.</p>
+      <p>Either cube can start anywhere in the admissible middle region. Tests also checked that swapped colors and a cube straddling a boundary fail the success rule.</p>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="worklog/2026-11-25.md">Experiment log</a>
+  <a href="runs/sort-baseline-20261125/metrics.json">Held-out metrics</a>
+  <a href="runs/sort-robustness-20261125/metrics.json">Additional metrics</a>
+  <a href="track1_details/track1_realworld_details.pdf#page=3">Course Figure 6</a>
+</footer>
+<script>
+  const controls = document.querySelector("#controls");
+  const image = document.querySelector("#sort-frame");
+  const description = document.querySelector("#frame-description");
+  const directory = "runs/sort-baseline-20261125/seed_100/";
+  const frames = {
+    initial: ["initial_front.png", "The red and green cubes both start in the middle region", "Both cubes start in the middle."],
+    final: ["final_front.png", "Green rests in the left region and red rests in the right region", "Both cubes have settled in their target regions."],
+    replay: ["attempt.gif", "The right arm sorts red, then the left arm sorts green", "Watch the right arm work first and the left arm follow."],
+  };
+  controls.hidden = false;
+  controls.addEventListener("click", (event) => {
+    const name = event.target.dataset.frame;
+    if (!name) return;
+    const [file, alt, caption] = frames[name];
+    image.src = directory + file;
+    image.alt = alt;
+    description.textContent = "Seed 100 · " + caption;
+    for (const button of controls.querySelectorAll("button")) {
+      button.setAttribute("aria-pressed", String(button.dataset.frame === name));
+    }
+  });
+</script>
+</body>
+</html>
