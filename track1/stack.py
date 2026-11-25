@@ -59,15 +59,14 @@ class StackEnv(TabletopEnv):
             for cube in (self.red, self.green) for jaw in GRIPPER_LINKS
         )
         bodies = (self.red_body, self.green_body)
-        tilts = [
-            np.rad2deg(np.arccos(np.clip(abs(pose.to_transformation_matrix()[2, 2]), 0., 1.)))
-            for pose in (red_pose, green_pose)
-        ]
+        vertical = np.array([pose.to_transformation_matrix()[2, :3] for pose in (red_pose, green_pose)])
+        tilts = np.rad2deg(np.arccos(np.clip(np.abs(vertical[:, 2]), 0., 1.)))
         return {
             "red_position_m": red_p.copy(),
             "green_position_m": green_p.copy(),
             "center_error_m": float(np.linalg.norm(red_p[:2] - green_p[:2])),
             "height_error_m": abs(float(red_p[2] - green_p[2]) - 2 * CUBE_HALF),
+            "vertical_gap_m": float(red_p[2] - green_p[2] - CUBE_HALF * np.abs(vertical).sum()),
             "stack_contact": frozenset((self.red.name, self.green.name)) in pairs,
             "green_on_table": frozenset((self.green.name, "table")) in pairs,
             "max_tilt_deg": float(max(tilts)),

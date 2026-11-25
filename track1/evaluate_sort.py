@@ -8,13 +8,14 @@ import json
 from pathlib import Path
 import platform
 
+from track1.front_policy import CameraSort, front_calibration, read_cameras
 from track1.lift import COURSE_URDF, JOINT_NAMES
 from track1.rollout_media import RolloutMedia
 from track1.scripted_sort import ScriptedSort
 from track1.sort import SORT_TARGETS, SortEnv
 
 
-def run_attempt(env, controller, seed, options=None, media_dir=None):
+def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rgb=False):
     _, initial = env.reset(seed=seed, options=options)
     media = RolloutMedia(env, media_dir) if media_dir else None
     final = initial
@@ -22,7 +23,8 @@ def run_attempt(env, controller, seed, options=None, media_dir=None):
     last_phase = {side: "plan" for side in env.robots}
     release_clearance = dict.fromkeys(SORT_TARGETS)
     colors_by_side = {side: color for color, side in SORT_TARGETS.items()}
-    for waypoint in controller.phases(env):
+    phases = controller.phases(lambda: read_cameras(env, "front")) if front_rgb else controller.phases(env)
+    for waypoint in phases:
         side, phase = waypoint.phase.split("_", 1)
         if phase != "park":
             last_phase[side] = phase
@@ -65,6 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--render-seeds", nargs="+", type=int, default=[])
+    parser.add_argument("--front-rgb", action="store_true", help="Use front RGB and joint readings")
     parser.add_argument("--red-xy", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--green-xy", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--urdf", type=Path, default=COURSE_URDF)
@@ -79,14 +82,25 @@ def main():
     if args.out.exists():
         parser.error(f"Output directory already exists: {args.out}")
 
-    env = SortEnv(urdf=args.urdf, render_mode="rgb_array" if args.render_seeds else None)
-    controller = ScriptedSort(env)
+    rendering = args.render_seeds or args.front_rgb
+    env = SortEnv(urdf=args.urdf, render_mode="rgb_array" if rendering else None)
+    calibration = None
+    if args.front_rgb:
+        intrinsics, extrinsics = front_calibration(env)
+        controller = CameraSort(
+            env.urdf, env.action_space.low, env.action_space.high, intrinsics, extrinsics,
+            {side: origin.copy() for side, origin in env.arm_origins.items()},
+            {side: env.region_bounds(side).mean(axis=0) for side in env.robots},
+        )
+        calibration = {"intrinsics": intrinsics.tolist(), "world_to_camera": extrinsics.tolist()}
+    else:
+        controller = ScriptedSort(env)
     options = {"red_xy": args.red_xy, "green_xy": args.green_xy} if args.red_xy else None
     args.out.mkdir(parents=True)
     attempts = []
     for seed in args.seeds:
         media_dir = args.out / f"seed_{seed}" if seed in args.render_seeds else None
-        result = run_attempt(env, controller, seed, options, media_dir)
+        result = run_attempt(env, controller, seed, options, media_dir, front_rgb=args.front_rgb)
         attempts.append(result)
         seated = [color for color, cube in result["cubes"].items() if cube["in_target"] and cube["settled"]]
         print(f"seed {seed}: {'pass' if result['success'] else 'fail'}; settled in target: {', '.join(seated) or 'none'}", flush=True)
@@ -94,7 +108,9 @@ def main():
     successes = sum(attempt["success"] for attempt in attempts)
     summary = {
         "task": "Sort",
-        "policy": "sequential scripted collector with simulator poses",
+        "policy": "sequential front RGB and proprioception" if args.front_rgb
+        else "sequential scripted collector with simulator poses",
+        "front_calibration": calibration,
         "config": asdict(env.config),
         "regions_xy_m": {name: env.region_bounds(name).tolist() for name in env.region_y},
         "color_to_region": SORT_TARGETS,

@@ -32,35 +32,10 @@ class ScriptedSort(ScriptedLift):
             preserve_rotation=preserve_rotation,
         )
 
-    def _pickup(self, local_xy):
-        distance = np.linalg.norm(local_xy)
-        # Grip opposite faces of the axis-aligned cube instead of opposing corners.
-        axis = np.zeros(3)
-        major = np.argmax(np.abs(local_xy))
-        axis[major] = np.sign(local_xy[major])
-        # A farther cube can require a more inclined wrist at pickup.
-        tilt = float(np.clip(-10 + 650 * (distance - 0.305), -10, 42))
-        if distance > 0.325:
-            offset = 0.028
-            tilt -= 12
-        else:
-            offset = 0.021
-        x, y = local_xy - offset * axis[:2]
-        for angle in (tilt, tilt + 14, tilt - 10):
-            approach, approach_error = self._solve([x, y, 0.081], HOME[:5], angle, axis)
-            grasp, grasp_error = self._solve([x, y, 0.024], approach, angle, axis)
-            if approach_error <= 0.014 and grasp_error <= 0.009:
-                return (
-                    Waypoint("approach", np.r_[approach, 0.60], 55),
-                    Waypoint("descend", np.r_[grasp, 0.60], 40),
-                    Waypoint("close", np.r_[grasp, 0.0], 27),
-                )
-        return ()
-
     def _arm_phases(self, env, color, side):
         cube, _ = env.cubes[color]
         origin = env.arm_origins[side][:2]
-        pickup = self._pickup(cube.pose.p[:2] - origin)
+        pickup = plan_sort_pickup(self, cube.pose.p[:2] - origin)
         if not pickup:
             return
         yield from pickup
@@ -109,3 +84,29 @@ class ScriptedSort(ScriptedLift):
                 # An incomplete placement must not become a release during parking.
                 return
             yield self._move(Waypoint("park", HOME, 55), side, env)
+
+
+def plan_sort_pickup(planner, local_xy):
+    distance = np.linalg.norm(local_xy)
+    # Grip opposite faces of the axis-aligned cube instead of opposing corners.
+    axis = np.zeros(3)
+    major = np.argmax(np.abs(local_xy))
+    axis[major] = np.sign(local_xy[major])
+    # A farther cube can require a more inclined wrist at pickup.
+    tilt = float(np.clip(-10 + 650 * (distance - 0.305), -10, 42))
+    if distance > 0.325:
+        offset = 0.028
+        tilt -= 12
+    else:
+        offset = 0.021
+    x, y = local_xy - offset * axis[:2]
+    for angle in (tilt, tilt + 14, tilt - 10):
+        approach, approach_error = planner._solve([x, y, 0.081], HOME[:5], angle, axis)
+        grasp, grasp_error = planner._solve([x, y, 0.024], approach, angle, axis)
+        if approach_error <= 0.014 and grasp_error <= 0.009:
+            return (
+                Waypoint("approach", np.r_[approach, 0.60], 55),
+                Waypoint("descend", np.r_[grasp, 0.60], 40),
+                Waypoint("close", np.r_[grasp, 0.0], 27),
+            )
+    return ()

@@ -1,0 +1,51 @@
+\documentclass{article}
+\usepackage[preprint,nonatbib]{neurips_2026}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+
+\title{SO-101 Tabletop Manipulation}
+\author{\normalfont Embodied Artificial Intelligence 2026, Track 1 Midterm \\[4pt]
+  Team members \enspace \rule{0.49\linewidth}{0.35pt}}
+
+\begin{document}
+\maketitle
+
+\section*{Implemented work}
+We built seeded Gymnasium environments in SAPIEN for Lift, Stack, and Sort. Lift raises a red cube at least 5\,cm, Stack centers red on green, and Sort moves green left and red right with two arms. Scripted controllers use simulator poses and constrained inverse kinematics. Camera controllers use calibrated RGB and joint readings with the same planner. Stack combines front and wrist images to estimate the cube's pose in the gripper.
+
+\section*{Preliminary simulation results}
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+Task & Scripted with simulator poses & Camera-based \\
+\midrule
+Lift  & 20/20 & 20/20 \\
+Stack & 20/20 & 15/20 \\
+Sort  & 20/20 & 20/20 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Each entry uses seeds 100--119. On 50 additional starts, scripted and camera-based Stack passed 48 and 43, respectively. Both Sort controllers passed all 50. The main camera-based Stack failure was off-center placement beyond the 4\,mm tolerance. Hardware evaluation is pending.
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=.26\linewidth]{figures/lift.png}\hspace{0.035\linewidth}
+  \includegraphics[width=.26\linewidth]{figures/stack.png}\hspace{0.035\linewidth}
+  \includegraphics[width=.26\linewidth]{figures/sort.png}
+  \caption{Camera-based simulation completions for Lift, Stack, and Sort.}
+\end{figure}
+
+\section*{Course demonstrations and proposed timeline}
+We verified 250 LeRobot v3.0 episodes with 67{,}343 frames at 30\,Hz. Lift and Stack record two cameras and six joint values. Sort records three cameras and 12 joint values in left--right order.
+
+\begin{tabular}{@{}lp{0.75\linewidth}@{}}
+\textbf{Dec 3--9} & Confirm joint units, split by episode, and validate replay.\\
+\textbf{Dec 10--17} & Train imitation policies and compare them with the RGB baselines.\\
+\textbf{Dec 18--23} & Prototype timed two-arm tower building with varied blocks.\\
+\textbf{Dec 24--30} & Test on the robot if available, analyze failures, and present Dec 30.\\
+\textbf{Dec 31--Jan 6} & Finish the report and package code, checkpoints, and configs.\\
+\end{tabular}
+\end{document}

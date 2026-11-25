@@ -1,7 +1,8 @@
-"""Estimate the stationary red cube's tabletop position from front RGB."""
+"""Estimate colored cube positions from calibrated front RGB."""
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation
 
 from track1.lift import CUBE_HALF
 
@@ -20,12 +21,41 @@ class FrontCubeLocator:
             for z in (0, 2 * CUBE_HALF)
         ])
 
-    def locate(self, rgb):
+    @staticmethod
+    def _colored_pixels(rgb, color):
         red, green, blue = rgb.transpose(2, 0, 1)
-        rows, cols = np.where((red > 65) & (red > 1.8 * green) & (red > 1.8 * blue))
+        if color == "red":
+            dominant, other = red, green
+        elif color == "green":
+            dominant, other = green, red
+        else:
+            raise ValueError(f"Unsupported cube color {color!r}")
+        rows, cols = np.where((dominant > 65) & (dominant > 1.8 * other) & (dominant > 1.8 * blue))
         if rows.size < 16:
             return None
-        observed = np.array([cols.min(), rows.min(), cols.max(), rows.max()]) + 0.5
+        return np.column_stack((cols, rows)) + 0.5
+
+    @classmethod
+    def _bounds(cls, rgb, color):
+        pixels = cls._colored_pixels(rgb, color)
+        if pixels is None:
+            return None
+        return np.r_[pixels.min(axis=0), pixels.max(axis=0)]
+
+    @staticmethod
+    def _project(corners, intrinsics, extrinsics):
+        camera_points = corners @ extrinsics[:, :3].T + extrinsics[:, 3]
+        pixels = camera_points @ intrinsics.T
+        return pixels[:, :2] / np.maximum(pixels[:, 2:3], 0.004)
+
+    def _projected_bounds(self, corners):
+        projected = self._project(corners, self.intrinsics, self.world_to_camera)
+        return np.r_[projected.min(axis=0), projected.max(axis=0)]
+
+    def locate(self, rgb, color="red"):
+        observed = self._bounds(rgb, color)
+        if observed is None:
+            return None
         center = (observed[:2] + observed[2:]) / 2
         ray = self.pixel_to_world_ray @ [*center, 1]
         if ray[2] >= -1e-6:
@@ -34,12 +64,70 @@ class FrontCubeLocator:
 
         def residual(xy):
             corners = self.corners + [*xy, 0]
-            camera_points = corners @ self.world_to_camera[:, :3].T + self.world_to_camera[:, 3]
-            pixels = camera_points @ self.intrinsics.T
-            projected = pixels[:, :2] / pixels[:, 2:3]
-            return np.r_[projected.min(axis=0), projected.max(axis=0)] - observed
+            return self._projected_bounds(corners) - observed
 
         fit = least_squares(residual, initial[:2])
         if not fit.success or np.linalg.norm(fit.fun, ord=np.inf) > 4:
             return None
         return fit.x
+
+    def refine_held_xy(self, rgb, color, pose):
+        """Use the gripper model's predicted height and rotation to fit x and y."""
+        observed = self._bounds(rgb, color)
+        if observed is None:
+            return None
+        offsets = (self.corners - [0., 0., CUBE_HALF]) @ pose[:3, :3].T
+        height = pose[2, 3]
+
+        def residual(xy):
+            return self._projected_bounds(offsets + [*xy, height]) - observed
+
+        initial = pose[:2, 3]
+        fit = least_squares(residual, initial)
+        if not fit.success or np.linalg.norm(fit.fun, ord=np.inf) > 4:
+            return None
+        return fit.x if np.linalg.norm(fit.x - initial) <= 0.025 else None
+
+    def refine_held_pose(self, front, wrist, prior, wrist_intrinsics, wrist_extrinsics):
+        """Fit the red cube to its front outline and the visible wrist edges."""
+        pixels = self._colored_pixels(front, "red")
+        wrist_bounds = self._bounds(wrist, "red")
+        if pixels is None or wrist_bounds is None:
+            return None
+        height, width = wrist.shape[:2]
+        usable = (wrist_bounds > 1) & (wrist_bounds < [width - 1, height - 1] * 2)
+        if usable.sum() < 2:
+            return None
+        angles = np.arange(16) * (2 * np.pi / 16)
+        directions = np.column_stack((np.cos(angles), np.sin(angles)))
+        observed = (pixels @ directions.T).max(axis=0)
+        corners = self.corners - [0., 0., CUBE_HALF]
+
+        def apply_delta(delta):
+            rotation = Rotation.from_rotvec(delta[3:]).as_matrix() @ prior[:3, :3]
+            return rotation, prior[:3, 3] + delta[:3]
+
+        def residual(delta):
+            rotation, center = apply_delta(delta)
+            world = corners @ rotation.T + center
+            projected = self._project(world, self.intrinsics, self.world_to_camera)
+            support = (projected @ directions.T).max(axis=0)
+            wrist_pixels = self._project(world, wrist_intrinsics, wrist_extrinsics)
+            expected_wrist = np.r_[wrist_pixels.min(axis=0), wrist_pixels.max(axis=0)]
+            # When a jaw hides a cube edge, the visible outline is shorter.
+            # Weight outward residuals less, and express both images at
+            # comparable scale because the wrist camera is much closer.
+            front_error = support - observed
+            wrist_error = (expected_wrist - wrist_bounds)[usable] * 0.20
+            return np.r_[np.where(front_error > 0, front_error * 0.4, front_error),
+                         wrist_error, delta[:3] * 120, delta[3:] * 2]
+
+        extent = np.array([0.020, 0.020, 0.020, 0.56, 0.56, 0.56])
+        fit = least_squares(
+            residual, np.zeros(6), bounds=(-extent, extent), loss="soft_l1", max_nfev=65,
+        )
+        if not fit.success or np.linalg.norm(fit.fun[:16], ord=np.inf) > 4:
+            return None
+        pose = np.eye(4)
+        pose[:3, :3], pose[:3, 3] = apply_delta(fit.x)
+        return pose

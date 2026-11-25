@@ -4,7 +4,7 @@ Lift, Stack and Sort are implemented. See the [course guide](track1_guide.html) 
 
 ## Run Lift
 
-Keep the supplied course bundle under `track1_details/`. The evaluator uses its SO-101 URDF, SRDF and meshes in place. Use `--urdf` to point to the model in another location, with its original sibling assets intact. The course demonstration archive is pending. Both current controllers are hand-coded and require no training data or checkpoint.
+Keep the supplied course bundle under `track1_details/`. The evaluator uses its SO-101 URDF, SRDF and meshes in place. Use `--urdf` to point to the model in another location, with its original sibling assets intact. The current simulation controllers are hand-coded and require no training data or checkpoint.
 
 From the repository root in PowerShell, using CPython 3.13 and uv:
 
@@ -33,7 +33,7 @@ Stack reuses the right-arm scene and joint interface. Both 3 cm cubes start flat
 
 The scripted collector grasps the red cube, estimates its offset relative to the gripper from simulator poses, and solves a new placement pose above the green cube. It lowers the red cube, opens the jaws and retreats. The evaluator requires red-on-green contact, green-on-table contact and no gripper contact during a stable 0.5-second window. The horizontal centre error must be at most 4 mm, vertical separation must be within 2 mm of 30 mm, and each cube must be within 8° of upright. The speed limits are 15 mm/s and 0.20 rad/s. The environment cap is 420 control steps. Each trial reports both initial and final cube positions, centre and height errors, and outcome.
 
-Stack uses simulator cube poses for both pickup and placement. The front-RGB controller currently covers Lift.
+By default, Stack uses simulator cube poses. Add `--front-rgb` to evaluate the camera controller with front and wrist RGB and joint readings.
 
 ## Run Sort
 
@@ -48,6 +48,19 @@ The environment uses 12 absolute joint targets in radians, six for the left arm 
 The scripted controller uses exact simulator cube poses. The right arm moves red to the right, returns home, and then the left arm moves green to the left. During lowering the controller aims for 3 mm of tabletop clearance and checks that the actual lowest corner is within 8 mm before commanding the gripper to open.
 
 Success requires the entire footprint of each cube to be inside its assigned region. Both cubes must touch the tabletop, be free of arm contact, and remain under 15 mm/s linear and 0.20 rad/s angular speed for 15 consecutive samples. The evaluator records both cube positions, target and settling status, pre-opening clearance, and sampled arm-to-arm contact. See the [Sort work log](worklog/2026-11-25.md) for results.
+
+Add `--front-rgb` to run Sort with calibrated front RGB and joint readings. The RGB modes for Stack and Sort both require offscreen rendering. Front and wrist camera models and the robot geometry are fixed calibration inputs. Policy actions use image data and joint angles. Simulator cube poses are used to score and diagnose the rollouts.
+
+## Course data and midterm
+
+The local course release lives at `dataset/eai/{lift,stack,sort}` in LeRobot v3.0 format. To verify the archive, Parquet episode boundaries, and sample video frames, install the optional reader dependencies and run:
+
+~~~powershell
+uv pip install --python .venv/Scripts/python.exe -r requirements-data.txt
+.venv/Scripts/python.exe -m track1.inspect_course_data --archive dataset.zip --out runs/course-data-audit
+~~~
+
+The [camera and data work log](worklog/2026-11-25-midterm.md) records the data schema, runs and results. Confirm recording and runtime joint units before converting or replaying hardware actions. The [midterm source and build instructions](midterm/README.md) use the official NeurIPS 2026 template.
 
 ## Scene and interface
 

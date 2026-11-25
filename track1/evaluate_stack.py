@@ -8,20 +8,25 @@ import json
 from pathlib import Path
 import platform
 
+from track1.front_policy import CameraStack, front_calibration, read_cameras
 from track1.lift import COURSE_URDF, JOINT_NAMES
 from track1.rollout_media import RolloutMedia
 from track1.scripted_stack import ScriptedStack
 from track1.stack import StackEnv
 
 
-def run_attempt(env, controller, seed, options=None, media_dir=None):
+def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rgb=False):
     _, initial = env.reset(seed=seed, options=options)
     media = RolloutMedia(env, media_dir) if media_dir else None
     final = initial
     phase = "plan"
     ever_grasped = False
-    for waypoint in controller.phases(env):
+    pre_opening_gap = None
+    phases = controller.phases(lambda: read_cameras(env, "front", "wrist")) if front_rgb else controller.phases(env)
+    for waypoint in phases:
         phase = waypoint.phase
+        if phase == "release":
+            pre_opening_gap = final["vertical_gap_m"]
         for _ in range(waypoint.steps):
             _, _, terminated, truncated, final = env.step(waypoint.target)
             ever_grasped |= final["grasped"]
@@ -36,11 +41,13 @@ def run_attempt(env, controller, seed, options=None, media_dir=None):
     if final["success"]:
         outcome = "success"
     elif phase == "plan":
-        outcome = "pickup_ik_unreachable"
+        outcome = "no_visual_pickup_plan" if front_rgb else "pickup_ik_unreachable"
     elif not ever_grasped:
         outcome = "no_grasp"
     elif phase in {"lift", "carry"}:
         outcome = "placement_plan_stopped" if final["grasped"] else "lost_grasp"
+    elif front_rgb and phase == "lower":
+        outcome = "release_check_stopped"
     elif not final["stack_contact"]:
         outcome = "no_final_stack_contact"
     elif final["center_error_m"] > env.config.center_tolerance_m:
@@ -55,6 +62,7 @@ def run_attempt(env, controller, seed, options=None, media_dir=None):
         "final_green_position_m": final["green_position_m"].tolist(),
         "center_error_m": final["center_error_m"],
         "height_error_m": final["height_error_m"],
+        "vertical_gap_before_opening_m": pre_opening_gap,
         "max_tilt_deg": final["max_tilt_deg"],
         "stack_contact": final["stack_contact"],
         "steps": env.steps,
@@ -68,6 +76,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--render-seeds", nargs="+", type=int, default=[])
+    parser.add_argument("--front-rgb", action="store_true", help="Use front and wrist RGB and joint readings")
     parser.add_argument("--red-xy", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--green-xy", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--urdf", type=Path, default=COURSE_URDF)
@@ -82,20 +91,30 @@ def main():
     if args.out.exists():
         parser.error(f"Output directory already exists: {args.out}")
 
-    env = StackEnv(urdf=args.urdf, render_mode="rgb_array" if args.render_seeds else None)
-    controller = ScriptedStack(env)
+    rendering = args.render_seeds or args.front_rgb
+    env = StackEnv(urdf=args.urdf, render_mode="rgb_array" if rendering else None)
+    calibration = None
+    if args.front_rgb:
+        intrinsics, extrinsics = front_calibration(env)
+        wrist = env.cameras["wrist"].get_intrinsic_matrix()
+        controller = CameraStack(env.urdf, env.action_space.low, env.action_space.high, intrinsics, extrinsics, wrist)
+        calibration = {"intrinsics": intrinsics.tolist(), "world_to_camera": extrinsics.tolist(),
+                       "wrist_intrinsics": wrist.tolist(), "wrist_from_gripper": controller.wrist_from_tip.tolist()}
+    else:
+        controller = ScriptedStack(env)
     options = {"red_xy": args.red_xy, "green_xy": args.green_xy} if args.red_xy else None
     args.out.mkdir(parents=True)
     attempts = []
     for seed in args.seeds:
         media = args.out / f"seed_{seed}" if seed in args.render_seeds else None
-        result = run_attempt(env, controller, seed, options, media)
+        result = run_attempt(env, controller, seed, options, media, front_rgb=args.front_rgb)
         attempts.append(result)
         print(f"seed {seed}: {result['outcome']} ({result['center_error_m'] * 1000:.2f} mm final error)", flush=True)
     successes = sum(attempt["success"] for attempt in attempts)
     summary = {
         "task": "Stack",
-        "policy": "scripted collector with simulator poses",
+        "policy": "front and wrist RGB with proprioception" if args.front_rgb else "scripted collector with simulator poses",
+        "front_calibration": calibration,
         "config": asdict(env.config),
         "joint_order": JOINT_NAMES,
         "urdf_sha256": hashlib.sha256(env.urdf.read_bytes()).hexdigest(),

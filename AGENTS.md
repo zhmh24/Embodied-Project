@@ -5,7 +5,8 @@
 - Team track: Embodied Artificial Intelligence 2026, Track 1, LeRobot SO-101. The course specifies four-person teams. Team names, owners, and the exact project title still need to be recorded.
 - 2026-11-23: Reviewed the project announcement, real-world supplement, and reference evaluation script. Created the beginner-facing [Track 1 guide](track1_guide.html).
 - 2026-11-24: Implemented Lift and Stack in SAPIEN/Gymnasium. The Lift scripted and front-RGB baselines each passed 20/20 seeded starts. The scripted Stack baseline passed 20/20 held-out starts and 48/50 additional starts. See the [Lift and Stack work log](worklog/2026-11-24.md).
-- 2026-11-25: Implemented dual-arm Sort. The sequential scripted baseline passed 20/20 held-out starts and 50/50 additional starts. Green finishes left and red right. See the [Sort work log](worklog/2026-11-25.md) and [replay](sort_progress.html). Course dataset access and hardware evaluation are pending.
+- 2026-11-25: Implemented dual-arm Sort. The sequential scripted baseline passed 20/20 held-out starts and 50/50 additional starts. Green finishes left and red right. See the [Sort work log](worklog/2026-11-25.md) and [replay](sort_progress.html).
+- 2026-11-25: Evaluated camera baselines for all three tasks. On seeds 100–119, Lift passed 20/20, Stack 15/20, and Sort 20/20. Audited the released 250 demonstrations and drafted the [midterm report](midterm/README.md). Dataset training and hardware evaluation are pending. See the [camera and data work log](worklog/2026-11-25-midterm.md).
 - The team uses HTML for human-facing project explanations and Git for its code and working records. As implementation begins, maintain detailed developer documentation and dated logs that another teammate can use to repeat or continue the work.
 
 ## Project communication
@@ -63,9 +64,9 @@ Section 4.1 permits a new method on a benchmark. Confirm scoring for a method-on
 
 ## Dataset work
 
-The supplement describes 250 course demonstrations in LeRobot format: 50 Lift, 100 Stack, and 100 Sort. Dataset download location, release revision, format version, and exact schema are unverified. The local reference bundle supplies example camera images, calibration, and assets. The team still needs the demonstration archive or dataset identifier.
+The supplied archive `dataset.zip` and extracted `dataset/eai/` are local and ignored by Git. The audited LeRobot v3.0 release contains 50 Lift, 100 Stack, and 100 Sort episodes. See the [dataset audit notes](worklog/2026-11-25-midterm.md#course-demonstrations) for the archive checksum, camera and joint schemas, and outstanding calibration questions.
 
-When course data becomes available:
+When preparing the course data for training:
 
 1. Record access source, dataset ID or checksum and revision, actual episode and frame counts per task, and any course access or sharing terms. Preserve the original input separately from derived data.
 2. Inspect a small sample per task. Record episode boundaries, available camera views, image shape and color convention, timestamps and cadence, prompt or task fields, state and action shapes, per-joint order and units, arm order, and whether recorded actions are commanded joint positions. Document which fields are verified and which are inferred.
@@ -88,4 +89,4 @@ Commit original source, configs, reproducibility notes, and small summaries. Sto
 ## Open project coordination
 
 - Confirm team names and owners, and check the course platform for any midterm hand-in instructions beyond the announcement.
-- Confirm the course dataset access instructions and the official runner interface. Log the answers here or in the dated project records.
+- Confirm recording units, calibration and the official runner interface. Log the answers in the dated project records.

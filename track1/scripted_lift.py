@@ -16,15 +16,15 @@ class Waypoint:
     steps: int
 
 
-class ScriptedLift:
-    def __init__(self, env: TabletopEnv):
+class ArmPlanner:
+    def __init__(self, urdf, low, high):
         # A second robot computes FK from candidate angles without touching the
         # benchmark scene or relying on a system Pinocchio installation.
         self.kinematics = sapien.Scene([sapien.physx.PhysxCpuSystem()])
-        self.model = load_so101(self.kinematics, env.urdf, visuals=False)
+        self.model = load_so101(self.kinematics, urdf, visuals=False)
         self.tip = next(link for link in self.model.links if link.name == "gripper_frame_link")
-        self.lower = env.action_space.low[:5].astype(float)
-        self.upper = env.action_space.high[:5].astype(float)
+        self.lower = low[:5].astype(float)
+        self.upper = high[:5].astype(float)
 
     def _tip_transform(self, angles):
         self.model.set_qpos(np.r_[angles, HOME[-1]])
@@ -107,3 +107,8 @@ class ScriptedLift:
             Waypoint("close", np.r_[grasp, 0.0], 26),
             Waypoint("lift", np.r_[lift, 0.0], 89),
         ), error
+
+
+class ScriptedLift(ArmPlanner):
+    def __init__(self, env: TabletopEnv):
+        super().__init__(env.urdf, env.action_space.low, env.action_space.high)
