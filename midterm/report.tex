@@ -13,33 +13,40 @@
 \begin{document}
 \maketitle
 
-\section*{Implemented work}
-We built seeded Gymnasium environments in SAPIEN for Lift, Stack, and Sort. Lift raises a red cube at least 5\,cm, Stack centers red on green, and Sort moves green left and red right with two arms. Scripted controllers use simulator poses and constrained inverse kinematics. Camera controllers use calibrated RGB and joint readings with the same planner. Stack combines front and wrist images to estimate the cube's pose in the gripper.
+\section*{Implemented methods}
+We built seeded Gymnasium environments in SAPIEN using the course SO-101 model and 3\,cm cubes. At 30\,Hz, each arm takes six joint-position targets. The scripted controllers use simulator cube poses and joint-limited inverse kinematics to approach, grasp, carry, and release. In Sort, the right arm places red in the right region and parks before the left arm places green in the left region.
+
+The camera controllers locate the cubes by fitting their known geometry to color regions in calibrated front RGB frames. Stack also fits the held red cube's outline in the front image and its visible edges in the wrist image. Joint readings determine the wrist camera pose. The controller uses the resulting estimate of the cube's offset in the jaws to plan placement and check the gap before opening.
 
 \section*{Preliminary simulation results}
-\begin{center}
-\begin{tabular}{lcc}
+\noindent
+\begin{minipage}[c]{.42\linewidth}
+\centering
+\begin{tabular}{@{}lrr@{}}
 \toprule
-Task & Scripted with simulator poses & Camera-based \\
+Task & Scripted & RGB \\
 \midrule
 Lift  & 20/20 & 20/20 \\
 Stack & 20/20 & 15/20 \\
 Sort  & 20/20 & 20/20 \\
 \bottomrule
 \end{tabular}
-\end{center}
-Each entry uses seeds 100--119. On 50 additional starts, scripted and camera-based Stack passed 48 and 43, respectively. Both Sort controllers passed all 50. The main camera-based Stack failure was off-center placement beyond the 4\,mm tolerance. Hardware evaluation is pending.
+\end{minipage}\hfill
+\begin{minipage}[c]{.56\linewidth}
+\centering
+\includegraphics[width=.305\linewidth]{figures/lift.png}\hfill
+\includegraphics[width=.305\linewidth]{figures/stack.png}\hfill
+\includegraphics[width=.305\linewidth]{figures/sort.png}\par
+\smallskip
+{\small Lift, Stack, and Sort RGB rollouts}
+\end{minipage}\par
+\medskip
+Each row compares the controllers on the same 20 seeded starts (100--119). Lift checks 5\,cm of clearance below the held cube. Stack requires a released, stable stack within 4\,mm of center. Sort requires both cubes to settle fully within their target regions.
 
-\begin{figure}[h]
-  \centering
-  \includegraphics[width=.26\linewidth]{figures/lift.png}\hspace{0.035\linewidth}
-  \includegraphics[width=.26\linewidth]{figures/stack.png}\hspace{0.035\linewidth}
-  \includegraphics[width=.26\linewidth]{figures/sort.png}
-  \caption{Camera-based simulation completions for Lift, Stack, and Sort.}
-\end{figure}
+Three of the five camera-based Stack misses were off-center. One placement solve stopped and one estimated release gap exceeded the 8\,mm limit. On 50 additional starts, scripted and camera-based Stack passed 48 and 43, respectively. Both Sort controllers passed all 50. Hardware evaluation is pending.
 
 \section*{Course demonstrations and proposed timeline}
-We verified 250 LeRobot v3.0 episodes with 67{,}343 frames at 30\,Hz. Lift and Stack record two cameras and six joint values. Sort records three cameras and 12 joint values in left--right order.
+We audited 250 LeRobot v3.0 episodes with 67{,}343 frames at 30\,Hz, checked episode boundaries, and decoded samples from all recorded cameras. Lift and Stack record six joint values. Sort records 12 in left--right order. The reported policies use no demonstration training.
 
 \begin{tabular}{@{}lp{0.75\linewidth}@{}}
 \textbf{Dec 3--9} & Confirm joint units, split by episode, and validate replay.\\
