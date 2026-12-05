@@ -2,7 +2,7 @@
 
 ## Current state
 
-- Team track: Embodied Artificial Intelligence 2026, Track 1, LeRobot SO-101. The course specifies four-person teams. Team names, owners, and the exact project title still need to be recorded.
+- Team track: Embodied Artificial Intelligence 2026, Track 1, LeRobot SO-101. The course specifies four-person teams. The [midterm report](midterm/report.tex) records the project title and four team members. Task owners still need to be recorded.
 - 2026-11-23: Reviewed the project announcement, real-world supplement, and reference evaluation script. Created the beginner-facing [Track 1 guide](track1_guide.html).
 - 2026-11-24: Implemented Lift and Stack in SAPIEN/Gymnasium. The Lift scripted and front-RGB baselines each passed 20/20 seeded starts. The scripted Stack baseline passed 20/20 held-out starts and 48/50 additional starts. See the [Lift and Stack work log](worklog/2026-11-24.md).
 - 2026-11-25: Implemented dual-arm Sort. The sequential scripted baseline passed 20/20 held-out starts and 50/50 additional starts. Green finishes left and red right. See the [Sort work log](worklog/2026-11-25.md) and [replay](sort_progress.html).
@@ -88,5 +88,5 @@ Commit original source, configs, reproducibility notes, and small summaries. Sto
 
 ## Open project coordination
 
-- Confirm team names and owners, and check the course platform for any midterm hand-in instructions beyond the announcement.
+- Confirm task owners and check the course platform for any midterm hand-in instructions beyond the announcement.
 - Confirm recording units, calibration and the official runner interface. Log the answers in the dated project records.

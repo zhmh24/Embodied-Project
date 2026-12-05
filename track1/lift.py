@@ -66,7 +66,10 @@ class TabletopEnv(gym.Env):
         if render_mode not in (None, "rgb_array"):
             raise ValueError(f"Unsupported render mode {render_mode!r}")
         if not urdf.is_file():
-            raise FileNotFoundError(f"SO-101 URDF missing: {urdf}")
+            raise FileNotFoundError(
+                f"SO-101 URDF missing: {urdf}. Extract the Track 1 course reference "
+                "bundle under track1_details/ or pass --urdf with the model path."
+            )
         self.config = config
         self.urdf = urdf.resolve()
         self.render_mode = render_mode

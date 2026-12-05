@@ -2,15 +2,23 @@
 
 Lift, Stack and Sort are implemented. See the [course guide](track1_guide.html) and the simulation results for [Lift](track1_plan.html), [Stack](stack_progress.html) and [Sort](sort_progress.html).
 
-## Run Lift
+The [December 5 verification log](worklog/2026-12-05.md) records a rerun of all six baselines and the course data audit.
 
-Keep the supplied course bundle under `track1_details/`. The evaluator uses its SO-101 URDF, SRDF and meshes in place. Use `--urdf` to point to the model in another location, with its original sibling assets intact. The current simulation controllers are hand-coded and require no training data or checkpoint.
+## Setup
+
+Obtain the Track 1 reference bundle from the course and extract it so the SO-101 model is at `track1_details/track1_reference_scripts/assets/SO101/so101.urdf`. Keep the URDF, SRDF and meshes together. All three evaluators also accept `--urdf` for a model in another location. The course bundle, demonstration data and generated run outputs are local files. The hand-coded simulation controllers require no training data or checkpoint.
 
 From the repository root in PowerShell, using CPython 3.13 and uv:
 
 ```powershell
 uv venv --python 3.13 .venv
 uv pip install --python .venv/Scripts/python.exe -r requirements.txt
+.venv/Scripts/python.exe -m track1.evaluate_lift --seeds 100 --out runs/lift-smoke
+```
+
+## Run Lift
+
+```powershell
 .venv/Scripts/python.exe -m track1.evaluate_lift --seeds 100 --render-seeds 100 --out runs/lift-first
 ```
 

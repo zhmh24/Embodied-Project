@@ -3,6 +3,7 @@
 /track1_details.zip
 /track1_details/
 /intructions.txt
+/SESSION_HANDOFF_2026-11-24.md
 /dataset/
 /dataset.zip
 
@@ -11,3 +12,14 @@
 /.cache/
 /runs/
 __pycache__/
+
+# Local NeurIPS author kit and LaTeX build products.
+/Formatting_Instructions_For_NeurIPS_2026.zip
+/midterm/*.aux
+/midterm/*.fdb_latexmk
+/midterm/*.fls
+/midterm/*.log
+/midterm/*.out
+/midterm/*.synctex.gz
+/midterm/midterm.pdf
+/midterm/report.pdf
