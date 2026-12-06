@@ -50,7 +50,7 @@ class ArmPlanner:
 
         return self._fit(residual, seed)
 
-    def _fit(self, residual, seed):
+    def _fit(self, residual, seed, upper=None):
         # SAPIEN poses are float32, so use a finite difference larger than
         # SciPy's default step for float64 inputs.
         def jacobian(angles):
@@ -60,15 +60,16 @@ class ArmPlanner:
                 for direction in 0.0002 * np.eye(5)
             ])
 
+        upper = self.upper if upper is None else upper
         result = least_squares(
-            residual, np.clip(seed, self.lower, self.upper),
-            jac=jacobian, bounds=(self.lower, self.upper),
+            residual, np.clip(seed, self.lower, upper),
+            jac=jacobian, bounds=(self.lower, upper),
             max_nfev=100, ftol=1e-6, xtol=1e-6, gtol=1e-6,
         )
         return result.x, np.linalg.norm(result.fun[:3])
 
     def _solve_held_position(
-        self, gripper, cube, target, joint_seed, base=(0, 0, 0), preserve_rotation=False,
+        self, gripper, cube, target, joint_seed, base=(0, 0, 0), preserve_rotation=False, upper=None,
     ):
         rotation = gripper[:3, :3]
         offset = rotation.T @ (cube[:3, 3] - gripper[:3, 3])
@@ -87,7 +88,7 @@ class ArmPlanner:
                 orientation,
             ]
 
-        return self._fit(residual, joint_seed)
+        return self._fit(residual, joint_seed, upper)
 
     def plan(self, cube_xy):
         # The jaw opening is offset from the URDF's nominal gripper frame.

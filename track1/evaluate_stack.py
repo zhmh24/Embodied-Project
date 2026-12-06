@@ -46,8 +46,8 @@ def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rg
         outcome = "no_grasp"
     elif phase in {"lift", "carry"}:
         outcome = "placement_plan_stopped" if final["grasped"] else "lost_grasp"
-    elif front_rgb and phase == "lower":
-        outcome = "release_check_stopped"
+    elif front_rgb and phase in {"align_above", "seat"}:
+        outcome = "stopped_before_release"
     elif not final["stack_contact"]:
         outcome = "no_final_stack_contact"
     elif final["center_error_m"] > env.config.center_tolerance_m:

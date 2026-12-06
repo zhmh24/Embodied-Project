@@ -9,7 +9,8 @@ from track1.lift import CUBE_HALF, GRIPPER_LINKS, LiftConfig, TabletopEnv
 
 @dataclass(frozen=True)
 class StackConfig(LiftConfig):
-    max_steps: int = 420
+    gripper_torque_limit_nm: float = 0.64
+    max_steps: int = 700
     success_hold_steps: int = 15
     min_spawn_separation_m: float = 0.065
     center_tolerance_m: float = 0.004
