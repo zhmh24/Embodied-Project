@@ -37,6 +37,7 @@ class LiftConfig:
     substeps: int = 8
     max_steps: int = 200
     success_hold_steps: int = 3
+    gripper_torque_limit_nm: float = 0.16
 
 
 def load_so101(scene, urdf, *, visuals):
@@ -94,7 +95,7 @@ class TabletopEnv(gym.Env):
                 raise ValueError("Unexpected SO-101 articulation joint order")
             for joint in joints[:-1]:
                 joint.set_drive_properties(stiffness=350, damping=20, force_limit=10)
-            joints[-1].set_drive_properties(stiffness=2, damping=0.12, force_limit=0.16)
+            joints[-1].set_drive_properties(stiffness=2, damping=0.12, force_limit=config.gripper_torque_limit_nm)
             self.robots[side] = robot
             self.joints.extend(joints)
             self.wrist_links[side] = next(link for link in robot.links if link.name == "camera_link")

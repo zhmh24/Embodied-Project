@@ -1,7 +1,9 @@
 """Estimate colored cube positions from calibrated front RGB."""
 
 import numpy as np
+from scipy import ndimage
 from scipy.optimize import least_squares
+from scipy.spatial import ConvexHull
 from scipy.spatial.transform import Rotation
 
 from track1.lift import CUBE_HALF
@@ -25,12 +27,19 @@ class FrontCubeLocator:
     def _colored_pixels(rgb, color):
         red, green, blue = rgb.transpose(2, 0, 1)
         if color == "red":
-            dominant, other = red, green
+            mask = (red > 65) & (red > 1.8 * green) & (red > 1.8 * blue)
         elif color == "green":
-            dominant, other = green, red
+            other = np.maximum(red, blue).astype(np.int16)
+            mask = (green > 65) & (green > 1.12 * other) & (green >= other + 18)
+            # A few green pixels on the robot can otherwise stretch the box across the table.
+            labels, count = ndimage.label(mask, structure=np.ones((3, 3), dtype=bool))
+            if not count:
+                return None
+            sizes = np.bincount(labels.ravel())[1:]
+            mask = labels == (1 + np.argmax(sizes))
         else:
             raise ValueError(f"Unsupported cube color {color!r}")
-        rows, cols = np.where((dominant > 65) & (dominant > 1.8 * other) & (dominant > 1.8 * blue))
+        rows, cols = np.where(mask)
         if rows.size < 16:
             return None
         return np.column_stack((cols, rows)) + 0.5
@@ -68,6 +77,34 @@ class FrontCubeLocator:
 
         fit = least_squares(residual, initial[:2])
         if not fit.success or np.linalg.norm(fit.fun, ord=np.inf) > 4:
+            return None
+        return fit.x
+
+    def tabletop_red_center(self, rgb, intrinsics, extrinsics, prior):
+        """Fit visible edges of the axis-aligned benchmark cube on the table."""
+        pixels = self._colored_pixels(rgb, "red")
+        if pixels is None:
+            return None
+        cols, rows = pixels.astype(int).T
+        mask = np.zeros(rgb.shape[:2], dtype=bool)
+        mask[rows, cols] = True
+        boundary = mask & ~ndimage.binary_erosion(mask)
+        boundary[[0, -1], :] = False
+        boundary[:, [0, -1]] = False
+        rows, cols = np.where(boundary)
+        if len(rows) < 16:
+            return None
+        edges = np.column_stack((cols, rows))[::max(1, len(rows) // 200)] + 0.5
+
+        def edge_errors(xy):
+            world = self.corners + [*xy, 0]
+            projected = self._project(world, intrinsics, extrinsics)
+            planes = ConvexHull(projected).equations
+            return (edges @ planes[:, :2].T + planes[:, 2]).max(axis=1)
+
+        fit = least_squares(edge_errors, prior, bounds=(prior - .025, prior + .025),
+                            loss="soft_l1", max_nfev=40)
+        if not fit.success or np.percentile(abs(fit.fun), 75) > 2:
             return None
         return fit.x
 
