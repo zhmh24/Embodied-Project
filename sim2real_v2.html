@@ -1,0 +1,122 @@
+﻿<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101 · 从仿真到实机 | V2 实验台</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#eff2f4;color:#192937;font:16px/1.78 "Microsoft YaHei",system-ui,sans-serif;overflow-wrap:anywhere}
+main,header,footer{width:min(1180px,93%);margin:auto}header,footer{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:19px 0}
+a{color:#126354;text-underline-offset:4px}a:hover{color:#b04723}nav{display:flex;gap:20px}header b,small,.tag{font:600 13px/1.6 Consolas,monospace;letter-spacing:1px}h1,h2,h3,p{margin:0 0 .68em}h1{font-size:clamp(29px,3.8vw,52px);line-height:1.24;margin-top:12px}h2{font-size:clamp(23px,3vw,32px);line-height:1.36}h3{font-size:19px}
+.stage{color:#f4f9ff;background:#10202f;border-radius:18px;overflow:hidden;padding:clamp(16px,3vw,35px)}
+.stage a,.stage small{color:#7be9c5}.stage p{color:#c5d0da}.screen{display:grid;grid-template-columns:3fr 1fr;gap:20px;align-items:start}
+video,.still{width:100%;aspect-ratio:16/9;object-fit:contain;background:#081520;display:block;border-radius:8px}
+[hidden]{display:none!important}#playlist{display:grid;gap:8px}button{cursor:pointer;text-align:left;border-radius:8px;padding:10px 14px;border:1px solid #3f556b;color:#e6eef8;background:transparent;font:inherit;line-height:1.42}button:hover{border-color:#71e1c3}button[aria-pressed=true]{color:#112937;background:#82ebca;font-weight:700;border-color:#82ebca}.under{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;justify-content:space-between;font-size:14px}
+section{padding:34px 0 8px}article{background:white;padding:clamp(18px,2.8vw,32px);border-radius:14px}article+article{margin-top:14px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}.cards article{margin:0}strong{color:#075747}.tag{color:#207158}
+.note{background:#fff0d9;border-left:4px solid #d18936;padding:15px 18px;border-radius:5px;margin:18px 0}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;min-width:590px}th,td{border-bottom:1px solid #d9e2e7;padding:12px}th{background:#f0f5f7}td{font-variant-numeric:tabular-nums}td.bad{color:#a03a0b;font-weight:bold}
+details{margin-top:14px;border-top:1px solid #cfdce1;padding-top:14px}summary{font-weight:700;color:#15534c;cursor:pointer}summary+p{margin-top:12px}code,pre{font:15px/1.55 Consolas,monospace}code{background:#ebf3f5;padding:2px 5px}pre{padding:16px;background:#122537;color:#e3f7f4;overflow:auto;border-radius:7px}li{margin-bottom:8px}footer{font-size:14px}
+@media(max-width:880px){.screen,.cards{grid-template-columns:1fr}#playlist{display:flex;overflow:auto;padding-bottom:7px;scrollbar-width:thin}button{white-space:nowrap;font-size:14px}body{font-size:15px}nav{gap:12px}.screen>*{min-width:0}.stage{padding:15px}header{padding:13px 0}}
+</style></head><body>
+<header id="top"><b>SO–101　/　TRACK 1　 ·　 2026.12.15</b><nav><a href="#results">效果判断</a><a href="#demo">复现演示</a><a href="#lab">上机流程</a></nav></header>
+<main>
+<div class="stage">
+<small>V2　/　NORMALIZED　 ·　 本机离线实验</small>
+<h1>从相机画面到关节目标</h1>
+<p>这里可以看三项基准、标定误差对照、实拍输入回放，以及团队自定义任务。现场自主执行次数为 0。</p>
+<div class="screen"><div>
+<video id="player" controls muted playsinline preload="metadata" src="runs/v2-demo/overview.mp4"></video>
+<img hidden class="still" id="gif" alt="仿真动态回放">
+<div class="under"><span id="hint"></span><a id="file" href="runs/v2-demo/overview.mp4">打开原视频 ↗</a></div>
+</div><div id="playlist"></div></div>
+</div>
+<section id="results"><article>
+<span class="tag">01　/　EVALUATION</span><h2>怎么判断迁移是否有效？</h2>
+<p>首先验证单位、相机和关节顺序。然后让真实控制台代码接入物理仿真，确认每个动作会改变下一帧。最后用同样的任务判据统计真机尝试。只有最后一项可以回答真实成功率。</p>
+<div class="scroll"><table><thead><tr><th>测试条件</th><th>Lift</th><th>Stack</th><th>Sort</th><th>证据</th></tr></thead><tbody>
+<tr><td>标准仿真标定</td><td>5 / 5</td><td>5 / 5</td><td>5 / 5</td><td><a href="runs/v2-main/metrics.json">原始结果</a></td></tr>
+<tr><td>前视外参沿桌面 x 偏移 5 mm</td><td>5 / 5</td><td class="bad">0 / 5</td><td>5 / 5</td><td><a href="runs/v2-offset/metrics.json">误差测试</a></td></tr>
+<tr><td>相同偏移，启用腕部复核校正</td><td>未复测</td><td><strong>5 / 5</strong></td><td>未复测</td><td><a href="runs/v2-corrected/metrics.json">重新对齐</a></td></tr>
+<tr><td>新起点 160、161，无偏移，启用校正</td><td>2 / 2</td><td>2 / 2</td><td>2 / 2</td><td><a href="runs/v2-demo/index.html">视频和轨迹</a></td></tr>
+<tr><td>现场真机</td><td>待测</td><td>待测</td><td>待测</td><td>待独立标注</td></tr>
+</tbody></table></div>
+<p><a href="worklog/2026-12-15-v2-results.csv">下载 41 轮仿真明细 CSV</a>　·　<a href="worklog/2026-12-15-v2-workflow.md">开发记录与现场标定</a></p>
+<p>前三行使用相同的 150–154 号起点。只扰动策略所用的相机外参，场景和渲染相机保持不变。Stack 在前视和腕部估计不一致时会撤回。打开团队已有的 <code>cross_view</code> 后，控制器在两次腕部观察一致时修正本轮前视投影，再尝试抓取。修正后末态中心偏差约 0.36–3.39 mm。每组仅五次，且只测了一个误差方向。</p>
+<div class="note"><b>重要限制</b>　这里用仿真标准 HOME、虚拟编码器和夹爪映射，经过官方加载器和指令限幅，在 SAPIEN 内按 30 Hz 推进 45 秒。到达保持阶段后以最后目标继续物理计算，视频跳过重复画面。首轮直接套用控制台角度且假定零偏为零时，仿真夹爪与桌面相交，152 号起点在策略运行前就被碰乱。该诊断未计入标准批次。现场必须独立校准姿态、检查整臂间隙和延迟。</div>
+<p><strong>录像有另一种用途。</strong>助教提供了 191 步 Lift 前视和腕部画面。系统从实拍图像定位红块，虚拟关节跟随动作，空夹后保持。7 个独立桌面点重投影均方根误差 2.52 px。历史画面不随预测动作变化，因此这个视频只验证输入处理和接口。<a href="runs/v2-demo/recording/metrics.json">查看逐步输出</a></p>
+<p><strong>完整控制台演练。</strong>首次预检受红色噪点影响，没能找到红块。加上去噪重试后，同一段录像开头的 41 帧可定位数从 31 提升至 41。这些帧来自同一场景，仅用于回归测试。随后官方虚拟 Lift 完成 45 秒，记录 1,141 条下发指令，两个视角各 1,141 帧，记录器丢帧 0。<a href="runs/v2-practice-checked/summary.csv">演练记录</a> · <a href="runs/v2-practice-checked/rates.json">真机分母仍为零</a></p>
+</article></section>
+<div class="cards">
+<article><h3>Lift　举起</h3>两指夹持红块，方块最低点离桌至少 5 cm，仿真要求连续 3 步。标准实验末态净空 8.11–10.19 cm。现场从侧面复核高度。</article>
+<article><h3>Stack　堆叠</h3>红块放在绿块上，松手后居中稳定。项目仿真标准为水平中心差 ≤4 mm、高度差 30±2 mm、倾斜 ≤8°，连续稳定 0.5 秒。</article>
+<article><h3>Sort　分类</h3>红块完整进入右区，绿块完整进入左区。脱离双臂后触桌并稳定 0.5 秒。单独记录超时、掉落和手臂碰撞情况。</article>
+</div>
+<section id="demo"><article><span class="tag">02　/　REPRODUCE</span><h2>在这台电脑上重新生成 Demo</h2>
+<p>从项目根目录运行 PowerShell。本机已经备好官方 V2、课程 URDF 和 Python 环境。以下使用新的输出目录，每次重复运行请换一个名称。所有命令只做离线计算。</p>
+<pre>$py = ".venv/Scripts/python.exe"
+&amp; $py -B v2_lab.py demo --cross-view --seeds 160 161 --out runs/my-demo
+Start-Process runs/my-demo/index.html</pre>
+<p>运行后生成三个任务的首轮 MP4、动作与传感器数据、末态指标、合集、实拍录像回放和 HTML。要比较更多起点，可在 <code>--seeds</code> 后列出编号。<code>--no-video</code> 省略编码。</p>
+<details><summary>完整演练控制台、虚拟关节和双路录像</summary>
+<pre>&amp; $py -B v2_lab.py practice --out runs/my-practice</pre>
+<p>命令固定开启官方 <code>--simulate</code>。只有 Lift 附带实拍录像。控制台循环播放该录像，运行结束后自动校验并生成汇总。另有 <a href="runs/v2-last-check/index.html">162 号起点全流程复测</a>，独立于上表的 41 轮。</p></details>
+<details><summary>复现上述 5 mm 偏移实验</summary><pre>&amp; $py -B v2_lab.py evaluate --seeds (150..154) --out runs/repeat-main
+&amp; $py -B v2_lab.py evaluate --offset-mm 5 --seeds (150..154) --out runs/repeat-offset
+&amp; $py -B v2_lab.py evaluate --tasks stack --offset-mm 5 --cross-view --seeds (150..154) --out runs/repeat-corrected</pre></details>
+<details open><summary>队友的原始工作与自定义任务</summary>
+<p><a href="runs/team/index.html">打开团队 13 个示例与对应数据</a>。脚本调用已有评测器，省略 <code>--only</code> 会依次执行全部示例。基础任务和拼字生成 GIF，双臂算术保留原始 MP4 和压缩时长的概览。渲染可能需要数分钟。</p>
+<pre>&amp; $py -B team_demos.py --out runs/my-team --only lift-rgb stack-rgb sort-rgb
+&amp; $py -B team_demos.py --out runs/my-custom --only spell arithmetic placement access digits flow-3245
+&amp; $py -B team_demos.py --out runs/my-all
+Start-Process runs/my-all/index.html</pre>
+<div class="scroll"><table><thead><tr><th>工作</th><th>本机可直接查看的产物</th><th>看什么</th></tr></thead><tbody>
+<tr><td>仿真真值脚本</td><td><a href="runs/team/lift-script/seed_100/attempt.gif">Lift</a> · <a href="runs/team/stack-script/seed_100/attempt.gif">Stack</a> · <a href="runs/team/sort-script/seed_100/attempt.gif">Sort</a></td><td>已知位置时能否完成规划</td></tr>
+<tr><td>视觉基线</td><td><a href="runs/team/lift-rgb/seed_100/attempt.gif">Lift</a> · <a href="runs/team/stack-rgb/seed_100/attempt.gif">Stack</a> · <a href="runs/team/sort-rgb/seed_100/attempt.gif">Sort</a></td><td>仅使用允许的视觉和机器人状态</td></tr>
+<tr><td>示教与 Stack 改进</td><td><a href="worklog/stack-calibration/real-data.md">真实示教</a> · <a href="worklog/stack-calibration/results.html">几何实验</a> · <a href="runs/v2-main/stack/150/demo.mp4">V2 仿真</a></td><td>学习夹爪时序、对齐和释放</td></tr>
+<tr><td>拼字与单臂算术</td><td><a href="runs/team/spell/seed_1000/attempt.gif">EPN → PEN</a> · <a href="runs/team/arithmetic/replay/sequence.gif">翻面摆答案</a></td><td>字符识别、旋正与重排</td></tr>
+<tr><td>双臂算术</td><td><a href="runs/team/placement/replay/sequence.mp4">实体答案 · 仿真</a> · <a href="runs/team/access/replay/sequence.mp4">Access</a></td><td>读取背面、记忆并作答</td></tr>
+<tr><td>四位数字检索</td><td><a href="runs/team/digits/replay/sequence.mp4">Digits 2024</a> · <a href="runs/team/flow-3245/replay/sequence.mp4">Flow 3245</a> · <a href="runs/team/flow/replay/sequence.mp4">Flow 3286</a></td><td>3245 三题完成，3286 用尽操作次数</td></tr>
+</tbody></table></div>
+<p>队友的历史 Flow 3286 成功录像使用固定帧号剪辑。本机初始图像哈希不同，结果为 0/3。保留原失败回放，同时展示 3245 的 3/3 案例。概览是对本地回放均匀抽帧，不能用播放时长代替仿真耗时。<a href="track1/arithmetic/README.md">更多消融、单独模块和复现指令</a></p>
+</details>
+<details><summary>其他研究版本如何单独录像</summary>
+<p>拼字可在 infer、prompt、transfer 和 anagram 间切换。双臂早期的探索与主动搜索可分别用 explore 和 active。更换输出目录可保存多种策略的演示。</p>
+<pre>&amp; $py -B -m track1.spell.evaluate --mode anagram --seeds 1000 --render-seeds 1000 --out runs/my-anagram
+&amp; $py -B -m track1.arithmetic.session --layout loose --method explore --seeds 300 --render --out runs/my-explore
+&amp; $py -B -m track1.arithmetic.session --layout loose --method active --seeds 402 --render --out runs/my-active
+&amp; $py -B -m track1.arithmetic.session --help</pre>
+<p><a href="worklog/stack-calibration/README.md">Stack 视觉优化实验</a> · <a href="worklog/2026-12-15-retrieval.md">不同检索策略</a> · <a href="worklog/2026-12-15-flow.md">Flow 实验设计</a>。数据审计与拟合的证据是统计表和误差记录，机器人演示呈现的是最终使用这些参数的控制器。</p>
+</details></article></section>
+<section id="lab"><article><span class="tag">03　/　LAB</span><h2>助教的更新改变了什么？</h2>
+<p>旧版前五轴输入和输出使用度，V2 默认对每台机械臂、每个关节按保存的编码器范围归一化到 −100～100，夹爪仍为 0～100%。同样的数值 50 在不同轴上可能对应不同角度。训练数据若已经是相同归一化格式，就可以直接沿用。你们的几何算法需要弧度，所以策略内部先使用官方转换函数，再按实测关节方向和零点变换，规划后反向转换。</p>
+<p>V2 在 Stack 和 Sort 才调用比例回调。Lift 从指定右臂的校准文件读取跨度。Sort 使用左臂六项、右臂六项。三项运行上限均为 45 秒。取消 Normalized 时应使用匹配的角度策略，统一入口会拒绝混用。</p>
+<h3>现场还要完成哪些步骤</h3>
+<ol>
+<li>和助教确认现场设备、保存权限、左右臂 ID 与对应的 LeRobot JSON，确认能观察并按现场要求停机。使用实验室 Linux、Python 3.12、LeRobot / Feetech 和 GUI 环境。</li>
+<li>实测前置与腕部相机内参、畸变、前置外参和腕部安装。标定关节零点、方向与开度。Sort 还需两基座相对位置和目标区中心。<a href="worklog/2026-12-15-v2-workflow.md">查看文件格式、标定和完整命令</a>。</li>
+<li>用 <code>setup</code>、<code>ready</code> 做无设备预检。确认 ID、方向、模型起点、夹爪开度和实际间隙；预检只检查参考点，无法覆盖整体碰撞。确认腕相机标定可信后可将相机 JSON 中的 <code>cross_view</code> 设为 true。</li>
+<li>现场确认后用 <code>start</code> 打开官方界面，核对任务、Normalized、设备和图像。遵照现场流程 Reset、Check readiness，再由操作员决定 Run。异常按官方操作停止新指令并联系助教。</li>
+<li>每轮人工标注，保留超时和失败。用 <code>verify</code> 核验数据，再用 <code>report</code> 汇总实机成功率。原始下发看 command_sent。保留实际工况和故障原因，避免把录像回放标成真机成功。</li>
+</ol>
+<p>课程 V2 仅定义三项基准。自定义拼字、物理摆答案和数字搜索目前有仿真演示。实机需要单独确认场地、积木、题目输入和答案接口。<a href="track1/arithmetic/SIM2REAL.md">自定义任务的迁移限制</a></p>
+</article></section></main>
+<footer><span>主分支 085d588 上的本地工作区 · 无权重依赖 · 未连接真机</span><a href="#top">回到播放器</a></footer>
+<script>
+const videos=[
+["01　我的 V2 三任务合集","v2-demo/overview.mp4","标准仿真起点 160 · 末态来自 45 秒物理仿真"],
+["02　Stack 偏移 5 mm","v2-offset/stack/150/demo.mp4","同一起点 150 · 未校正，夹爪撤回"],
+["03　Stack 腕部校正","v2-corrected/stack/150/demo.mp4","同一起点 150 · 校正后完成堆叠"],
+["04　实拍输入回放","v2-demo/recording/replay.mp4","助教提供的 Lift 录像 · 虚拟关节，无真机执行"],
+["05　队友的拼字","team/spell/seed_1000/attempt.gif","读字母、抓取、重新排列"],
+["06　双臂实体摆放","team/placement/overview-30s.mp4","仿真中实际搬运答案积木 · 加速概览"],
+["07　Flow 成功案例","team/flow-3245/overview-30s.mp4","3245 · BEAT、DEBT、DEAF 全部正确 · 加速概览"],
+["08　Flow 失败案例","team/flow/overview-30s.mp4","3286 · 首题用尽操作次数 · 加速概览"]
+];
+const byId=id=>document.getElementById(id), player=byId('player'), gif=byId('gif');
+function select(i){
+ const [,path,hint]=videos[i],src='runs/'+path;
+ player.pause();const image=path.endsWith('.gif');gif.hidden=!image;player.hidden=image;
+ if(image)gif.src=src;else{player.src=src;if(i!==0||document.activeElement.tagName==='BUTTON')player.play().catch(()=>{})}
+ byId('hint').textContent=hint;byId('file').href=src;
+ [...byId('playlist').children].forEach((el,j)=>el.setAttribute('aria-pressed',i===j));
+}
+videos.forEach(([name],i)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>select(i);byId('playlist').append(b)});
+select(0);
+</script></body></html>

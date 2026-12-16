@@ -1,0 +1,119 @@
+{
+  "domain": "measured",
+  "origins_m": {
+    "left": [
+      null,
+      null,
+      0
+    ],
+    "right": [
+      0,
+      0,
+      0
+    ]
+  },
+  "heading_rad": [
+    null,
+    0
+  ],
+  "buffer_xy_m": [
+    null,
+    null
+  ],
+  "reset_deg_pct": [
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ],
+    [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  ],
+  "wrists": {
+    "left": {
+      "wrist_K": [
+        [
+          null,
+          0,
+          null
+        ],
+        [
+          0,
+          null,
+          null
+        ],
+        [
+          0,
+          0,
+          1
+        ]
+      ],
+      "wrist_dist": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    "right": {
+      "wrist_K": [
+        [
+          null,
+          0,
+          null
+        ],
+        [
+          0,
+          null,
+          null
+        ],
+        [
+          0,
+          0,
+          1
+        ]
+      ],
+      "wrist_dist": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  },
+  "jaws": {
+    "left": {
+      "close": null,
+      "width": null,
+      "band": [
+        null,
+        null
+      ],
+      "approach": null,
+      "release": null,
+      "park": null
+    },
+    "right": {
+      "close": null,
+      "width": null,
+      "band": [
+        null,
+        null
+      ],
+      "approach": null,
+      "release": null,
+      "park": null
+    }
+  }
+}

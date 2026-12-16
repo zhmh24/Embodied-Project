@@ -80,6 +80,34 @@ class FrontCubeLocator:
             return None
         return fit.x
 
+    def locate_oriented(self, rgb, color="red", *, max_residual_px=4):
+        """Fit the outer silhouette of a fully visible, rotated cube at reset."""
+        pixels = self._colored_pixels(rgb, color)
+        if pixels is None:
+            return None
+        low, high = pixels.min(axis=0), pixels.max(axis=0)
+        if np.any(low < 1) or np.any(high >= np.array(rgb.shape[1::-1]) - 1):
+            return None
+        ray = self.pixel_to_world_ray @ [*((low + high) / 2), 1.]
+        if ray[2] >= -1e-6:
+            return None
+        seed = self.camera_origin + (CUBE_HALF - self.camera_origin[2]) / ray[2] * ray
+        angles = np.arange(32) * (2 * np.pi / 32)
+        directions = np.stack([np.cos(angles), np.sin(angles)])
+        observed = (pixels @ directions).max(axis=0)
+
+        def residual(pose):
+            x, y, yaw = pose
+            corners = Rotation.from_euler("z", yaw).apply(self.corners) + [x, y, 0.]
+            uv = self._project(corners, self.intrinsics, self.world_to_camera)
+            return (uv @ directions).max(axis=0) - observed
+
+        for yaw in (0., -.4, .4):
+            fit = least_squares(residual, [*seed[:2], yaw], loss="soft_l1", max_nfev=60)
+            if fit.success and np.max(np.abs(fit.fun)) <= max_residual_px:
+                return fit.x[:2]
+        return None
+
     def tabletop_red_center(self, rgb, intrinsics, extrinsics, prior, yaw=0.):
         """Fit visible edges at the heading measured before the gripper occludes the cube."""
         pixels = self._colored_pixels(rgb, "red")

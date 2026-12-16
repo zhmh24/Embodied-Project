@@ -1,0 +1,386 @@
+{
+  "task": "lift",
+  "profile": {
+    "urdf": "so101.urdf",
+    "front": {
+      "image_size": [
+        640,
+        480
+      ],
+      "intrinsics": [
+        [
+          565.4046020507812,
+          0.0,
+          320.0
+        ],
+        [
+          0.0,
+          565.4046020507812,
+          240.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "distortion": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "world_to_camera": [
+        [
+          -0.5913636684417725,
+          0.8064049482345581,
+          -1.4901161193847656e-08,
+          0.09623102843761444
+        ],
+        [
+          0.5623769760131836,
+          0.41240978240966797,
+          -0.7166939973831177,
+          -0.08284859359264374
+        ],
+        [
+          -0.5779455900192261,
+          -0.42382681369781494,
+          -0.6973876953125,
+          0.6687486171722412
+        ]
+      ]
+    },
+    "wrist": {
+      "image_size": [
+        640,
+        480
+      ],
+      "intrinsics": [
+        [
+          760.0,
+          0.0,
+          320.0
+        ],
+        [
+          0.0,
+          760.0,
+          240.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "distortion": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "wrist_from_tip": [
+        [
+          1.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          1.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0,
+          0.0
+        ]
+      ]
+    },
+    "arms": {
+      "left": {
+        "joint_zero_deg": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "joint_sign": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gripper_percent": [
+          0.0,
+          100.0
+        ],
+        "gripper_rad": [
+          0.0,
+          1.7453299760818481
+        ]
+      },
+      "right": {
+        "joint_zero_deg": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "joint_sign": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gripper_percent": [
+          0.0,
+          100.0
+        ],
+        "gripper_rad": [
+          0.0,
+          1.7453299760818481
+        ]
+      }
+    },
+    "sort": {
+      "origins_m": {
+        "left": [
+          0.0,
+          0.358,
+          0.0
+        ],
+        "right": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "centers_m": {
+        "left": [
+          0.232,
+          0.358
+        ],
+        "right": [
+          0.232,
+          0.0
+        ]
+      }
+    }
+  },
+  "urdf_sha256": "5c9544efb6ebb38f65301635e6a96d7e8e1233447d29254be511150b85eb8415",
+  "success_count": 5,
+  "estimated_deadline_success_count": 5,
+  "attempts": [
+    {
+      "seed": 130,
+      "steps": 200,
+      "final_success": true,
+      "first_success": 100,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          52,
+          "descend"
+        ],
+        [
+          65,
+          "close"
+        ],
+        [
+          88,
+          "lift"
+        ],
+        [
+          111,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after lift",
+      "nominal_seconds": 6.666666666666667,
+      "estimated_console_seconds_excluding_io": 6.746444466824552,
+      "first_success_seconds_excluding_io": 3.393297133433708,
+      "policy_seconds_total": 0.07977780015789904,
+      "last_tick_within_estimated_deadline": 200,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 0.03399379999609664,
+      "final_metrics": {
+        "clearance_m": 0.0881524458527565
+      }
+    },
+    {
+      "seed": 131,
+      "steps": 200,
+      "final_success": true,
+      "first_success": 99,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          52,
+          "descend"
+        ],
+        [
+          63,
+          "close"
+        ],
+        [
+          86,
+          "lift"
+        ],
+        [
+          111,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after lift",
+      "nominal_seconds": 6.666666666666667,
+      "estimated_console_seconds_excluding_io": 6.741345466939175,
+      "first_success_seconds_excluding_io": 3.355698000098344,
+      "policy_seconds_total": 0.0746788002725225,
+      "last_tick_within_estimated_deadline": 200,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 0.03020249999826774,
+      "final_metrics": {
+        "clearance_m": 0.09948861598968506
+      }
+    },
+    {
+      "seed": 132,
+      "steps": 200,
+      "final_success": true,
+      "first_success": 103,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          52,
+          "descend"
+        ],
+        [
+          69,
+          "close"
+        ],
+        [
+          92,
+          "lift"
+        ],
+        [
+          116,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after lift",
+      "nominal_seconds": 6.666666666666667,
+      "estimated_console_seconds_excluding_io": 6.7471780666770895,
+      "first_success_seconds_excluding_io": 3.496730333353235,
+      "policy_seconds_total": 0.08051140001043677,
+      "last_tick_within_estimated_deadline": 200,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 0.03471380000701174,
+      "final_metrics": {
+        "clearance_m": 0.08445326238870621
+      }
+    },
+    {
+      "seed": 133,
+      "steps": 200,
+      "final_success": true,
+      "first_success": 111,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          53,
+          "descend"
+        ],
+        [
+          68,
+          "close"
+        ],
+        [
+          91,
+          "lift"
+        ],
+        [
+          122,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after lift",
+      "nominal_seconds": 6.666666666666667,
+      "estimated_console_seconds_excluding_io": 6.738235066334393,
+      "first_success_seconds_excluding_io": 3.755863499816038,
+      "policy_seconds_total": 0.07156839966773987,
+      "last_tick_within_estimated_deadline": 200,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 0.029168699984438717,
+      "final_metrics": {
+        "clearance_m": 0.10194417834281921
+      }
+    },
+    {
+      "seed": 134,
+      "steps": 200,
+      "final_success": true,
+      "first_success": 111,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          53,
+          "descend"
+        ],
+        [
+          68,
+          "close"
+        ],
+        [
+          91,
+          "lift"
+        ],
+        [
+          122,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after lift",
+      "nominal_seconds": 6.666666666666667,
+      "estimated_console_seconds_excluding_io": 6.738440266470799,
+      "first_success_seconds_excluding_io": 3.7557893999794,
+      "policy_seconds_total": 0.07177359980414622,
+      "last_tick_within_estimated_deadline": 200,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 0.029194399976404384,
+      "final_metrics": {
+        "clearance_m": 0.10013862699270248
+      }
+    }
+  ],
+  "profile_note": "Simulation only. Model basename is recorded together with SHA-256. Use the --urdf argument to reproduce."
+}

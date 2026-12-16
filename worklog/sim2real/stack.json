@@ -1,0 +1,536 @@
+{
+  "task": "stack",
+  "profile": {
+    "urdf": "so101.urdf",
+    "front": {
+      "image_size": [
+        640,
+        480
+      ],
+      "intrinsics": [
+        [
+          565.4046020507812,
+          0.0,
+          320.0
+        ],
+        [
+          0.0,
+          565.4046020507812,
+          240.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "distortion": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "world_to_camera": [
+        [
+          -0.5913636684417725,
+          0.8064049482345581,
+          -1.4901161193847656e-08,
+          0.09623102843761444
+        ],
+        [
+          0.5623769760131836,
+          0.41240978240966797,
+          -0.7166939973831177,
+          -0.08284859359264374
+        ],
+        [
+          -0.5779455900192261,
+          -0.42382681369781494,
+          -0.6973876953125,
+          0.6687486171722412
+        ]
+      ]
+    },
+    "wrist": {
+      "image_size": [
+        640,
+        480
+      ],
+      "intrinsics": [
+        [
+          514.681640625,
+          0.0,
+          320.0
+        ],
+        [
+          0.0,
+          514.681640625,
+          240.0
+        ],
+        [
+          0.0,
+          0.0,
+          1.0
+        ]
+      ],
+      "distortion": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "wrist_from_tip": [
+        [
+          1.0000001192092896,
+          2.1956227556074737e-06,
+          -3.872086836054223e-06,
+          0.007900029420852661
+        ],
+        [
+          -3.560571258276468e-06,
+          0.9063077569007874,
+          -0.4226185381412506,
+          0.02178148180246353
+        ],
+        [
+          2.6720940695668105e-06,
+          0.4226185083389282,
+          0.906307578086853,
+          0.04339875280857086
+        ]
+      ]
+    },
+    "arms": {
+      "left": {
+        "joint_zero_deg": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "joint_sign": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gripper_percent": [
+          0.0,
+          100.0
+        ],
+        "gripper_rad": [
+          0.0,
+          1.7453299760818481
+        ]
+      },
+      "right": {
+        "joint_zero_deg": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "joint_sign": [
+          1.0,
+          1.0,
+          1.0,
+          1.0,
+          1.0
+        ],
+        "gripper_percent": [
+          0.0,
+          100.0
+        ],
+        "gripper_rad": [
+          0.0,
+          1.7453299760818481
+        ]
+      }
+    },
+    "sort": {
+      "origins_m": {
+        "left": [
+          0.0,
+          0.358,
+          0.0
+        ],
+        "right": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "centers_m": {
+        "left": [
+          0.232,
+          0.358
+        ],
+        "right": [
+          0.232,
+          0.0
+        ]
+      }
+    }
+  },
+  "urdf_sha256": "5c9544efb6ebb38f65301635e6a96d7e8e1233447d29254be511150b85eb8415",
+  "success_count": 5,
+  "estimated_deadline_success_count": 5,
+  "attempts": [
+    {
+      "seed": 130,
+      "steps": 390,
+      "final_success": true,
+      "first_success": 313,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          27,
+          "descend"
+        ],
+        [
+          65,
+          "close"
+        ],
+        [
+          91,
+          "lift"
+        ],
+        [
+          123,
+          "carry"
+        ],
+        [
+          163,
+          "align_above"
+        ],
+        [
+          247,
+          "seat"
+        ],
+        [
+          283,
+          "settle"
+        ],
+        [
+          292,
+          "release"
+        ],
+        [
+          317,
+          "lift_clear"
+        ],
+        [
+          341,
+          "retreat"
+        ],
+        [
+          354,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after retreat",
+      "nominal_seconds": 13.0,
+      "estimated_console_seconds_excluding_io": 15.253409533291865,
+      "first_success_seconds_excluding_io": 10.534617799962845,
+      "policy_seconds_total": 2.8851552995329257,
+      "last_tick_within_estimated_deadline": 353,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 2.185458399995696,
+      "final_metrics": {
+        "center_error_m": 0.0009290578891523182,
+        "height_error_m": 1.346021890641369e-06,
+        "stack_contact": true
+      }
+    },
+    {
+      "seed": 131,
+      "steps": 390,
+      "final_success": true,
+      "first_success": 299,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          26,
+          "descend"
+        ],
+        [
+          64,
+          "close"
+        ],
+        [
+          90,
+          "lift"
+        ],
+        [
+          122,
+          "carry"
+        ],
+        [
+          145,
+          "align_above"
+        ],
+        [
+          229,
+          "seat"
+        ],
+        [
+          265,
+          "settle"
+        ],
+        [
+          274,
+          "release"
+        ],
+        [
+          299,
+          "lift_clear"
+        ],
+        [
+          323,
+          "retreat"
+        ],
+        [
+          335,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after retreat",
+      "nominal_seconds": 13.0,
+      "estimated_console_seconds_excluding_io": 14.647969533365261,
+      "first_success_seconds_excluding_io": 10.090769033351267,
+      "policy_seconds_total": 2.3398941004707012,
+      "last_tick_within_estimated_deadline": 340,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 1.5572005000140052,
+      "final_metrics": {
+        "center_error_m": 0.0005357175832614303,
+        "height_error_m": 9.455531835567133e-07,
+        "stack_contact": true
+      }
+    },
+    {
+      "seed": 132,
+      "steps": 390,
+      "final_success": true,
+      "first_success": 297,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          26,
+          "descend"
+        ],
+        [
+          64,
+          "close"
+        ],
+        [
+          90,
+          "lift"
+        ],
+        [
+          122,
+          "carry"
+        ],
+        [
+          142,
+          "align_above"
+        ],
+        [
+          226,
+          "seat"
+        ],
+        [
+          266,
+          "settle"
+        ],
+        [
+          275,
+          "release"
+        ],
+        [
+          300,
+          "lift_clear"
+        ],
+        [
+          324,
+          "retreat"
+        ],
+        [
+          355,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after retreat",
+      "nominal_seconds": 13.0,
+      "estimated_console_seconds_excluding_io": 14.764069933353033,
+      "first_success_seconds_excluding_io": 10.060184966666055,
+      "policy_seconds_total": 2.4334290998231154,
+      "last_tick_within_estimated_deadline": 354,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 1.6372183000203222,
+      "final_metrics": {
+        "center_error_m": 0.00020207234774716198,
+        "height_error_m": 1.7297267913829462e-06,
+        "stack_contact": true
+      }
+    },
+    {
+      "seed": 133,
+      "steps": 390,
+      "final_success": true,
+      "first_success": 304,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          24,
+          "descend"
+        ],
+        [
+          62,
+          "close"
+        ],
+        [
+          88,
+          "lift"
+        ],
+        [
+          120,
+          "carry"
+        ],
+        [
+          137,
+          "align_above"
+        ],
+        [
+          221,
+          "seat"
+        ],
+        [
+          273,
+          "settle"
+        ],
+        [
+          282,
+          "release"
+        ],
+        [
+          307,
+          "lift_clear"
+        ],
+        [
+          331,
+          "retreat"
+        ],
+        [
+          348,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after retreat",
+      "nominal_seconds": 13.0,
+      "estimated_console_seconds_excluding_io": 14.653549966668132,
+      "first_success_seconds_excluding_io": 10.2054834333384,
+      "policy_seconds_total": 2.3808395998494234,
+      "last_tick_within_estimated_deadline": 347,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 1.614733199996408,
+      "final_metrics": {
+        "center_error_m": 0.0006930226227268577,
+        "height_error_m": 1.51313841342815e-06,
+        "stack_contact": true
+      }
+    },
+    {
+      "seed": 134,
+      "steps": 390,
+      "final_success": true,
+      "first_success": 298,
+      "arm_contact_sampled": false,
+      "phases": [
+        [
+          1,
+          "approach"
+        ],
+        [
+          24,
+          "descend"
+        ],
+        [
+          62,
+          "close"
+        ],
+        [
+          88,
+          "lift"
+        ],
+        [
+          120,
+          "carry"
+        ],
+        [
+          131,
+          "align_above"
+        ],
+        [
+          215,
+          "seat"
+        ],
+        [
+          267,
+          "settle"
+        ],
+        [
+          276,
+          "release"
+        ],
+        [
+          301,
+          "lift_clear"
+        ],
+        [
+          325,
+          "retreat"
+        ],
+        [
+          343,
+          "hold"
+        ]
+      ],
+      "reason": "planner returned after retreat",
+      "nominal_seconds": 13.0,
+      "estimated_console_seconds_excluding_io": 14.604193766663435,
+      "first_success_seconds_excluding_io": 9.98003643334569,
+      "policy_seconds_total": 2.3304080995731056,
+      "last_tick_within_estimated_deadline": 342,
+      "success_at_estimated_deadline": true,
+      "policy_seconds_max": 1.5908239999844227,
+      "final_metrics": {
+        "center_error_m": 0.001028361264616251,
+        "height_error_m": 1.0703504085551874e-06,
+        "stack_contact": true
+      }
+    }
+  ],
+  "profile_note": "Simulation only. Model basename is recorded together with SHA-256. Use the --urdf argument to reproduce."
+}

@@ -13,6 +13,7 @@ JOINT_NAMES = (
 )
 GRIPPER_LINKS = {"gripper_link", "moving_jaw_so101_v1_link"}
 CUBE_HALF = 0.015
+SORT_TARGETS = {"green": "left", "red": "right"}
 LIFT_CLEARANCE = 0.05
 HOME = np.array([0., -0.45, 0.55, 0.55, 0., 1.0], dtype=np.float32)
 SWAP_PARK = np.tile(HOME, 2)

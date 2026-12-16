@@ -45,10 +45,11 @@ def preflight(cfg, video):
     return scripts/"robot_console.py"
 
 
-def verify():
-    reports = sorted(LAB.glob("episode_*/result.json"))
+def verify(root=None):
+    root = LAB if root is None else root
+    reports = sorted(root.glob("episode_*/result.json"))
     if not reports:
-        raise SystemExit("No completed Stack recordings")
+        raise SystemExit("No completed recordings")
     for report in reports:
         row = json.loads(report.read_text())
         folder = report.parent
@@ -59,26 +60,28 @@ def verify():
         with (folder/"states.csv").open() as f:
             if sum(1 for _ in csv.DictReader(f)) != row["samples"]:
                 raise SystemExit(f"Missing states in {folder}")
-        if json.loads((folder/"config.json").read_text())["video"]:
-            for view in rec.VIEWS:
+        cfg = json.loads((folder/"config.json").read_text())
+        if cfg["video"]:
+            for view in cfg.get("views", rec.VIEWS):
                 with rec.av.open(str(folder/(view+".mp4"))) as source:
                     pts = [round(f.time*1000) for f in source.decode(video=0)]
                 if not pts or pts != stamps or len(pts) != row["frames"]:
                     raise SystemExit(f"Check {view} timing in {folder}")
         print(folder.name, "OK", row["samples"], "samples", len(stamps), "frames", row["dropped"], "dropped")
-    pending = [p.name for p in LAB.glob("episode_*") if not (p/"result.json").exists()]
+    pending = [p.name for p in root.glob("episode_*") if not (p/"result.json").exists()]
     if pending:
         raise SystemExit(f"Unfinished episodes: {pending}")
 
 
-def label(folder, result, reason):
+def label(folder, result, reason, root=None):
+    root = LAB if root is None else root
     if not folder.startswith("episode_") or Path(folder).name != folder:
         raise SystemExit("Use the exact episode directory name")
-    path = LAB/folder/"result.json"
+    path = root/folder/"result.json"
     report = json.loads(path.read_text())
     report.update(result=result, reason=reason)
     rec.save(path, report)
-    rec.summary(LAB)
+    rec.summary(root)
     print(folder, result, reason)
 
 

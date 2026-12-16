@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SO-101 怎样看见方块、抓住它、再放稳？</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#19263c;--muted:#4d5c73;--blue:#204ba1;--rule:#cbd3df;--paper:#f8f8f5;--accent:#a44924}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.85 "Source Sans 3","Microsoft YaHei",sans-serif}
+main{max-width:1180px;margin:auto;padding:0 40px 70px}
+header{border-top:7px solid var(--ink);padding:32px 0 26px}
+.meta,small,figcaption,.notes{font-size:14px;color:var(--muted)}
+.meta{display:flex;justify-content:space-between;gap:16px;letter-spacing:.05em}
+h1,h2,h3{line-height:1.37;margin:0 0 .65em}
+h1{font-size:clamp(34px,4.25vw,56px);margin:.65em 0 .4em;letter-spacing:-.04em}
+h2{font-size:clamp(25px,3vw,33px);letter-spacing:-.025em}h3{font-size:21px;margin-top:1.45em}
+p{margin:.5em 0 1em}a{color:var(--blue);text-underline-offset:4px;text-decoration-thickness:1px}
+header p{font-size:20px;max-width:46em}
+.grid{display:grid;grid-template-columns:180px minmax(0,1fr);gap:42px;align-items:start}
+nav{position:sticky;top:20px;padding-top:14px;border-top:2px solid var(--ink)}
+nav a{display:block;text-decoration:none;padding:7px 0;font-size:15px}
+nav a:hover,nav a:focus{text-decoration:underline}section{border-top:1px solid var(--rule);padding:32px 0;scroll-margin-top:12px}
+section:first-child{border-top:2px solid var(--ink)}
+.lead{font-size:19px}.box{background:#e7edf9;border-left:4px solid var(--blue);padding:15px 20px;margin:20px 0}
+.box p,.box h3{margin:.25em 0}.box strong{color:var(--blue)}
+.case{border-left:3px solid var(--accent);padding-left:18px;margin:18px 0}.case strong{color:var(--accent)}
+code{font: .92em/1.6 Consolas,monospace;overflow-wrap:anywhere}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:15.5px;line-height:1.65;font-variant-numeric:tabular-nums}
+td,th{padding:11px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--rule)}
+th{background:#e8ebef}td:first-child{font-weight:600}td:nth-child(2){min-width:5em}
+ul,ol{margin:.3em 0 1em;padding-left:1.45em}li{margin:.5em 0}
+.flow{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0;font-size:16px;color:var(--blue);font-weight:600}
+.flow span:not(:last-child)::after{content:" →";color:var(--muted)}
+figure{margin:1em 0}img{display:block;width:100%;height:auto}figcaption{padding-top:6px}
+.source{font-size:14px;color:var(--muted);margin:15px 0 0}
+.experiment{background:#172a4c;color:white;padding:24px 26px;margin:18px 0}
+.experiment small,.experiment figcaption,.experiment a{color:#d3e2ff}
+.buttons{display:flex;gap:6px;flex-wrap:wrap}button,select{font:inherit;color:inherit;cursor:pointer}
+button{padding:5px 16px;background:transparent;border:1px solid #9bacca;border-radius:3px}
+button[aria-pressed=true]{background:#fcde9f;color:var(--ink);border-color:#fcde9f}
+button:focus-visible,a:focus-visible{outline:3px solid #d47b0b;outline-offset:4px}
+.example{display:grid;grid-template-columns:1.55fr 1fr;align-items:center;gap:18px;margin-top:10px}
+.example strong{font-size:20px;color:#fcde9f}.example p{font-size:15px;margin:.5em 0}
+.timeline{display:flex;height:24px;gap:2px;margin-top:16px}.timeline i{background:#99c3f3}.timeline i:nth-child(even){background:#4885c3}
+.timeline i.active{background:#ffdb94}input[type=range]{width:100%;accent-color:#ffdb94;margin:10px 0 14px;cursor:ew-resize}
+output{font-weight:bold;color:#ffdb94}.experiment label{display:block;font-size:15px}
+footer{border-top:2px solid #19263c;padding-top:16px;font-size:14px;overflow-wrap:anywhere}
+@media(max-width:800px){main{padding:0 20px 32px}.grid{display:block}nav{position:static;display:flex;flex-wrap:wrap;gap:0 14px;padding:8px 0 12px}nav a{padding:2px 0}.example{display:block}body{font-size:16px}.experiment{padding:16px}.meta{flex-wrap:wrap;gap:0}header p{font-size:18px}header{padding:22px 0 10px}th,td{padding:8px}table{min-width:530px}.buttons button{flex:1;padding:5px 9px}section{padding:24px 0}}
+@media print{main{padding:0}.grid{display:block}nav,button,input,.timeline{display:none}body{font-size:11pt}.experiment{background:white;color:#111;padding:0}.experiment *{color:#111!important}tr,.box,figure,h2,h3{break-inside:avoid}h2,h3{break-after:avoid}.scroll{overflow:visible}}
+</style>
+</head>
+<body><main>
+<header>
+<div class="meta"><span>具身人工智能 · Track 1 · SO-101 Tabletop Manipulation</span><span>项目解读　2026.12.15</span></div>
+<h1>机械臂怎样看见方块、抓住它、再放稳？</h1>
+<p>每轮把方块换个位置，给机械臂一句任务指令。你们要写出一套程序，让它从相机和关节读数判断下一步怎么动，并用多次实验说明它在什么情况下能成功、什么时候会失败。</p>
+</header>
+<div class="grid">
+<nav aria-label="阅读目录">
+<a href="#example">看一次实际运行</a>
+<a href="#brief">两份文件各管什么</a>
+<a href="#shared">从像素到关节</a>
+<a href="#lift">Lift　抓起</a>
+<a href="#stack">Stack　堆叠</a>
+<a href="#sort">Sort　分类</a>
+<a href="#data">示教数据怎么用</a>
+<a href="#transfer">Sim2Real 做到哪了</a>
+<a href="#grading">评分与交付</a>
+</nav>
+<article>
+<section id="example">
+<h2>方块到了目标区，为什么还会失败？</h2>
+<p>下图取自控制台策略接入物理仿真的第 130 号起点。Sort 的最后一刻，红块已放好，绿块在左区正上方，但仍被夹着，底部离桌约 9.5 cm。只从正面看，两个颜色似乎都到了正确区域。评分程序还要验证物体是否落桌、松开、稳定，所以这一轮失败了。</p>
+<div class="experiment">
+<div class="buttons" aria-label="选择任务"><button type="button" data-task="lift" aria-pressed="false">Lift</button><button type="button" data-task="stack" aria-pressed="false">Stack</button><button type="button" data-task="sort" aria-pressed="true">Sort</button></div>
+<div class="example">
+<figure><img id="strip" src="worklog/sim2real/sort.webp" width="640" height="240" alt="Sort 的复位画面和结束画面"><figcaption>左为复位，右为结束。两张图均来自 SAPIEN。</figcaption></figure>
+<div><strong id="outcome">Sort · 未通过</strong><p id="why">右臂完成红块放置，左臂还在搬运绿块时达到 360 步上限。</p><a id="record" href="worklog/sim2real/sort.json">查看逐次记录</a></div>
+</div>
+<label for="tick">拖动查看各步的控制阶段。图片固定显示起点和终点。</label>
+<div id="bar" class="timeline" aria-hidden="true"></div>
+<input type="range" min="1" max="360" value="360" id="tick">
+<output id="stage" for="tick">第 360 步 · 左臂搬运</output><br>
+<small id="hint">每秒名义上执行 30 步。色带宽度代表各阶段所占步数。</small>
+</div>
+<p>切换到 Stack，拖到第 283 步。此时夹爪仍闭合，程序正在等方块落稳。直到第 292 步才发出松爪指令，评分器到第 313 步才首次确认稳定。这三个时刻分别对应控制决策、动作执行和结果验证。</p>
+</section>
+<section id="brief">
+<h2>两份要求怎样合在一起读</h2>
+<p><strong>项目公告规定做什么、交什么、怎样给分。</strong>你们选择 Track 1，以 LeRobot SO-101 为主平台。先在仿真中搭场景、执行任务、统计成功率，再把受输入限制的策略交给课程控制台，在有测试机会时上机验证。公告 §4.2 允许运动规划、视觉控制、模仿学习、强化学习和混合方法。</p>
+<p><strong>真机补充说明规定真实世界长什么样。</strong>桌面有胶带划出的三个区域、两个执行臂、一台前相机和两台腕相机。摄像头看见的是带透视与畸变的二维画面，机械臂只能接收各关节的目标位置。仿真允许简化外观，只要物体尺寸、区域布局和任务逻辑能对应起来。</p>
+<p><strong>控制台压缩包补齐调用细节。</strong>文档中的示例接口和后来提供的程序有差别。目前实现按随包加载器读取图像、关节和提示词。三份材料分别回答了目标、物理条件和程序接口。</p>
+<div class="box"><strong>你们选择的技术路线</strong><p>用颜色和已知尺寸找方块，用机械臂几何模型算动作，再用图像和关节反馈检查动作进展。主控制器是手写的视觉与运动规划程序。课程示教也参与了时序估计和离线学习实验。</p></div>
+<p class="source">依据　项目公告 §§4.1–4.4、真机补充说明 §§1–4 与图 2、4–6。<a href="runs/sim2real-source/track1_robot_console/README.md">本机课程控制台说明</a></p>
+</section>
+<section id="shared">
+<h2>三个任务共用的技术</h2>
+<h3>第一步，把教室里的桌子搬进电脑</h3>
+<p><strong>SAPIEN 负责物理过程。</strong>课程提供的 URDF 文件描述了连杆、旋转轴、关节范围和相机安装位置。程序把模型放进带重力、摩擦和碰撞的场景里。夹爪合拢后，方块会受到接触力，也可能滑落。程序给关节设目标，物理引擎算实际运动。</p>
+<p><strong>Gymnasium 负责统一实验。</strong>把每次从初始摆放到结束叫作一轮。调用 <code>reset(seed=130)</code> 生成可复现的初始摆放，再调用 <code>step(action)</code> 让机械臂前进一步。每步推进 8 次物理计算，物理频率 240 Hz，所以每秒有 30 次控制机会。成功返回奖励 1，超出步数预算则停止。</p>
+<p>项目以右臂基座为原点，向桌内为 +x，向左为 +y，向上为 +z。桌面高度为 0。三个区域的 x 范围均为 15.0–31.4 cm。为使 3 cm 方块完整落在区内，采样中心时从边缘向内留 1.5 cm。</p>
+<div class="scroll"><table><thead><tr><th>任务</th><th>初始区域与 y 范围</th><th>随机摆放规则</th><th>常规仿真上限</th></tr></thead><tbody>
+<tr><td>Lift</td><td>右区 −8.3 至 8.3 cm</td><td>红块中心在内缩区域均匀采样</td><td>200 步</td></tr>
+<tr><td>Stack</td><td>右区 −8.3 至 8.3 cm</td><td>红绿两块中心相距至少 6.5 cm</td><td>700 步</td></tr>
+<tr><td>Sort</td><td>中区 10.1 至 25.7 cm</td><td>两块中心相距至少 5.5 cm，颜色顺序随机</td><td>960 步</td></tr>
+</tbody></table></div>
+<p class="notes">左区 y 为 27.5 至 44.1 cm，左臂基座在右臂左侧 35.8 cm。以上是项目采用的近似几何与实验参数。默认方块平放、边与坐标轴平行，旋转鲁棒性另行测试。</p>
+<h3>第二步，让“做动作的程序”和“判分的程序”各做各的事</h3>
+<div class="scroll"><table><thead><tr><th>角色</th><th>可以看到什么</th><th>解决哪个问题</th></tr></thead><tbody>
+<tr><td>脚本采集器</td><td>仿真器直接给出的方块坐标、姿态，部分阶段还读接触状态</td><td>已知物体位置时，这个动作方案能否抓起、搬走和放下？也可用来生成示范。</td></tr>
+<tr><td>可部署策略</td><td>RGB 图像、任务提示、机器人自身的关节位置；另有预先标定的固定几何参数</td><td>拿走仿真器特有的信息后，能否凭传感器读数完成任务？</td></tr>
+<tr><td>仿真评分器</td><td>真实物体位姿、速度、接触关系</td><td>检查是否达到要求并保持足够久。评分信息用于统计和分析。</td></tr>
+</tbody></table></div>
+<p>例如，红块在夹爪里偏了 3 mm。脚本能直接读出偏移；视觉策略要从图像轮廓估计；评分器只看最终有没有对齐。这就是为什么同一轮实验要分清哪段代码能读哪些数据。</p>
+<h3>第三步，从图片算出机械臂该怎么转</h3>
+<div class="flow"><span>识别任务</span><span>提取色块</span><span>估计桌面坐标</span><span>规划夹爪姿态</span><span>解关节目标</span><span>执行并检查</span></div>
+<ol>
+<li><strong>提示词分派任务。</strong>程序匹配控制台三条固定指令，选择举起、堆叠或分类的动作流程。它只支持预定义指令。</li>
+<li><strong>颜色分割。</strong>逐像素比较红、绿、蓝通道强度。保留明显偏红或偏绿的像素，绿色再取最大的连通区域，减少机身零星颜色造成的干扰。</li>
+<li><strong>相机几何定位。</strong>内参描述焦距和图像中心，外参描述相机在桌面坐标系中的位置与朝向。沿色块中心对应的视线，与方块中心高度 1.5 cm 的平面求交，得到初值。再把假想的 3 cm 方块八个角投影回图像，调整平面位置，使预测轮廓尽量贴合观测。</li>
+<li><strong>逆运动学（IK）。</strong>正运动学给定关节角，能算出手指的位置和朝向。反过来，先指定手指该到哪、朝哪，再用有上下限的最小二乘优化求五个转动关节的角度。第六个量单独控制夹爪开合。目标不可达或误差太大时，规划器会停止这一段动作。</li>
+<li><strong>按阶段执行。</strong>接近、下降、合爪等阶段各有目标和时间预算。控制器逐步改变指令，结合关节反馈判断什么时候切换阶段。任务之间的区别主要在什么时候重新看图、检查什么，以及失败后如何处理。</li>
+</ol>
+<p class="source">对应代码　<a href="track1/lift.py">共享环境</a> · <a href="track1/front_cube.py">颜色和投影拟合</a> · <a href="track1/scripted_lift.py">有界逆运动学</a> · <a href="track1/kinematics.py">URDF 正运动学</a></p>
+</section>
+<section id="lift">
+<h2>Lift　右臂把红块举离桌面</h2>
+<p class="lead">课程要求右臂抓住一个边长 3 cm 的红块，举到离桌至少 5 cm。难点是让两片夹爪真正夹到方块两侧。</p>
+<p><strong>怎样找到抓取点。</strong>脚本直接用红块坐标。视觉版在开始时看前相机，拟合红块位置。控制台版本在常规矩形拟合失败时，会在 32 个方向上比较轮廓，尝试估计旋转方块的中心。完成定位后，Lift 主要依靠关节反馈执行。</p>
+<p><strong>怎样抓。</strong>以红块中心在右臂正前方 23.2 cm 为例。夹爪模型的参考点和实际夹持中心相差约 2.1 cm，所以规划器把参考点设在前方约 21.1 cm。它先张爪到上方，再下降、闭爪、抬升。三个参考高度分别为 8.2、2.4、12.6 cm，指的是夹爪模型参考点。控制台读到夹爪几乎完全闭合时，会按可能空夹处理，停止抬升。</p>
+<div class="case"><strong>怎样判分</strong>　评分器计算方块最低角到桌面的距离，同时确认两片夹爪都接触方块，连续 3 个控制步满足才成功。平放的方块中心高度达到 5 cm 时，底面只有 3.5 cm 高；要满足本项目标准，中心至少要到 6.5 cm。倾斜时还要重新计算最低点。</div>
+<p class="source">对应代码　<a href="track1/evaluate_lift.py">起点和定位</a> · <a href="track1/scripted_lift.py">抓取路径</a> · <a href="track1/lift.py">高度和接触判据</a></p>
+</section>
+<section id="stack">
+<h2>Stack　把红块稳稳放在绿块正中</h2>
+<p class="lead">课程要求右臂把红块放到绿块上，居中且稳定。红块在夹爪中的偏移、倾斜和松手后的滑动，都会影响最后几毫米。</p>
+<p><strong>脚本基线</strong>在抓起后直接读取红块和夹爪的相对位置，再按绿块的位置求搬运和下放姿态。<strong>视觉版本</strong>用前相机看全局，用随手移动的腕相机看局部，通过以下步骤补足同样的信息。</p>
+<ol>
+<li><strong>抓之前先估朝向。</strong>从红块边缘估计它在桌面上转了多少，选择一对相对的平面夹住。下降途中重新定位。如果前相机和腕相机都能看清，但估计的中心相差超过 3 mm，控制器就放弃这次读数，必要时退到上方重试。</li>
+<li><strong>保持姿态向上拔。</strong>把抓取时的夹爪参考高度调到 28 mm。把最初的 40 mm 提升拆成 8 段，每段 5 mm，并约束夹爪姿态，减少红块在刚离桌时歪斜。</li>
+<li><strong>让红块中心对准绿块。</strong>结合关节角、前视轮廓和腕部可见边缘，估计红块在夹爪内的位姿。假设红块相对夹爪向右偏了 3 mm，忽略其他误差时，夹爪就应向左补约 3 mm。团队还从 380 次可用的仿真视觉测量中拟合松爪漂移，按伸展距离做小幅补偿。</li>
+<li><strong>判断是否已经接触支撑面。</strong>在目标上方估计自由运动时的高度跟踪误差，再每次往下试 1 mm。接近目标高度后，如果实测夹爪相对命令多滞后超过 0.7 mm，控制器把它视作可能已受支撑。随后等 9 步，再检查夹爪开度并释放。这个信号来自关节运动，实际支撑仍由仿真接触独立判分。</li>
+<li><strong>松手后再次查看。</strong>先抬起、后撤，再用三次观测检查红绿块相对位置。只有偏心证据充分、其余姿态稳定时，才计划一次局部重抓。视觉重抓的偏心触发线为 5 mm，评分线为 4 mm，因此接近边界的失败可能保留下来。</li>
+</ol>
+<div class="case"><strong>怎样判分</strong>　红块接触绿块，绿块接触桌面，夹爪已离开；水平中心误差 ≤4 mm，两块中心高度差为 30±2 mm，倾斜 ≤8°。两块的线速度 ≤15 mm/s、角速度 ≤0.20 rad/s，持续 15 步即 0.5 秒。毫米数和稳定窗口是团队为“居中且稳定”选定的可执行标准。</div>
+<p><strong>改进效果。</strong>12 月 13 日在 H20 上比较的实验版本中，相同 500 个标准起点从 392 次成功提高到 490 次，水平误差中位数从 2.54 降至 0.81 mm。另有 300 个两块独立旋转 ±15° 的起点，从 52 次提高到 295 次。这里同时改了抓取、对齐和释放等环节，单项贡献要看分步实验。</p>
+<p class="source">对应代码　<a href="track1/scripted_stack.py">脚本</a> · <a href="track1/front_policy.py">CameraStack</a> · <a href="track1/stack_inspection.py">释放后复查</a> · <a href="track1/stack.py">评分</a> · <a href="worklog/2026-12-13-stack-geometry.md">配对实验与限制</a></p>
+</section>
+<section id="sort">
+<h2>Sort　两只手共用一个取物区</h2>
+<p class="lead">红绿块都从中间出发。按真机补充说明图 6 的完成示意和仓库配置，右臂把红块送到右区，左臂把绿块送到左区。图例文字有歧义，现场以课程最终确认的区域映射为准。</p>
+<p><strong>怎么协作。</strong>两臂依次进入共享区，右臂先搬红块，退出后左臂再搬绿块。前相机给出统一的桌面坐标，规划时减去对应手臂的基座位置。例如方块位于 y = 18 cm，换到左臂坐标就是 18 − 35.8 = −17.8 cm。这样同一个逆运动学求解器就能给两只手使用。</p>
+<p><strong>怎么搬。</strong>根据伸手距离调整倾角，优先夹相对的平面。抬升后用关节读数估算夹爪在哪里，再用前相机更新被夹方块的位置，运到目标区域中心上方，降低到预留约 3 mm 间隙的位置再松开。脚本还有利用仿真真值的离桌间隙检查。控制台虽提供两台腕相机，当前 Sort 定位主要依靠前相机。</p>
+<p><strong>为什么有时来不及。</strong>常规仿真最多给 960 步，约 32 秒。随包控制台只给 12 秒。控制台版根据到位反馈切换阶段，已放好方块的手臂升到外区上方等待，省去一次回初始姿态的路程。顺序执行减少了争用同一空间的机会，也使两只手的耗时相加。</p>
+<div class="case"><strong>怎样判分</strong>　两块完整的水平投影都在指定区域内，都已接触桌面且离开机械臂，并按 Stack 同样的速度阈值保持 15 步。种子 131 在第 344 步才开始松开绿块，到第 360 步仍未稳定。这解释了为什么位置正确也会失败。</div>
+<p class="source">对应代码　<a href="track1/scripted_sort.py">顺序与抓取姿态</a> · <a href="track1/front_policy.py">CameraSort</a> · <a href="track1/sort.py">区域和稳定性</a> · <a href="worklog/sim2real/sort.json">两个超时案例</a></p>
+</section>
+<section id="data">
+<h2>250 条示教到底用在哪里</h2>
+<p>课程提供的是人操纵机械臂完成任务的记录。每条记录是一轮，包含多帧图像、关节状态、动作和时间戳。团队核对过 LeRobot v3.0 数据的分段、帧数、有限值和视频样本。Lift 为 50 条、8,934 帧，Stack 为 100 条、24,883 帧，Sort 为 100 条、33,526 帧，共 67,343 帧。</p>
+<p><strong>实际用于控制的经验。</strong>从 Stack 示教里找出夹紧和松开时刻，分析人手在松爪前静止了多久。训练部分有 79 条可配对记录，中位数为 9 帧。按 30 Hz 换算是 0.30 秒，这就是 Stack 等待时间的来源。</p>
+<p><strong>做过的学习实验。</strong>按整条轨迹划分 Stack 数据，80 条用于开发训练、20 条用于回放。各有一条缺少完整事件。研究代码用腕部颜色特征和近 7 次关节读数做夹持判断与剩余运动回归。在 19 条完整回放中，抓取前的平均绝对误差由零运动预测的 2.006 降到 1.113，放置前由 0.728 降到 0.601，单位为原始记录的关节数值。模型用于离线诊断，输出没有接到电机上。</p>
+<p><strong>哪些还在计划中。</strong>中期报告提过训练模仿学习策略，当前仓库可复现的主控制器使用几何规划。尚未看到完整的端到端模仿策略训练结果、对应检查点及独立闭环对比。课程允许用视觉控制和运动规划完成基准策略。</p>
+<p class="source"><a href="worklog/2026-11-25-midterm.md">数据审计</a> · <a href="worklog/stack-calibration/real-data.md">训练、回放划分和误差</a> · <a href="track1/stack_replay.py">离线观察器</a></p>
+</section>
+<section id="transfer">
+<h2>Sim2Real　把同一套决策交给真机</h2>
+<p>仿真中，摄像机装在哪里、关节零位在哪里都能直接查到。真机上要重新测量这些关系。如果镜头边缘把红块位置弯曲了几像素，或者机械臂零点有偏差，夹爪就可能落在方块旁边。</p>
+<div class="scroll"><table><thead><tr><th>差异</th><th>项目采用的处理办法</th><th>还要验证什么</th></tr></thead><tbody>
+<tr><td>相机</td><td>先用镜头参数去畸变，再用已知三维点与图像像素的对应关系求解相机位姿（PnP）。腕相机还需要拍摄时的夹爪位姿。</td><td>本次机位的实际内外参、腕相机安装位置、不同高度处误差。</td></tr>
+<tr><td>关节</td><td>根据配对测量求各轴方向和零点。仿真用弧度，控制台前五轴用度，夹爪使用开度百分比。用独立姿态检验映射。</td><td>左右臂各自的标定 ID、夹爪开度与实际夹持表现。</td></tr>
+<tr><td>程序接口</td><td>加载 <code>dummy_eval.py</code>，每轮重置。<code>get_action</code> 读取 <code>images</code>、<code>state</code>、<code>prompt</code>，每步给出一个目标向量。</td><td>现场控制台版本、相机角色、设备连接与端到端延迟。</td></tr>
+<tr><td>控制节奏</td><td>控制台版限制每步指令变化，等到关节反馈符合条件才推进。规划失败、疑似空夹或跟踪超时时会停在相应阶段。</td><td>负载、摩擦、机械间隙和相机延迟对成功率的影响。</td></tr>
+</tbody></table></div>
+<p>每只手臂的六个目标依次是肩部水平转动、肩部抬升、肘部弯曲、手腕弯曲、手腕旋转和夹爪开度。双臂共 12 个数，左臂在前。控制台分别提供 <code>state.left_arm</code> 和 <code>state.right_arm</code>，其中 <code>state.arm</code> 只是右臂别名。图像是 480×640×3 的 RGB 数组。</p>
+<h3>怎样读懂这些成功率</h3>
+<div class="scroll"><table><thead><tr><th>实验与输入</th><th>Lift</th><th>Stack</th><th>Sort</th><th>能回答的问题</th></tr></thead><tbody>
+<tr><td>12 月 5 日 · 脚本</td><td>20/20</td><td>20/20</td><td>20/20</td><td>知道物体真值时，动作路径能否完成任务？</td></tr>
+<tr><td>12 月 5 日 · 视觉</td><td>20/20</td><td>15/20</td><td>20/20</td><td>同批 100–119 起点中，仅靠相机和关节反馈表现怎样？</td></tr>
+<tr><td>12 月 13 日 · H20 实验版</td><td>未测</td><td>490/500</td><td>未测</td><td>改进后的堆叠策略，在 3000–3499 标准起点表现怎样？</td></tr>
+<tr><td>12 月 14 日 · 控制台接仿真</td><td>5/5</td><td>5/5</td><td>3/5</td><td>新接口和步数预算下，130–134 这 5 个起点能否完成？</td></tr>
+<tr><td>现场自主执行</td><td>待测</td><td>待测</td><td>待测</td><td>真正的机器人能成功多少次？</td></tr>
+</tbody></table></div>
+<p>控制台闭环实验中，策略收到仿真 RGB 和虚拟编码器反馈，目标动作真正改变了仿真场景。按 Lift 200、Stack 390、Sort 360 步检查末态。后两者对应随包控制台 13 和 12 秒的名义预算。计入本机推理耗时并排除设备通信后，成功数相同。控制台 Lift 由操作员手动结束。</p>
+<p><strong>实拍录像验证了另一件事。</strong>随包只有一段 Lift 的双视角视频，共 191 个时间步。团队用首帧 8 个桌面角点估计前相机位姿，另 7 点的均方根重投影误差为 2.52 像素。策略从首帧定位到红块，发出接近、下降和合爪指令。虚拟关节完全闭合后触发空夹停止。视频不会受新命令影响，因此这段回放只验证输入处理、决策和接口。</p>
+<div class="box"><strong>实际进度</strong><p>已实现控制台接口、标定工具、录像回放和接触物理闭环。实机尝试次数为 0。补充说明暂定第 14 周，每组约 30 分钟；实际安排以助教通知为准。自带电脑需提前联系助教。到场后需实测标定，按任务记录每次尝试和结果。</p></div>
+<p class="source"><a href="worklog/2026-12-05.md">旧版复验</a> · <a href="worklog/2026-12-14-sim2real.md">部署与复现记录</a> · <a href="track1/console_policy.py">控制台策略</a> · <a href="track1/evaluate_console_sim.py">闭环评分</a> · <a href="configs/rig.template.json">待填写的机位配置</a></p>
+</section>
+<section id="grading">
+<h2>逐项对照评分，项目还缺什么</h2>
+<p>课程总分为 35 分，另有可选加分。中期书面报告占 5 分，课堂展示占 10 分，期末书面报告占 20 分。下表是公告 §4.4 的 Track 1 参考细则，合计 20 分，具体评分由老师根据工作量、技术深度和分析质量决定。</p>
+<div class="scroll"><table><thead><tr><th>项目</th><th>参考分</th><th>怎样满足要求</th><th>仓库能证明到哪一步</th></tr></thead><tbody>
+<tr><td>仿真复现</td><td>3</td><td>三个 Gym 式环境各 1 分。可重复复位、执行一步、自动评分和多起点评测。</td><td>三个环境、配置和评测入口均已实现。</td></tr>
+<tr><td>采集轨迹</td><td>3</td><td>每项采集成功率严格高于 50% 可得 1 分。分母要含失败尝试。</td><td>脚本历史结果三项均为 20/20。当前评测入口保留每轮指标和可选画面，未核实团队是否另存了每一步的观测、动作和完整轨迹清单。课程发的 250 条另计。</td></tr>
+<tr><td>仿真可部署策略</td><td>3</td><td>每项低于 20% 得 0 分，20%–50% 得 0.5 分，高于 50% 得 1 分。</td><td>历史三项视觉批次均超过 50%。报告应标明版本、样本数和时间预算。</td></tr>
+<tr><td>真机基准</td><td>3</td><td>课程提供测试机会时，每项低于 10% 得 0 分，10%–30% 得 0.5 分，高于 30% 得 1 分。</td><td>已有接口和离线测试，等待实测。</td></tr>
+<tr><td>相关工作</td><td>2</td><td>综述与任务、方法直接相关的研究，并说明本项目沿用和改进了什么。</td><td>尚未看到完整综述。可围绕几何抓取、视觉反馈控制、示教学习和仿真迁移组织。</td></tr>
+<tr><td>自定义任务与方法</td><td>6</td><td>复杂度最多 3 分、方法贡献最多 2 分、成功率最多 0.5 分、分析最多 0.5 分。成功率按低于 20%、20%–50%、高于 50% 分三档。</td><td>中期计划提出“限时双臂、不同积木搭塔”，尚未看到完整环境、方法和结果。公告 §4.1 也允许改进基准方法，若只交改进版 Stack，需向助教确认这 6 分的评法。</td></tr>
+<tr><td>可选加分</td><td>最多 2</td><td>经批准且可行时，把自定义任务部署到真机并展示完成质量。</td><td>需另有批准与实机证据。基础三项的上机测试计入真机基准的 3 分。</td></tr>
+</tbody></table></div>
+<h3>最后要交什么</h3>
+<ul>
+<li><strong>2026 年 12 月 2 日 · 中期。</strong>约一页、最多两页，写选题、四位成员、后续计划、已实现方法和初步结果。仓库有报告源文件和 PDF，平台提交状态需要从课程平台确认。</li>
+<li><strong>2026 年 12 月 30 日 · 展示。</strong>说明动机、相关研究、装置和方法，用图表讲结果，播放机器人或仿真视频，解释失败、优势、局限和成员贡献。仓库有实验素材与截图，完整展示和分工记录仍需整理。</li>
+<li><strong>2027 年 1 月 6 日 · 期末。</strong>说明整个流程、训练或参数拟合、实现与评测、图表、失败与经验。把代码、报告、使用的模型检查点、配置、运行说明及自定义任务所需资产打成一个 ZIP，提交到 Web Learning。几何主策略无需训练权重，需写清所依赖的模型文件、标定和参数。</li>
+</ul>
+<p class="source"><a href="midterm/report.tex">中期计划与四人名单</a> · <a href="output/pdf/report.pdf">中期报告</a> · <a href="README.md">项目运行入口</a></p>
+</section>
+<footer>解读依据为 Project Announcement 第 1–4、6 节，Track 1 Real-World Details 第 1–6 节，随包 Robot Console 及本地提交 68078a5。文中成绩来自已保存的开发记录。<a href="#example">回到运行示例</a></footer>
+</article></div>
+</main>
+<script>
+const traces = {
+  lift: {name:"Lift", limit:200, passed:true, note:"第 100 步首次达标。结束时红块仍被夹住，最低点离桌 8.82 cm。",
+    phases:[[1,"接近红块"],[52,"下降"],[65,"合爪"],[88,"抬升"],[111,"维持抓取姿态"]]},
+  stack: {name:"Stack", limit:390, passed:true, note:"第 313 步首次满足稳定窗口。结束时红、绿两块中心偏差约 0.93 mm。",
+    phases:[[1,"接近红块"],[27,"分段下降"],[65,"合爪"],[91,"垂直抬升"],[123,"搬运"],[163,"在绿块上方对齐"],[247,"试探支撑"],[283,"保持并等待"],[292,"松爪"],[317,"竖直撤离"],[341,"后撤并复查"],[354,"保持"]]},
+  sort: {name:"Sort", limit:360, passed:false, note:"右臂完成红块放置，左臂还在搬运绿块时达到 360 步上限。",
+    phases:[[1,"右臂接近"],[32,"右臂下降"],[41,"右臂合爪"],[62,"右臂抬升"],[73,"右臂搬运"],[92,"右臂下放"],[154,"右臂松爪"],[174,"右臂退出"],[237,"左臂接近"],[262,"左臂下降"],[270,"左臂合爪"],[291,"左臂抬升"],[303,"左臂搬运"]]}
+};
+const byId = id => document.getElementById(id);
+const slider = byId("tick");
+const buttons = document.querySelectorAll("[data-task]");
+let selected;
+function showStage() {
+  const tick = Number(slider.value);
+  const index = selected.phases.findLastIndex(([start]) => start <= tick);
+  const [start, label] = selected.phases[index];
+  const end = selected.phases[index + 1]?.[0] - 1 || selected.limit;
+  byId("stage").textContent = "第 " + tick + " / " + selected.limit + " 步 · " + label + "（第 " + start + "–" + end + " 步）";
+  Array.from(byId("bar").children).forEach((part, i) => part.classList.toggle("active", i === index));
+}
+function choose(task) {
+  selected = traces[task];
+  buttons.forEach(button => button.setAttribute("aria-pressed", button.dataset.task === task));
+  byId("strip").src = "worklog/sim2real/" + task + ".webp";
+  byId("strip").alt = selected.name + " 的复位与结束画面";
+  byId("record").href = "worklog/sim2real/" + task + ".json";
+  byId("outcome").textContent = selected.name + (selected.passed ? " · 通过" : " · 未通过");
+  byId("why").textContent = selected.note;
+  slider.max = selected.limit;
+  slider.value = task === "stack" ? 283 : selected.limit;
+  byId("bar").replaceChildren(...selected.phases.map(([start, label], i) => {
+    const segment = document.createElement("i");
+    const next = selected.phases[i + 1]?.[0] ?? selected.limit + 1;
+    segment.style.flex = next - start;
+    segment.title = label;
+    return segment;
+  }));
+  showStage();
+}
+buttons.forEach(button => button.addEventListener("click", () => choose(button.dataset.task)));
+slider.addEventListener("input", showStage);
+choose("sort");
+</script>
+</body>
+</html>

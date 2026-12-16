@@ -99,10 +99,21 @@ class ConsoleStack(CameraStack):
             self.frames.append(origin(joint))
             bounds.append([float(joint.find("limit").get(k)) for k in ("lower", "upper")])
         self.tip_frame = origin(joints["gripper_frame_joint"])
-        bound = np.deg2rad(100 * scale[:5])
-        lo, hi = np.deg2rad(limits[:5]).T
-        self.lower = np.maximum.reduce([np.array(bounds)[:, 0], lo, -bound])
-        self.upper = np.minimum.reduce([np.array(bounds)[:, 1], hi, bound])
+        # Optional measured offsets for the combined V2 workflow. Standalone
+        # Stack configurations retain the original identity mapping.
+        arm = calibration.get("arms", {}).get("right", {})
+        self.zero = matrix(arm.get("joint_zero_deg", np.zeros(5)), (5,))
+        self.sign = matrix(arm.get("joint_sign", np.ones(5)), (5,))
+        if not np.isin(self.sign, [-1, 1]).all():
+            raise ValueError("Invalid right joint direction")
+        bound = 100 * scale[:5]
+        lo, hi = limits[:5].T
+        ends = np.stack([np.maximum(lo,-bound), np.minimum(hi,bound)])
+        lo, hi = np.sort(np.deg2rad((ends-self.zero)*self.sign),axis=0)
+        self.lower = np.maximum(np.array(bounds)[:, 0], lo)
+        self.upper = np.minimum(np.array(bounds)[:, 1], hi)
+        if np.any(self.lower >= self.upper):
+            raise ValueError("Stack has no calibrated joint range")
         locator = ExteriorLocator if calibration.get("outer_contours") is True else ConsoleLocator
         self.locator = locator(intrinsics(calibration["front_K"]),
                                extrinsics(calibration["front_from_base"]))

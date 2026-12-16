@@ -1,0 +1,13 @@
+{
+  "jaw_profile": {
+    "close": null,
+    "width": null,
+    "band": [
+      null,
+      null
+    ],
+    "approach": null,
+    "release": null,
+    "settle_steps": 9
+  }
+}

@@ -1,0 +1,12 @@
+﻿<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101 · Sim2Real 答辩演示</title>
+<style>body{background:#091824;color:#eef7fb;font:17px/1.75 system-ui;margin:3% auto;padding:0 5%;max-width:1080px}a,small,b{color:#72efc6}h1{font-size:clamp(26px,4vw,42px);margin:8px 0}video{display:block;width:100%;background:#07141f}nav{display:flex;flex-wrap:wrap;gap:10px;margin:15px 0}button{background:#183244;border:1px solid #395764;color:white;font:inherit;border-radius:5px;padding:6px 14px;cursor:pointer}button:hover{color:#72efc6}section{margin:30px 0;border-top:1px solid #395764}p{color:#cfdfe7}blockquote{border-left:3px solid #72efc6;margin:20px 0;padding-left:22px}</style>
+<small>SO-101　 /　 TRACK 1　 /　 离线演示</small>
+<h1>从 Stack 接入到三任务部署</h1>
+<video id="film" controls playsinline preload="auto" src="runs/my-sim2real/SO101-Sim2Real.mp4"></video>
+<nav></nav><a href="runs/my-sim2real/SO101-Sim2Real.mp4">单独打开 MP4</a>　·　<a href="sim2real_v2.html">实验详情与原视频</a>　·　<a href="worklog/2026-12-15-v2-results.csv">逐轮结果</a>
+<section><h2>建议讲稿</h2>
+<blockquote>团队已经实现了三个任务的视觉策略，并为 Stack 接入了助教的 V2 控制台。我负责把部署流程扩展到 Lift 和双臂 Sort，让三项任务共用一套标定、控制和评测工具。这里的动作通过官方策略接口进入物理仿真，画面会随动作变化。视频跳过了重复保持阶段。</blockquote>
+<blockquote>为了观察标定误差的影响，我固定初始位置，给策略使用的前相机外参加入 5 毫米的偏差。左边关闭腕部校正，右边启用队友开发的腕部校正。在这五个起点上，Stack 成功次数从零次提高到五次。这个对照检验的是腕部校正，无法单独说明归一化的效果。</blockquote>
+<blockquote>最后这段来自助教的实拍录像。控制台连接的是虚拟关节，记录器保存了 1,141 条指令和同步画面。现场还需要实测机械臂零点、相机位置和双臂布局，才能测出真机成功率。</blockquote></section>
+<script>const v=document.querySelector('video');for(const [t,s] of [[0,'分工'],[5,'Lift'],[10.4,'Stack'],[25.74,'Sort'],[38.67,'校正对照'],[57.54,'虚拟演练'],[65.08,'结果']]){let b=document.createElement('button');b.textContent=s;b.onclick=()=>{v.currentTime=t;v.play()};document.querySelector('nav').append(b)}</script></html>

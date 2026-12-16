@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101 · 从仓库到实验台</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{background:#f6f4ec;color:#232a24;font:16px/1.78 system-ui,"Microsoft YaHei",sans-serif;margin:0;overflow-wrap:anywhere}
+main,header,footer{width:min(1060px,92%);margin:auto}header{padding:38px 0 16px}
+nav,.line{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px}.line{justify-content:space-between;border-bottom:1px solid;padding:0 0 12px;font:600 13px/1.7 monospace;letter-spacing:1px}
+h1,h2,h3,p{margin:0 0 .8em}h1{font-size:clamp(34px,5.4vw,68px);line-height:1.2;letter-spacing:-.035em;margin:32px 0 16px}h2{font-size:clamp(24px,3vw,34px);line-height:1.35}h3{font-size:21px;line-height:1.45;margin-top:1.4em}
+strong,b{color:#124d3a}a{color:#115f48;text-decoration-thickness:1px;text-underline-offset:4px}a:hover{color:#9b3917}
+nav a{font-weight:700}section{padding:30px 0 12px;border-top:2px solid #252f28;margin-top:20px}
+.num{font:600 15px monospace;color:#a34420;vertical-align:middle;margin-right:16px}
+.big{font-size:19px;max-width:840px}.banner{padding:18px 22px;background:#ffdfb8;border-left:5px solid #a34420;margin:20px 0}.banner strong{color:#7b3015}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:15px;margin:16px 0}.card{padding:20px;background:#fffef9;border:1px solid #ccd0c3}.card h3{margin-top:0}.card p:last-child{margin-bottom:0}
+.scroll{overflow:auto;margin:14px 0 18px}table{border-collapse:collapse;width:100%;min-width:630px;font-size:15px;line-height:1.65}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #c6c9bc;padding:12px}th{background:#254635;color:white}td:first-child{font-weight:650;width:18%}tr:nth-child(odd) td{background:#fffef9}
+.notes,footer{font-size:14px;color:#526055}ul,ol{padding-left:1.35em}li{margin-bottom:9px}
+code,pre{font: .92em/1.6 Consolas,monospace}code{background:#e9eadf;padding:2px 4px}pre{background:#183528;color:#f6faef;padding:16px;overflow:auto;tab-size:2}
+details{border-top:1px solid #c6c9bc;padding:14px 0}summary{font-weight:700;cursor:pointer;color:#154e39}details[open] summary{margin-bottom:12px}
+.chart{background:#fffef9;padding:20px;margin:18px 0}.bar{display:grid;grid-template-columns:70px 1fr 116px;align-items:center;gap:14px;margin:.6em 0;font-variant-numeric:tabular-nums}
+.bar span{background:#e9eadf}.bar i{height:14px;display:block;background:#468069}.bar:last-of-type i{background:#ac4928}
+.todo{padding:20px;border:2px solid #254635;margin:20px 0;background:#fffef9}.todo label{display:flex;gap:10px;padding:.55em 0;border-bottom:1px dotted #c6c9bc;cursor:pointer;align-items:flex-start}.todo input{accent-color:#14513e;flex:none;width:18px;height:18px;margin:5px 0}.todo label:has(:checked){color:#53695b;background:#edf5ec}
+button{background:transparent;border:1px solid #647868;color:#183528;font:inherit;cursor:pointer;padding:4px 10px}button:hover{background:#e8eee5}footer{margin:28px auto;padding:16px 0;border-top:1px solid}
+@media(max-width:720px){.cols{grid-template-columns:1fr}body{font-size:15px}.bar{grid-template-columns:55px 1fr 96px;gap:7px;font-size:13px}.card,.chart,.todo,.banner{padding:14px}.big{font-size:17px}}
+@media print{body{background:white;font-size:10pt}main,header,footer{width:100%}nav,button{display:none}h2,h3{break-after:avoid}tr,pre,.chart,.card{break-inside:avoid}table{font-size:9pt;min-width:0}pre{white-space:pre-wrap;color:black;background:white;border:1px solid}th{color:black}a{color:black}.scroll{overflow:visible}}
+</style>
+</head>
+<body>
+<header id="top">
+<div class="line"><span>SO-101 / TRACK 1</span><span>2026.12.15 · main 085d588</span></div>
+<h1>从仓库到实验台</h1>
+<p class="big">先分清两套接口。团队主分支的现场工具专做右臂 Stack。我们本地的旧版适配覆盖 Lift、Stack 和 Sort。选哪一套，首先取决于实验室给的控制台。</p>
+<div class="banner"><strong>本机当前缺口</strong>　下载目录里两份控制台 ZIP 内容一致，都缺 V2 的 <code>scripts/joint_units.py</code>。本机也没有确认过的现场相机标定。旧包无法通过主分支的 V2 预检。两套程序都没有可报告的真机成功率。</div>
+<nav><a href="#repo">01 原仓库做了什么</a><a href="#local">02 本地 Sim2Real</a><a href="#workflow">03 真机工作流</a><a href="#check">现场清单</a></nav>
+</header>
+<main>
+<section id="repo">
+<h2><span class="num">01</span>原仓库的工作全貌</h2>
+<p>本次从共同基点 <code>35762f4</code> 快进到 <code>085d588</code>。按用途看，团队现在有三项课程基准、一个右臂上机入口，以及一系列从拼字发展到双臂搜索的自定义仿真实验。旧说明中“自定义任务仍是计划”的判断已经过时。</p>
+<details><summary>本次新增 5 个提交，共涉及 121 个文件</summary>
+<ol><li><code>d1943ca</code> 加入 Stack 归一化策略、URDF 正运动学、夹爪标定与相机配置。</li>
+<li><code>f7a0be4</code> 加入实验室启动器、实时监视、录像、人工标注与离线核验。</li>
+<li><code>689d0cf</code> 加入拼字、单臂算术、双臂积木搜索、实验日志与复现程序。</li>
+<li><code>36c323a</code> 固定新搜索策略，缩短观测间移动，增加腕部复读和有限次数的失败恢复。</li>
+<li><code>085d588</code> 核实同起点对比，补充回到等待位的对照实验、回放和迁移限制。</li></ol></details>
+<h3>课程基础任务用同一套机器人几何模型</h3>
+<p>SAPIEN 处理碰撞、重力和摩擦，Gymnasium 管理随机起点和逐步评测。每秒 30 个控制步，每步 8 次物理计算。脚本采集器可以直接读取方块位姿，视觉策略依靠相机、关节和预先标定的几何关系。评分器独立读取速度、接触和最终位置。这样才能分清路径问题与视觉误差。</p>
+<div class="scroll"><table><thead><tr><th>任务与入口</th><th>动作怎么生成</th><th>成功判据与已有证据</th></tr></thead><tbody>
+<tr><td><a href="track1/evaluate_lift.py">Lift · 右臂</a></td><td>按红色像素提取轮廓，把已知 3 cm 方块投影到前相机图像来拟合位置。用有界逆运动学算出接近、下降、合爪和抬升姿态。</td><td>两指接触，最低点离桌至少 5 cm，持续 3 步。12 月 5 日脚本和视觉各 20/20。</td></tr>
+<tr><td><a href="track1/evaluate_stack.py">Stack · 右臂</a></td><td>前视定位两块，腕部复查。抓起后估计红块在爪中的偏移，补偿放置漂移。逐步下探，从关节跟踪误差判断可能已接触，等待后松爪，再后撤观察。</td><td>红在绿上，水平偏差 ≤4 mm，高度差 30±2 mm，倾斜 ≤8°，脱离夹爪且稳定 0.5 秒。旧脚本 20/20，旧视觉 15/20。</td></tr>
+<tr><td><a href="track1/evaluate_sort.py">Sort · 双臂</a></td><td>从中间区域依次取物。右手送红块到右区，退出后左手送绿块到左区。统一桌面坐标转换到各臂基座，复用求解器。</td><td>两块完整落入目标区，接触桌面、脱离手臂且稳定 0.5 秒。旧脚本和视觉各 20/20。常规仿真有 32 秒，不能据此推断现场限时结果。</td></tr>
+</tbody></table></div>
+<p><strong>Stack 为什么后来能做到 98%？</strong> 同一批 500 个标准仿真起点，改进前 392 次成功，改进后 490 次。抓取朝向、分段抬升、夹内偏移与松手时序一起改动，水平误差中位数由 2.54 降到 0.81 mm。独立旋转 ±15° 的 300 次测试中，52 次提升到 295 次。这批结果按最终状态评分，和早期首次达标就停止的评测需分开引用。</p>
+<p><strong>示教数据的贡献。</strong>团队核查了 LeRobot 的 250 条轨迹，共 67,343 帧。Lift 50 条、Stack 和 Sort 各 100 条。Stack 从 79 条完整训练示教中提取夹爪开度和松手前等待时间，也做了基于颜色与关节历史的离线预测。主控制器采用几何规划和反馈，无须加载端到端策略权重。脚本成功率有记录，若要提交团队自采轨迹，仍需核对逐步观测、动作、失败尝试和清单是否都已保存。</p>
+<p class="notes">依据　<a href="README.md">入口与配置</a> · <a href="worklog/2026-12-05.md">基准复验</a> · <a href="worklog/2026-12-13-stack-geometry.md">Stack 配对实验</a> · <a href="worklog/2026-12-14-stack-audit.csv">三版对照</a> · <a href="worklog/stack-calibration/real-data.md">示教分析</a> · <a href="midterm/report.tex">中期报告</a></p>
+<h3>新增的 Stack V2 已经包含现场工作流</h3>
+<div class="cols">
+<div class="card"><h3>动作策略</h3><p><a href="stack_v2_policy.py">stack_v2_policy.py</a> 只接受单臂 Stack 指令。V2 在重置后传入右臂各轴比例。程序把归一化状态换成角度，再转成弧度求运动学，最后做逆向换算。夹爪一直用百分比。</p><p><a href="track1/stack_v2.py">ConsoleStack</a> 读取 URDF、校正畸变、过滤孤立红点，复用 CameraStack。默认开度约 30.10%–32.22% 连续 6 帧才判作可能夹住，落座后等 9 步。现场开度标定可能不同。</p></div>
+<div class="card"><h3>实验记录</h3><p><a href="stack_lab.py">stack_lab.py</a> 管理配置、预检、官方界面启动、标注和验证。<a href="track1/stack_record.py">stack_record.py</a> 保存关节、动作、阶段、事件和可选的前视与腕部录像。</p><p>团队用 24,883 个历史状态检查单位往返转换，3 个合成场景各用 389 条指令走到撤离。另一次限速录像测试核对了两路各 390 帧与 390 行状态。合成反馈和录像都不能证明真实抓取成功。</p></div>
+</div>
+<p class="notes"><a href="worklog/2026-12-14-stack-v2.md">V2 测试条件</a> · <a href="worklog/2026-12-14-stack-record.md">录制测试</a> · <a href="track1/stack_v2_profile.json">夹爪参数</a></p>
+<h3>自定义任务从排字发展到双臂找数字</h3>
+<ol>
+<li><strong>拼字。</strong>识别打乱的字母，按提示或候选单词选择积木，用右臂抓取、旋正、放入槽位。相同散乱起点中，忽略朝向为 0/32，沿原朝向摆放为 5/32，主动旋正为 32/32。说明字符可读性和最后放正都重要。<a href="track1/spell/evaluate.py">程序</a> · <a href="worklog/2026-12-14-spell-scatter.csv">结果</a></li>
+<li><strong>八块算术。</strong>翻积木读取背面符号，记住对应关系，求出表达式结果，再用实体数字块摆答案。最短路径搜索会考虑保留已摆对的数字和清理挡路的块。同批 10 轮规划与贪心均完成，平均仿真时间约 448 和 482 秒。<a href="track1/arithmetic/planner.py">规划器</a> · <a href="worklog/2026-12-14-arithmetic.csv">记录</a></li>
+<li><strong>双臂主动搜索。</strong>26 块自由掉落后出现遮挡和堆叠。用前视和双腕扫视，一只手夹起，另一只手观察背面。按目标相关性、可达性、耗时和挡爪风险安排观察或搬移。较早的固定三题数字化算术版本，Access 在每题最多 40 次操作时完成 67/120。<a href="worklog/2026-12-15-access.md">任务与对照</a></li>
+<li><strong>最新四位数字任务。</strong>同一堆积木连续出三个四字母单词，每次只告知当前单词。找出每个字母背面的数字，按顺序返回四位字符串，可以复用已确认的对应关系。三题和对应关系都对才算一次成功。例子是第 3286 轮的 SAID → 2083、GOAT → 6003、VIEW → 5846。这里输出数字，无需把实体答案摆进槽位。</li>
+</ol>
+<div class="chart"><strong>120 个新起点上，三题全部完成的比例</strong>
+<div class="bar">digits<span><i style="width:25%"></i></span>30/120 · 25%</div>
+<div class="bar">parked<span><i style="width:39.17%"></i></span>47/120 · 39.2%</div>
+<div class="bar">flow<span><i style="width:47.5%"></i></span>57/120 · 47.5%</div>
+<small>相同起点 3200–3319，整轮 16,000 步，每题最多 40 次操作与 42 次腕部巡看。只统计匹配记录。</small></div>
+<p><code>flow</code> 缩短观测到抓取的路径、转换腕部角度复读，并在无路可选时有限次重新搜索。它比 <code>digits</code> 提高 22.5 个百分点。<code>parked</code> 恢复原来的回等待位动作，保留识别和恢复逻辑。flow 与它的差值置信区间包含零，单独缩短路径的贡献仍不确定。新起点上 flow 有 25 次超时、21 次用尽操作次数、17 次无动作可选。</p>
+<p>这部分已具备自定义仿真任务、方法对照和失败分析。真实印刷、6/9 朝向、双臂间隙和推移接触都需要额外验证。仓库的 <a href="track1/arithmetic/SIM2REAL.md">自定义任务迁移说明</a> 是开发清单，尚无配套真机执行器。答辩时应把数字答案和实体摆放、旧起点与新起点分别报告。</p>
+<p class="notes"><a href="track1/arithmetic/README.md">运行与视频生成</a> · <a href="worklog/2026-12-15-digits.md">出题和评分</a> · <a href="worklog/2026-12-15-flow.md">实验及回放</a> · <a href="worklog/2026-12-15-unseen-digits-flow.csv">新起点原始表</a> · <a href="worklog/2026-12-15-unseen-parked-flow.csv">回位对照</a></p>
+</section>
+<section id="local">
+<h2><span class="num">02</span>我之前写的 Sim2Real 解决哪一层</h2>
+<p>你给的旧控制台负责读图、读关节和向电机发送命令。原来的仿真策略依赖仿真相机和机器人模型。我的代码接在两者之间，负责把真机格式的观测交给视觉策略，再把求出的姿态翻译成控制台需要的目标向量。</p>
+<div class="scroll"><table><thead><tr><th>环节</th><th>备份里的实现</th><th>实际作用</th></tr></thead><tbody>
+<tr><td>接入</td><td><a href="runs/sim2real-68078a5/dummy_eval.py">dummy_eval.py</a>、<a href="runs/sim2real-68078a5/track1/console_policy.py">console_policy.py</a></td><td>导出官方加载器需要的类。每轮重置，按提示词选择任务。接收 RGB、关节反馈和任务指令，每次返回一个绝对关节目标。</td></tr>
+<tr><td>标定</td><td><a href="runs/sim2real-68078a5/track1/calibrate_front.py">相机</a>、<a href="runs/sim2real-68078a5/track1/calibrate_arm.py">关节</a>、<a href="runs/sim2real-68078a5/configs/rig.template.json">机位模板</a></td><td>用实测对应点拟合相机位姿和腕部安装，用配对关节姿态求方向、零点和夹爪映射。模板中的空值仍待实测。用未参与拟合的测量检查误差。</td></tr>
+<tr><td>运动</td><td><a href="runs/sim2real-68078a5/track1/kinematics.py">CPU 运动学</a>和分阶段控制</td><td>从 URDF 算手指和腕相机位置，限制每步指令变化，利用反馈判断是否到位。计划失败、疑似空夹、超出范围或跟踪超时时进入保持。保持仍可能有夹持力，不能替代现场停机。</td></tr>
+<tr><td>验证</td><td><a href="runs/sim2real-68078a5/track1/check_console.py">接口与录像</a>、<a href="runs/sim2real-68078a5/track1/evaluate_console_sim.py">物理闭环</a></td><td>一组检查真实加载器和历史录像，另一组让命令驱动 SAPIEN，下一步重新读仿真 RGB 与关节，用末态接触和位置评分。</td></tr>
+</tbody></table></div>
+<p><strong>原始离线证据。</strong>旧控制台在 130–134 五个起点中，Lift 5/5，Stack 5/5，Sort 3/5。Sort 仅有 360 步，一次仍夹着绿块，一次松手太晚，来不及稳定。另有实拍 Lift 的 191 个时间步，虚拟夹爪闭到底后触发保持。录像无法随新指令变化，能证明接口读图和动作生成，无法验证接触。</p>
+<p><a href="runs/sim2real-68078a5/sim2real.html">旧版 Sim2Real 报告</a> · <a href="runs/sim2real-68078a5/track1_explained.html">三项动作时间轴</a> · <a href="runs/sim2real-68078a5/worklog/2026-12-14-sim2real.md">完整命令与证据</a> · <a href="runs/sim2real-source/track1_robot_console/README.md">旧包接口说明</a></p>
+<h3>两套代码的差异决定了哪些能复用</h3>
+<div class="scroll"><table><thead><tr><th>比较项</th><th>主分支 085d588</th><th>本地备份 68078a5</th></tr></thead><tbody>
+<tr><td>覆盖</td><td>Stack，右臂，前视和右腕</td><td>Lift、Stack、Sort，双臂时左 6 项在前，右 6 项在后</td></tr>
+<tr><td>输入与输出</td><td>V2 Normalized，前五轴按实时比例换算，夹爪用百分比</td><td>旧包前五轴为度，夹爪用百分比，内部使用标定映射</td></tr>
+<tr><td>机位数据</td><td>camera.json，使用 front_K、wrist_K、front_from_base 等字段</td><td>TRACK1_RIG_PROFILE 指向 rig.json，包含相机、关节、基座与分区</td></tr>
+<tr><td>时间依据</td><td>团队现场卡记录 Stack 最长 45 秒，待现场版本复核</td><td>旧包 Stack 13 秒、Sort 12 秒，Lift 手动结束</td></tr>
+<tr><td>优势</td><td>已实现归一化、现场启动、同步记录、人工标注</td><td>已有三任务分派、双臂顺序、标定工具、控制台接仿真评测</td></tr>
+</tbody></table></div>
+<p>两条分支都从 <code>35762f4</code> 出发，重叠修改了 README、front_cube、front_policy、lift、scripted_lift、stack_inspection。后续集成建议从新 main 建开发分支，保留 V2 的单位转换与记录器，按需移植旧版功能，避免将同一个关节重复换算或覆盖队友的修正。</p>
+<details><summary>怎样找回备份，且不切换现在的 main</summary>
+<p>我已保留本地分支 <code>backup/sim2real-68078a5</code>，并在忽略目录 <code>runs/sim2real-68078a5/</code> 导出一份源码快照和旧说明页。快照供本机浏览，远端没有这些文件。如需独立修改，可在项目根目录用一个尚不存在的目录创建工作树。</p>
+<pre>git worktree add runs/sim2real-dev backup/sim2real-68078a5</pre>
+<p>本页的旧版链接依赖本机快照。重新克隆远端只会得到主分支的内容。快照里的课程模型路径需要单独指定。</p></details>
+</section>
+<section id="workflow">
+<h2><span class="num">03</span>做出能上真机的工作流</h2>
+<p class="big">建议先把一轮 Stack 从读图、决策到保存结果走通。若目标包含三项，再将 Lift 和 Sort 接到同一个经过验证的控制台上。以下命令供实验室核对，本次没有启动真机。</p>
+<h3>第一步　确认实验室实际采用的接口</h3>
+<div class="cols">
+<div class="card"><h3>实验室采用 V2</h3><p>索取课程原包或实验室已配置目录。根目录应有 <code>scripts/robot_console.py</code>、<code>policy_adapter.py</code> 和 <code>joint_units.py</code>，后两者也在 scripts 内。检查适配器支持 <code>set_normalized_scales</code>。使用下方 Stack 流程。</p></div>
+<div class="card"><h3>实验室仍采用旧接口</h3><p>按旧版报告准备 <code>rig.json</code> 并在独立目录使用 <code>dummy_eval.py</code>。先核对实际单位、任务提示、左右臂顺序和限时，再复测。旧版没有团队的 V2 录像工具，需要按旧控制台日志另记结果。</p></div>
+</div>
+<details><summary>版本指纹、已知缺件与可直接发给助教的文字</summary>
+<p>本机 <code>track1_robot_console.zip</code> 与 <code>track1_robot_console (1).zip</code> 的 SHA-256 均为 <code>ddadaf12d10805e81b282ef31003f00957a2929fb6ed5eca1e7c46db0b448dfe</code>。团队测试的 V2 为 <code>09d5d9533ec29fb4c35b9edec4d13ee67f55ff411f481096c83396259da3e745</code>。更新的官方构建可能有不同哈希，需按实际接口重测。</p>
+<blockquote>助教好，我们组准备测试 SO-101 的 Lift、Stack 和 Sort。请问现场采用哪个版本的 Robot Console？能否提供同版控制台、各任务的关节单位、左右臂顺序和限时，以及前视和腕部相机的内参、畸变、外参或现场标定安排？也想确认左右臂校准 ID、是否允许保存日志和视频，以及测试时段与现场停机流程。谢谢！</blockquote></details>
+<h3>第二步　准备 V2 的工作目录和标定</h3>
+<ol>
+<li>使用现场 Linux 和课程配好的 Python 3.12、LeRobot / Feetech 环境，另核对 NumPy、SciPy、PyAV、Pillow、Tk、OpenCV 和串口模块。保留项目根目录及同级 track1 包。准备课程 <code>so101.urdf</code>。运行这条策略不需要 SAPIEN、完整训练集或训练权重。</li>
+<li>相机使用 640×480 RGB，实测 <code>front_K</code>、<code>wrist_K</code> 和 <code>front_from_base</code>。后者是右臂基座到前相机的 3×4 变换，长度用米。桌面 z=0，x 向桌内，y 向左。原始画面提供五项畸变参数，已校正的流避免重复校正。确认腕相机安装，必要时配置 <code>wrist_from_tip</code>。</li>
+<li>只有前视外参缺失时，可在测量文件中用 <code>table_points</code> 提供至少六个分布在工作区的非共线点。每行是 <code>[x米, y米, 校正后u像素, 校正后v像素]</code>。拟合器要求最大误差不超过 2 像素。用独立点和方块实际高度复核坐标偏差，不能把拟合误差直接当作抓取精度。已有现场 camera.json 就跳过拟合。</li>
+</ol>
+<pre>PYTHONPATH=. python worklog/stack-v2/fit_camera.py measurements.json camera.json</pre>
+<p class="notes"><a href="worklog/stack-v2/index.html">标定字段</a> · <a href="worklog/stack-v2/fit_camera.py">拟合器</a> · 不可使用合成相机文件、历史录像的机位或未填写的模板。</p>
+<h3>第三步　先在不连接设备的情况下验收软件</h3>
+<p>在项目根目录运行，替换下面三个路径。只有现场允许录像时才使用 <code>--video</code>，否则 ready 和 start 都省去它。</p>
+<pre>python stack_lab.py setup /path/to/robot_console /path/to/camera.json --urdf /path/to/so101.urdf
+python stack_lab.py ready --video</pre>
+<p>这两条命令不操控机械臂。预检使用临时比例加载模型，检查文件、依赖、可用空间和可选的视频编码器。它可能在打印 Missing 后继续打印 loaded，必须检查完整输出。端口、真实比例、相机位置、时延和路径仍需现场验证。</p>
+<details><summary>如果有课程 V2 ZIP 和 Stack 示教数据，可进一步复跑团队的离线测试</summary>
+<pre>export PYTHONPATH=.
+export ZIP=/path/to/course-v2.zip
+export DATA=/path/to/dataset/eai/stack
+python worklog/stack-v2/check.py "$ZIP" "$DATA"
+python worklog/stack-v2/rgb_check.py "$DATA"
+STACK_TEST_PACED=1 python worklog/stack-v2/record_check.py "$ZIP" "$DATA"</pre>
+<p>这里传入 ZIP，内部路径为 robot_console/scripts。启动器 setup 接收的是解压后包含 scripts 的目录。测试用夹持和接触反馈为合成数据，另外检查实际示教的关节与图像。</p></details>
+<h3>第四步　现场由操作员运行 Stack</h3>
+<pre>python stack_lab.py start --video</pre>
+<p>此命令打开官方控制台和记录器。按团队<a href="worklog/stack-v2/quickstart.md">现场速查</a>选择 <strong>Stack → Normalized</strong>。确认右臂端口与校准 ID、前视和右腕角色、夹爪读数、初始姿态以及现场观察与停机安排。按现场流程 Reset 后点 Check readiness。Check 只覆盖首个动作，无法证明后续抓取、搬运和释放正确。任何方向、识别或开度异常先暂停，交由现场人员核对。</p>
+<p>现场确认后再点 Run policy。观察是否依次完成定位、接近、闭爪、抬升、对齐、释放和撤离。异常按官方界面和现场人员要求停机。保留失败轮次，区分未定位、空夹、滑落、没有确认支撑、偏心和超时。</p>
+<h3>第五步　验收这一轮，才能形成实验数据</h3>
+<pre>python stack_lab.py list
+python stack_lab.py mark episode_实际目录名 fail "搬运时滑落"
+python stack_lab.py verify</pre>
+<p>第二行仅演示如何标注失败，按实际结果选 pass、fail 或 skip。等终端提示保存完成，再用 list 显示的确切目录名。verify 检查状态条数、可选视频的帧与时间戳、未完成目录等。它不会判断堆叠是否成功。现场人员按课程标准判定最终结果。</p>
+<p>记录在 <code>runs/stack-lab/</code>。<code>states.csv</code> 是实测关节，<code>actions.csv</code> 是策略输出，实际下发查官方事件 <code>command_sent</code>。另保留配置、标定、阶段、人工结果和丢帧数。按现场许可备份，避免把原始录像和设备信息上传公开仓库。</p>
+<h3>如果三项都要在 V2 上跑，还差哪些开发</h3>
+<div class="scroll"><table><thead><tr><th>工作</th><th>如何复用</th><th>离线验收条件</th></tr></thead><tbody>
+<tr><td>接口层</td><td>确认 V2 每项任务支持的模式、提示、左右字段、时间与指令块规则。按任务分派，保留现有 Stack，重新接入 Lift、Sort。</td><td>真实加载器能重置每种任务。分别验证每臂的单位往返、方向、关节顺序和异常输入。禁止在归一化模式直接传角度。</td></tr>
+<tr><td>Lift</td><td>移植红块定位、抓取与空夹判断。用新夹爪百分比和现场数据重定阈值。</td><td>覆盖目标缺失、抓空、正常抓取与跟踪延迟。物理闭环验证最低点离桌 5 cm 且夹持稳定。</td></tr>
+<tr><td>Sort</td><td>核对两臂基座相对位姿、目标区、三路相机和两套关节比例。先验证单臂，再检查双臂时序与共享区域。旧控制器假定基座平行。</td><td>左右状态不反、非活动臂无意外动作，检查两臂全路径、时延和放稳时间。用 V2 实际预算复测，保留超时案例。</td></tr>
+<tr><td>记录器与对照</td><td>扩展目前只识别 Stack 的事件和双路录像。复用旧版的控制台接仿真方法，替换加载器与单位映射。</td><td>每轮能还原输入、阶段、输出和实际下发。先复测旧种子，再用新种子独立评估。按任务分别报仿真和实机次数。</td></tr>
+</tbody></table></div>
+<div id="check" class="todo">
+<div class="line"><strong>现场清单　<span id="count" aria-live="polite"></span></strong><button type="button" id="clear">清空勾选</button></div>
+<label><input type="checkbox">已拿到现场同版程序，并确认这次要跑的任务、单位和限时。</label>
+<label><input type="checkbox">已确认设备、校准 ID、现场观察人员、停机流程和记录许可。</label>
+<label><input type="checkbox">真实相机配置和 URDF 已核对，独立点位置误差、腕部安装及开度读数已检查。</label>
+<label><input type="checkbox">已检查 setup 和 ready 的完整输出，无缺件。需要录像时已测试编码。</label>
+<label><input type="checkbox">控制台任务、模式、初始姿态和相机角色正确。已按现场流程完成检查。</label>
+<label><input type="checkbox">每轮都保留了结果和失败原因。已检查保存状态、丢帧、标注与备份。</label>
+<p class="notes">只供手动核对，刷新页面后清空。页面不会连接设备或运行命令。</p>
+</div>
+</section>
+</main>
+<footer>本机复核 · Windows / Python 3.12.10。旧分支单元测试 11/11，新主分支 check_digits、check_flow 通过。旧课程包在 stack_lab.preflight 缺 joint_units.py 处停止。未运行新版控制台或连接硬件。大批次结果均引用团队历史记录。本地未推送改动。　<a href="#top">返回顶部</a></footer>
+<script>
+const items=Array.from(document.querySelectorAll('.todo input'));
+function update(){document.getElementById('count').textContent=items.filter(x=>x.checked).length+' / '+items.length;}
+items.forEach(x=>x.addEventListener('change',update));
+document.getElementById('clear').onclick=()=>{items.forEach(x=>x.checked=false);update()};
+update();
+</script>
+</body>
+</html>

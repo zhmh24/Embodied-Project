@@ -1,0 +1,6 @@
+# Course console and geometry policy, Python 3.12. The lab supplies the follower driver.
+numpy==2.5.5
+scipy==1.17.0
+opencv-python-headless==4.13.0.92
+Pillow==12.1.1
+av==19.1.0

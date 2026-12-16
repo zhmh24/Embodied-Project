@@ -1,0 +1,13 @@
+task,seed,simulation_success,policy_steps,estimated_s_excluding_io,limited_steps,reason,file
+lift,100,True,119,4.051,0,planner returned after lift,runs/ta-four-100/simulation/lift/100/result.json
+sort,100,True,383,12.767,0,planner returned after left_retreat,runs/ta-four-100/simulation/sort/100/result.json
+stack,100,True,426,16.303,0,completed retreat,runs/ta-four-100/simulation/stack/100/result.json
+swap,100,True,1058,37.277,0,complete,runs/ta-four-100/simulation/swap/100/result.json
+stack,101,True,414,15.771,0,completed retreat,runs/ta-stress-101/stack/101/result.json
+stack,102,True,422,16.044,0,completed retreat,runs/ta-stress-101/stack/102/result.json
+stack,103,True,426,16.239,0,completed retreat,runs/ta-stress-101/stack/103/result.json
+swap,101,True,1051,37.002,0,complete,runs/ta-stress-101/swap/101/result.json
+swap,102,True,1050,37.132,0,complete,runs/ta-stress-101/swap/102/result.json
+swap,103,True,1052,37.118,0,complete,runs/ta-stress-101/swap/103/result.json
+stack,104,True,422,16.002,0,completed retreat,runs/ta-check-104/stack/104/result.json
+swap,104,True,1056,37.172,0,complete,runs/ta-check-104/swap/104/result.json
