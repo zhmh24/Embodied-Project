@@ -95,13 +95,15 @@ class ArmPlanner:
 
         return self._fit(residual, joint_seed, upper)
 
-    def plan(self, cube_xy):
+    def plan(self, cube_xy, *, axis=None):
         # The jaw opening is offset from the URDF's nominal gripper frame.
         xy = np.asarray(cube_xy, dtype=float)
-        x, y = xy - 0.021 * xy / np.linalg.norm(xy)
-        approach, approach_error = self._solve([x, y, 0.082], HOME[:5])
-        grasp, grasp_error = self._solve([x, y, 0.024], approach)
-        lift, lift_error = self._solve([x, y, 0.126], grasp)
+        direction = xy / np.linalg.norm(xy) if axis is None else axis[:2]
+        x, y = xy - 0.021 * direction
+        tilt = -10 if axis is None else 0
+        approach, approach_error = self._solve([x, y, 0.082], HOME[:5], tilt, axis)
+        grasp, grasp_error = self._solve([x, y, 0.024], approach, tilt, axis)
+        lift, lift_error = self._solve([x, y, 0.126], grasp, tilt, axis)
         error = max(approach_error, grasp_error, lift_error)
         # Joint limits can shorten the final waypoint. Lift only requires
         # clearance, while approach and descent must align the jaws to the cube.

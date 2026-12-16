@@ -1,18 +1,35 @@
 # SO-101 Track 1
 
+## 上机入口
+
+使用课程 Console V2 的 **Normalized** 模式。先确认相机、关节映射、任务选择和现场实测标定。离线测试配置不能用于真机。
+
+| 任务 | 策略文件 | 上机准备 |
+|---|---|---|
+| Lift · 右臂举起 | [lift_sort_v2_policy.py](lift_sort_v2_policy.py) | [单臂配置](worklog/lift-sort-v2/quickstart.md) |
+| Stack · 红叠绿 | [stack_v2_policy.py](stack_v2_policy.py) | [启动与录像](worklog/stack-v2/quickstart.md) · [三种模式](worklog/2026-12-16-stack-modes.md) |
+| Sort · 双臂分类 | [lift_sort_v2_policy.py](lift_sort_v2_policy.py) | [双臂配置](worklog/lift-sort-v2/quickstart.md) |
+
+Stack 推荐先用 `stack_mode="geometry"` 和实测标定生成的 robust 配置。最近一轮固定朝向 50/50，综合扰动 44/50，均为仿真。[逐场对照](worklog/robust/stack-modes.csv)
+
+## 自定义任务
+
+- **[三方块中心对称](track1/symmetry/)** 是当前提案，含交互示意、仿真环境、RGB 策略与离线测试，尚未完成物理验证。
+- [双臂 Swap](worklog/2026-12-15-swap-v2.md) 保留为备选任务，三方块策略复用其搬运代码。上机前需确认课程方批准和可用接口。
+
+[实验索引](worklog/README.md) · [课程指南](track1_guide.html) · [仿真入门](#setup) · [中期报告](midterm/README.md)
+
+## 统一部署与数据采集
+
 **[最新现场手册 · Lift / Stack 双反馈 / Sort / Swap](workflow/index.html)** · [逐步讲解](workflow/walkthrough.html) · [实测配置模板](workflow/templates/) · [离线验证记录](worklog/2026-12-16-v2-integration.md) · [逐轮结果](workflow/results.csv)
 
 Course files and generated videos stay local. Extract Console V2 to `runs/course-v2/robot_console/`, place the corrected URDF in `runs/ta-v2/` alongside a copy of the original SO101 `assets/` directory, and keep the original course model under `track1_details/`. See the integration record for the URDF checksums and the demo command that produces the video used by `workflow/build_kit.py`.
 
-Use the corrected TA wrist model at `runs/ta-v2/so101.urdf` for the integrated workflow. Run `python workflow/check.py` first. Stack uses `--visual-feedback --placement-feedback --no-cross-view` during setup. Swap uses a separate profile and requires staff approval to use the Sort transport. Keep its results separate. The on-site guide supersedes earlier launch examples.
-
-**[Swap V2](worklog/2026-12-15-swap-v2.md)** | Paired simulation trials, console checks and hardware handoff
-
-**[Sequential dual-arm Swap](worklog/2026-12-15-swap.md)** | Simulation results, MP4 replay commands and hardware assumptions
+Use the corrected TA wrist model at `runs/ta-v2/so101.urdf` for the integrated workflow. Run `python workflow/check.py` first. Stack uses `--visual-feedback --placement-feedback --no-cross-view` during setup. Swap uses a separate profile and requires staff approval to use the Sort transport. Keep its results separate. These flags select the feedback backend. For the standalone geometry and fusion modes follow the Stack guide above.
 
 **[现场采集操作卡](field_workflow.html)** · [记录格式和离线核验](worklog/2026-12-15-field-data.md) · [采集入口](field_data.py)
 
-Rehearse without devices using `python field_data.py practice --out runs/field-test` and open `runs/field-test/index.html`. Use a new directory each time. At the lab, `photos` captures static RGB sets including Flow and calibration points. With a measured V2 profile, `collect` opens the official GUI for Lift, Stack and Sort. Video is opt-in. Use `review`, `pack`, `audit` and `catalog` for these sessions. See the field guide for permission, calibration and labeling steps.
+Rehearse without devices using `python field_data.py practice --out runs/field-test` and open `runs/field-test/index.html`. Use a new directory each time. At the lab, `photos` captures static RGB sets including calibration points. With a measured V2 profile, `collect` opens the official GUI for Lift, Stack and Sort. Video is opt-in. Use `review`, `pack`, `audit` and `catalog` for these sessions. See the field guide for permission, calibration and labeling steps.
 
 **[Console V2 · 三任务演示、迁移评测与上机步骤](sim2real_v2.html)** · [复现与标定](worklog/2026-12-15-v2-workflow.md) · [逐轮仿真结果](worklog/2026-12-15-v2-results.csv)
 
@@ -22,12 +39,6 @@ For Normalized Lift, Stack and Sort, use [v2_lab.py](v2_lab.py) with [policy_v2.
 & .\.venv\Scripts\python.exe -B v2_lab.py demo --cross-view --seeds 160 161 --out runs/my-demo
 & .\.venv\Scripts\python.exe -B team_demos.py --out runs/my-team
 ```
-
-**Word arithmetic in simulation** · [Timed trials](worklog/2026-12-14-arithmetic.csv) · [Run the sequential task](track1/arithmetic/README.md)
-
-**[Stack V2 现场速查 · 启动、双路录像、检查与标注](worklog/stack-v2/quickstart.md)** · [Recording tests](worklog/2026-12-14-stack-record.md)
-
-[December 14 Stack V2 normalized policy](stack_v2_policy.py) · [Console setup](worklog/stack-v2/index.html) · [Offline tests](worklog/2026-12-14-stack-v2.md)
 
 **Original degree-based console · Lift, Stack and Sort** · [Policy](dummy_eval.py) · [中文说明](sim2real.html) · [Calibration and offline tests](worklog/2026-12-14-sim2real.md)
 
@@ -68,6 +79,8 @@ Use `--cube-xy 0.232 0` for the fixed centre start. Development seeds were 0–4
 
 ## Run Stack
 
+With the original reference bundle extracted, run `python -m track1.stack_mount --prepare /path/to/updated/so101.urdf` once to install the Dec 16 wrist model alongside the original. The recorded Stack profile and new Stack V2 setups use the prepared model. Explicit URDF paths and measured wrist extrinsics take priority. Use `python -m track1.stack_mount --camera camera.json` to inspect the active wrist transform before a session.
+
 ```powershell
 .venv/Scripts/python.exe -m track1.evaluate_stack --seeds (100..119) --render-seeds 100 --out runs/stack-repeat
 ```
@@ -76,9 +89,17 @@ Stack reuses the right-arm scene and joint interface. Both 3 cm cubes start flat
 
 The scripted collector grasps the red cube, estimates its offset relative to the gripper from simulator poses, and solves a new placement pose above the green cube. It lowers the red cube, opens the jaws and retreats. The evaluator requires red-on-green contact, green-on-table contact and no gripper contact during a stable 0.5-second window. The horizontal centre error must be at most 4 mm, vertical separation must be within 2 mm of 30 mm, and each cube must be within 8° of upright. The speed limits are 15 mm/s and 0.20 rad/s. Each trial reports both initial and final cube positions, centre and height errors, and outcome.
 
-Stack now defaults to a 0.64 N·m gripper torque limit and 700 control steps. The midterm used 0.16 N·m and 420 steps. `track1.evaluate_stack` stops when the stable window first passes. The [geometry benchmark](worklog/stack-calibration/README.md) continues through the remaining commands and scores the final state. See the [December 14 comparison](worklog/2026-12-14-stack-audit.csv) for matched runs across three controller revisions.
+Stack now defaults to a 0.64 N·m gripper torque limit and 700 control steps. The midterm used 0.16 N·m and 420 steps. `track1.evaluate_stack` stops when the stable window first passes. The [geometry benchmark](worklog/stack-calibration/README.md) continues through the remaining commands and scores the final state. See the [December 14 comparison](worklog/results/2026-12-14-stack-audit.csv) for matched runs across three controller revisions.
 
 By default, Stack uses simulator cube poses. Add `--front-rgb` to evaluate the camera controller with front and wrist RGB and joint readings.
+
+To run the improved geometric controller with the rectified camera profile estimated from course footage, use
+
+```powershell
+.venv/Scripts/python.exe -m track1.evaluate_stack --front-rgb --front-profile stack --seeds (100..119) --out runs/stack-recorded-view
+```
+
+This profile enables wrist tracking, a per-episode cross-view correction and one initial survey if needed. Add `--no-rescan-home` for the passive occlusion fit. Add `--no-occlusion-tracking` as well for the previous no-survey method. The above command uses ordinary resets. The [paired stress tests](worklog/stack-rigid/README.md) add rotation, camera errors, JPEG encoding and arm joint quantization. The simulated survey is disabled on the physical console. The robust geometry configuration can use passive occlusion fitting.
 
 Optional pickup and pre-release feedback, paired disturbance examples and hardware limitations are documented in [Stack visual feedback](worklog/stack-feedback/README.md).
 

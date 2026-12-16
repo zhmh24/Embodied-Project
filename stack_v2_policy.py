@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from track1.arm_spec import COURSE_URDF, TARGET_DELTA_LIMIT
+from track1.arm_spec import TARGET_DELTA_LIMIT
+from track1.stack_mount import stack_urdf
 from track1.stack_v2 import ConsoleStack, matrix
 
 
@@ -37,6 +38,7 @@ class DummyPolicy:
             self.plan.close()
         self.normalized = False
         self.scale = self.plan = self.command = self.controller = None
+        self.table_fit = self.stack_mode = None
         self.phase = "ready"
         self.remaining = 0
         self.finished = False
@@ -66,8 +68,34 @@ class DummyPolicy:
                 max(profile["approach"], profile["release"]) <= 100
                 and type(profile["settle_steps"]) is int and 1 <= profile["settle_steps"] <= 30):
             raise ValueError("Invalid jaw calibration")
-        self.controller = ConsoleStack(urdf or os.getenv("STACK_V2_URDF", COURSE_URDF),
-                                       cfg, scale, SINGLE_LIMITS_DEG)
+        # Both historical configs use visual_feedback with different semantics.
+        # Robust geometry also specifies rigid_tracking or auto_table.
+        for key in ("visual_feedback", "placement_feedback", "async_feedback", "outer_contours",
+                    "cross_view", "rigid_tracking", "auto_table"):
+            if type(cfg.get(key, False)) is not bool:
+                raise ValueError(f"{key} must be a boolean")
+        legacy = any(cfg.get(k) for k in ("placement_feedback", "async_feedback", "outer_contours"))
+        legacy |= bool(cfg.get("visual_feedback") and not (cfg.get("rigid_tracking") or cfg.get("auto_table")))
+        mode = cfg.get("stack_mode", "feedback" if legacy else "geometry")
+        if mode not in ("geometry", "feedback", "fusion"):
+            raise ValueError("Unknown stack_mode")
+        backend = ConsoleStack
+        if mode == "feedback":
+            from track1.feedback_v2 import ConsoleStack as backend
+            if cfg.get("auto_table") or cfg.get("rigid_tracking"):
+                raise ValueError("Disable auto_table and rigid_tracking for feedback mode")
+            if "stack_mode" in cfg:
+                cfg.setdefault("visual_feedback", True)
+                cfg.setdefault("placement_feedback", True)
+        elif cfg.get("async_feedback") or cfg.get("outer_contours"):
+            raise ValueError("async_feedback and outer_contours require feedback mode")
+        elif mode == "geometry" and cfg.get("placement_feedback"):
+            raise ValueError("Select fusion for geometry with placement feedback")
+        self.controller = backend(urdf or os.getenv("STACK_V2_URDF") or stack_urdf(),
+                                  cfg, scale, SINGLE_LIMITS_DEG)
+        self.controller.placement_feedback = mode == "fusion" or (
+            mode == "feedback" and cfg.get("placement_feedback") is True)
+        self.stack_mode = mode
         if cfg.get("async_feedback") is True:
             if not self.controller.visual_feedback:
                 raise ValueError("async_feedback requires visual_feedback")
@@ -89,7 +117,13 @@ class DummyPolicy:
         monitor = getattr(sys.modules.get("track1.stack_record"), "ACTIVE", None)
         episode = monitor.current if monitor else None
         if episode is None:
-            return self._predict(inputs)
+            # The lab launcher keeps Check separate from scored runs. Give
+            # the operator model coordinates to compare with the static arm.
+            checking = monitor is not None and self.plan is None
+            target = self._predict(inputs)
+            if checking:
+                self._show_start_geometry()
+            return target
         stamp, start = time.time(), time.perf_counter()
         target = None
         try:
@@ -100,6 +134,17 @@ class DummyPolicy:
                 episode.capture(self, inputs, target, stamp, (time.perf_counter()-start)*1000)
             except Exception as exc:
                 print("Stack diagnostic sample skipped:", exc, flush=True)
+
+    def _show_start_geometry(self):
+        p = self.controller
+        tip = p._tip_transform(self.joints[:5])[:3, 3] * 1000
+        print("Stack geometry, right base, mm. Predicted tip XYZ", np.round(tip, 1),
+              "red XY", np.round(np.asarray(p.pickup_xy) * 1000, 1),
+              "green XY", None if p.goal_xy is None else np.round(np.asarray(p.goal_xy) * 1000, 1),
+              flush=True)
+        if tip[2] < 0:
+            print("Check calibration before running. Predicted gripper frame is below the modeled table.",
+                  flush=True)
 
     def _advance(self, q):
         # Initial readiness and post-grasp logic stay synchronous. During
@@ -125,7 +170,10 @@ class DummyPolicy:
 
     def _encode_command(self):
         degrees = np.r_[np.rad2deg(self.command[:5])*self.controller.sign+self.controller.zero, self.command[5]]
-        return degrees_to_normalized(degrees, self.scale)
+        native = degrees_to_normalized(degrees, self.scale)
+        if self.stack_mode != "feedback":
+            self.controller.record_command(native)
+        return native
 
     def _predict(self, inputs):
         if self.scale is None:
@@ -146,6 +194,9 @@ class DummyPolicy:
             self.joints, self.images, self.reading = q, images, None
         self.controller.record_width(q[5])
         if self.plan is None:
+            self.table_fit = None
+            if self.stack_mode != "feedback":
+                self.table_fit = self.controller.align_front(self.calibration, images["front"], "stack")
             self.command = q.copy()
             self.plan = self.controller.phases(self._observe)
         limit = np.r_[TARGET_DELTA_LIMIT[:5], 1.5]

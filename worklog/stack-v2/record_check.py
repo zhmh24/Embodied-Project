@@ -1,12 +1,15 @@
 """Offline test using the V2 file adapter, synthetic feedback and recorded RGB."""
 import os
 import csv
+import contextlib
+import io
 import json
 import logging
 import sys
 import time
 from pathlib import Path
 from tempfile import mkdtemp
+from unittest.mock import MagicMock, patch
 
 import av
 import numpy as np
@@ -15,11 +18,56 @@ from track1.stack_inspection import inspect_stack
 import stack_lab
 
 # Reuse the camera fixture and the V2 adapter checks, including inactive capture.
-from check import adapter, reset, obs, start, scene, args, root
+from check import adapter, reset, obs, start, scene, args, root, fixture, path as fixture_path
 
 folder = Path(mkdtemp(dir=root/"runs", prefix="lab-test-"))
 stack_lab.LAB = folder
 print("Offline diagnostic output", folder)
+tracked = folder / "offline-camera.json"
+tracked.write_text(json.dumps(dict(fixture, rigid_tracking=True, cross_view=True,
+                                   wrist_from_tip=np.eye(3, 4).tolist())))
+for path in (fixture_path, tracked):
+    try:
+        stack_lab.preflight({"console": str(args.console/"robot_console"), "camera": str(path)}, False)
+    except SystemExit as exc:
+        assert "Offline test fixture" in str(exc)
+    else:
+        raise AssertionError("Synthetic calibration accepted for use by stack_lab")
+
+# Exercise the copy command entirely in memory. Do not leave a synthetic
+# configuration on disk that could be mistaken for a physical calibration.
+def copy_test(config, reject=None, exists=False, robust=False):
+    result = MagicMock()
+    if exists:
+        result.open.side_effect = FileExistsError
+    with patch.object(Path, "read_text", return_value=json.dumps(config)):
+        try:
+            stack_lab.tracking_copy(Path("example.json"), result, robust=robust)
+        except SystemExit as exc:
+            assert reject is not None and reject in str(exc)
+            result.open.return_value.__enter__.return_value.write.assert_not_called()
+            return
+    assert reject is None
+    result.open.assert_called_once_with("x")
+    written = result.open.return_value.__enter__.return_value.write.call_args.args[0]
+    expected = dict(config, rigid_tracking=True, cross_view=True)
+    if robust:
+        expected.update(auto_table=True, visual_feedback=True)
+    assert json.loads(written) == expected
+
+
+sample = dict(fixture, offline_only=False, wrist_from_tip=np.eye(3, 4).tolist(),
+              jaw_profile={"width": 31.}, recorded_view="stack")
+copy_test(sample)
+copy_test(sample, robust=True)
+copy_test(sample, "already exists", exists=True)
+copy_test(dict(sample, offline_only=True), "Offline test fixture")
+copy_test(dict(sample, recorded_view="sort"), "Stack calibration")
+copy_test(dict(sample, wrist_K=np.eye(3).tolist()), "Invalid wrist_K")
+copy_test(dict(fixture, offline_only=False), "Missing measured wrist_from_tip")
+if os.getenv("STACK_TEST_TRACKED"):
+    os.environ["STACK_V2_CALIBRATION"] = str(tracked)
+    assert reset().controller.rigid_tracking
 logger = logging.getLogger("robot_console.run")
 logger.setLevel(logging.INFO)
 
@@ -49,6 +97,13 @@ def detach(handler):
 
 handler = attach(True)
 event("started", operation="check")
+checked = reset()
+preview = scene(checked.controller, [.20, -.04], [.24, .05])
+console_output = io.StringIO()
+with contextlib.redirect_stdout(console_output):
+    target = adapter.get_action(obs(start.copy(), preview))
+assert "Predicted tip XYZ" in console_output.getvalue()
+assert target.shape == (6,) and np.isfinite(target).all()
 event("finished")
 assert not handler.episodes
 event("started", operation="run")

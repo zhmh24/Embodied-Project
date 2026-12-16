@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>腕相机怎么换了一边？ · SO-101 Stack</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light;--ink:#132e34;--paper:#f9f8f3;--line:#c5d4ce;--green:#006956;--red:#ad402d;--dim:#435c60}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+main{width:min(1080px,91vw);margin:auto;padding:30px 0 56px}
+header,footer,.tools,figure header,.label{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap}
+header,footer{font-size:13px;color:var(--dim)}
+.mono,small,big{font-family:ui-monospace,"SFMono-Regular",monospace;font-variant-numeric:tabular-nums}
+main>header{padding-bottom:13px;border-bottom:1px solid var(--line)}
+strong{color:var(--green)}
+h1{font-size:clamp(29px,4.2vw,52px);letter-spacing:-.04em;line-height:1.22;margin:32px 0 14px}
+h2{font-size:clamp(22px,3vw,32px);margin:0 0 8px;letter-spacing:-.025em;line-height:1.4}
+p{margin:7px 0 14px;max-width:56em}
+.lead{max-width:55em;color:var(--dim);font-size:clamp(15px,1.75vw,19px)}
+.tools{margin:28px 0 16px;gap:10px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+button{font:inherit;font-size:14px;cursor:pointer;padding:8px 15px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--ink)}
+button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+button:hover{border-color:var(--green)}
+button:focus-visible,input:focus-visible{outline:3px solid #bd724b;outline-offset:3px}
+label{cursor:pointer;display:flex;align-items:center;font-size:14px;gap:6px}
+input{accent-color:var(--green);width:17px;height:17px}
+.dual{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+figure{margin:0;min-width:0}
+figure header{padding-bottom:8px;font-size:15px}
+figure header b{font-size:17px}
+.legacy,.legacy b{color:var(--red)}
+img{display:block;object-fit:contain;max-width:100%;background:#e2e4df;aspect-ratio:4/3;border-radius:8px;width:100%;color:var(--dim)}
+#original.mirror{transform:scaleX(-1)}
+.proof{display:grid;grid-template-columns:135px 1fr;gap:22px;align-items:center;margin:18px 0 0}
+.proof p{margin:0}
+.note,footer,details{font-size:14px;color:var(--dim)}
+section{border-top:1px solid var(--line);margin-top:34px;padding-top:30px}
+.flex{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:6%;align-items:start}
+.data{background:#eef2ed;padding:20px 24px;border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:15px;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+td,th{padding:9px 5px 9px 0;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{font-weight:500;color:var(--dim)}
+td:nth-child(3){color:var(--green);font-weight:600}
+small{font-size:13px}
+code{font-size:.92em;overflow-wrap:anywhere}
+.data p{margin:12px 0 0}
+.bar{height:12px;background:#dee6df;border-radius:3px;margin:7px 0 14px}
+.bar i{height:100%;display:block;border-radius:inherit;background:var(--green)}
+.bar i.legacy{background:var(--red)}
+.label{font-size:15px;line-height:1.35}
+.label b{font-size:20px;white-space:nowrap;font-variant-numeric:tabular-nums}
+summary{cursor:pointer}
+a{color:var(--green)}
+footer{margin-top:32px;border-top:1px solid var(--line);padding-top:16px}
+@media(max-width:730px){
+ main{padding-top:18px;width:92vw}
+ .flex{grid-template-columns:1fr;gap:12px}
+ .dual{gap:8px}figure header{gap:2px}figure header b{font-size:15px}small{font-size:11px}
+ .proof{grid-template-columns:1fr;gap:8px}.proof img{display:none}
+ .tools{margin-top:18px}button{font-size:13px;padding:7px 10px}
+ .data{padding:14px}table{font-size:13px}td,th{padding-right:0}
+ section{margin-top:22px;padding-top:22px}main>header{font-size:11px}
+ .label{font-size:14px}.label b{font-size:18px}
+}
+</style>
+<main>
+<header><b class="mono">SO-101 &nbsp; / &nbsp; STACK</b><span>2026.12.16　腕相机位姿核对</span></header>
+<h1>同一只夹爪，换了一侧看方块</h1>
+<p class="lead">助教确认，原仿真示例里的腕相机位姿和真机数据有出入。新文件把相机移到夹爪另一侧，同时转动安装朝向。下面两张图都来自仿真，桌面、方块和机械臂姿势保持一致。</p>
+<div class="tools">
+<nav aria-label="对照时刻">
+<button data-stage="5" aria-pressed="true">接近方块</button>
+<button data-stage="9" aria-pressed="false">下降途中</button>
+<button data-stage="13" aria-pressed="false">闭爪前</button>
+</nav>
+<label><input type="checkbox" id="mirror">只把旧画面水平翻转</label>
+</div>
+<div class="dual">
+<figure>
+<header><b class="legacy" id="oldLabel">原示例</b><small>Y −38.3 mm</small></header>
+<img alt="原腕相机视角" id="original" width="640" style="height:auto">
+</figure>
+<figure>
+<header><b><strong>助教修正版</strong></b><small>Y +38.3 mm</small></header>
+<img alt="修正后腕相机视角" id="fixed" width="640" style="height:auto">
+</figure>
+</div>
+<div class="proof">
+<img id="front" alt="两次仿真相同的前相机画面">
+<div aria-live="polite">
+<p id="readout">看黑色桌框。原图中它在左上，新图中它在右下。</p>
+<p class="note">同一初始场景 #112001。所选时刻两边前相机图像完全相同，关节读数最大差异小于 0.0000001 弧度。</p>
+</div></div>
+<section class="flex">
+<div><h2>一个固定关节，两个量变了</h2>
+<p>文件只改了 <code>gripper_camera_joint</code> 的一行。以 <code>gripper_link</code> 为坐标系，镜头中心沿局部 Y 轴移动了 <strong>76.6 毫米</strong>，安装坐标系绕局部 Z 轴转了 <strong>180°</strong>，高度不变。</p>
+<p>镜头仍然斜向下看。视线方向的夹角约为 50°。换了观察位置，能看到方块的哪些面、边缘被挡住多少也会变。直接翻图无法还原这些信息。</p></div>
+<div class="data">
+<table aria-label="腕相机安装参数差异"><thead><tr><th>局部坐标</th><th>原示例</th><th>修正版</th></tr></thead>
+<tbody>
+<tr><td>Y 位置</td><td>−38.3 mm</td><td>+38.3 mm</td></tr>
+<tr><td>偏航角</td><td>约 +90°</td><td>约 −90°</td></tr>
+<tr><td>X / Z 位置</td><td colspan="2">0 / −68.0 mm</td></tr>
+<tr><td>滚转 / 俯仰</td><td colspan="2">约 −180° / 65°</td></tr>
+</tbody></table>
+<p class="note">前相机、夹爪几何和关节定义都没改。28 mm 仍是抓取时指尖参考坐标系距桌面的高度。V2 的关节归一化也不受影响。</p>
+</div></section>
+<section>
+<h2>几何法为什么特别敏感？</h2>
+<p>机械臂要用镜头的位置和方向，把图像里的像素换算成三维位置。用错一侧的参数，红块明明在夹爪里，程序也可能算不出可信的位置，提前停下。反过来，如果模拟器和程序共用同一个有误的文件，仿真仍然能成功。</p>
+<div class="flex">
+<div style="padding:15px 0">
+<div class="label"><span>新相机画面，程序仍用旧参数</span><b class="legacy">16 / 60</b></div><div class="bar"><i class="legacy" style="width:26.66667%"></i></div>
+<div class="label"><span>新相机画面，程序改用新参数</span><b><strong>55 / 60</strong></b></div><div class="bar"><i style="width:91.66667%"></i></div>
+<p class="note">两组都关闭额外抬臂复看。原程序有 43 次在提起后检查时停住，换用新参数后降到 1 次。此处只比较相机参数的影响。</p>
+</div>
+<div class="data"><b>同一批场景，逐个对照</b>
+<p class="note">SAPIEN 仿真，种子 113000–113059。每次随机旋转方块，加上相机标定误差、图像压缩和关节量化。退爪后继续观察 1 秒，检查接触、静止、松爪和中心误差不超过 4 mm 等条件。</p>
+<p class="note">无额外扰动并允许复看时，旧图配旧参数和新图配新参数都成功了 12/12，只有新图配旧参数时为 11/12。</p></div>
+</div>
+</section>
+<section><h2>到现场先核对什么？</h2>
+<p>新文件给出名义安装位置。实际部署仍要核对现场腕相机标定 <code>wrist_from_tip</code>、图像裁剪和畸变。实测配置会覆盖 URDF 的默认值。先在静止画面里核对桌框、方块和夹爪，再决定是否运行。以上数字只能说明仿真表现。</p>
+<details><summary>核对文件与坐标约定</summary>
+<p>新 <code>so101.urdf</code> 的 SHA-256 为 <code>5a33a31f925c729af42ae772696862b54c51c639b220f45c0e9baed049f4cd38</code>。相机变换从 <code>gripper_link</code> 指向 <code>camera_link</code>。策略先换到指尖坐标系，再换到计算机视觉的相机坐标约定。不能把表中三维位置直接填进 <code>wrist_from_tip</code> 的最后一列。</p></details>
+</section>
+<footer><b>Embodied Project &nbsp;·&nbsp; Track 1</b><span>仿真对照　/　未连接真机</span></footer>
+</main>
+<script>
+const select = s => document.querySelector(s)
+const mirror = select('#mirror')
+const notes = {
+  5: ['看黑色桌框。原图中它在左上，新图中它在右下。','翻转后黑框在右上，修正版在右下。方块露出的顶面也不同。'],
+  9: ['手臂向下时，桌框与方块边缘的相对位置随视角改变。','水平翻转保留了原有的上下位置。比较一下两幅图里的黑线。'],
+  13: ['闭爪前，近距离的方块只剩部分轮廓可见。','水平翻转不会恢复被遮挡的边缘。比较方块的轮廓和顶面。']
+}
+let stage = '5'
+function render(){
+  for (const b of document.querySelectorAll('[data-stage]')) b.setAttribute('aria-pressed',String(b.dataset.stage===stage))
+  for (const id of ['original','fixed','front']){
+    const folder=id==='original'?'original':'fixed'
+    const view=id==='front'?'front':'wrist'
+    select('#'+id).src='../../runs/stack16/mount/runs/'+folder+'tape/112001/'+stage+'-'+view+'.png'
+  }
+  select('#original').classList.toggle('mirror',mirror.checked)
+  select('#oldLabel').textContent=mirror.checked?'旧画面水平翻转':'原示例'
+  select('#readout').textContent=notes[stage][Number(mirror.checked)]
+}
+for (const button of document.querySelectorAll('[data-stage]')) button.onclick=()=>{stage=button.dataset.stage;render()}
+mirror.onchange=render
+render()
+</script>
+</html>

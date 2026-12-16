@@ -15,7 +15,7 @@ from scipy.spatial.transform import Rotation
 
 from check import BLANK, K, URDF
 from track1 import stack_place
-from track1.front_policy import CameraStack, FrontCubeLocator
+from track1.feedback_policy import CameraStack, FrontCubeLocator
 
 GOAL = np.array([.22, 0.])
 VIEW = Rotation.from_euler('x', 135, degrees=True).as_matrix()
@@ -185,7 +185,7 @@ class PlacementTests(unittest.TestCase):
 
     @unittest.skipUnless(URDF.is_file(), "Course SO101 URDF required")
     def test_v2_placement_is_opt_in(self):
-        from track1.stack_v2 import ConsoleStack
+        from track1.feedback_v2 import ConsoleStack
         cfg = dict(front_K=K, wrist_K=K, front_from_base=EXTRINSICS)
         scale = np.r_[np.array([2558, 2318, 2227, 2380, 4095]) * (360/4095/200), 1.]
         limits = np.tile([-180., 180.], (6, 1))

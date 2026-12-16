@@ -1,0 +1,24 @@
+seed,reads,waypoints,max_absolute_delta_rad,survey,v2_synthetic_replay
+33060,21,34,1.118e-09,0,stopped after carry at tick 233 (jaw 29.44%)
+41118,28,39,1.127e-09,1,no initial plan
+42042,28,41,3.018e-09,0,matched all 459 ticks through retreat
+42219,24,37,1.821e-09,0,matched all 433 ticks through retreat
+42297,31,42,1.464e-09,1,no initial plan
+51000,26,39,4.651e-09,0,matched all 417 ticks through retreat
+51001,26,39,2.607e-08,0,matched all 417 ticks through retreat
+51002,24,37,1.715e-07,0,matched all 409 ticks through retreat
+51003,28,39,4.349e-09,1,no initial plan
+51004,27,40,2.081e-07,0,matched all 421 ticks through retreat
+51065,30,50,5.422e-09,1,no initial plan
+52000,33,44,1.472e-09,1,"diverged at tick 0, expected survey, observed approach"
+52001,29,42,2.326e-08,0,matched all 453 ticks through retreat
+52002,30,43,4.741e-09,0,matched all 457 ticks through retreat
+52003,27,40,2.69e-09,0,matched all 445 ticks through retreat
+52165,27,40,2.628e-08,0,matched all 445 ticks through retreat
+53000,26,39,2.881e-09,0,matched all 441 ticks through retreat
+53001,30,43,3.609e-09,0,matched all 457 ticks through retreat
+53002,29,42,2.831e-09,0,matched all 453 ticks through retreat
+53003,28,41,9.941e-10,0,matched all 449 ticks through retreat
+53004,25,38,3.379e-07,0,matched all 437 ticks through retreat
+53094,27,40,5.509e-09,0,matched all 445 ticks through retreat
+53176,27,49,1.502e-08,0,matched all 655 ticks through reseat_retreat

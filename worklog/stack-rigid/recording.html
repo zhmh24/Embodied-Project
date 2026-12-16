@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>真机和仿真还差在哪 · Stack</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101e25;color:#f8f8ee;font:16px/1.65 system-ui,"PingFang SC",sans-serif}main{max-width:1210px;margin:auto;padding:29px 4% 48px}
+header,nav,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,.row{justify-content:space-between}
+header{color:#bccecd;font:13px ui-monospace,monospace;border-bottom:1px solid #475758;padding-bottom:15px}
+h1{font-size:clamp(26px,4vw,46px);margin:24px 0 2px;line-height:1.35;letter-spacing:-.04em}h2{font-size:23px;margin:0}
+p{margin:6px 0 12px;max-width:58em;color:#c7d5d5}
+nav{margin:21px 0 14px}
+button{color:#e9f1ee;border:none;border-radius:5px;background:#293b42;padding:10px 17px;font:inherit;cursor:pointer}
+button:hover{box-shadow:inset 0 0 0 1px #a7e8d9}
+button[aria-pressed=true]{color:#102120;background:#9ee3ce}
+button:focus-visible{outline:3px solid #faaf54}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+figure{margin:0}figcaption{display:flex;justify-content:space-between;align-items:baseline;gap:4px;flex-wrap:wrap;padding-bottom:6px;color:#f8c98c}
+figure+figure figcaption{color:#9ee3ce}
+canvas,img{width:100%;height:auto;aspect-ratio:4/3;object-fit:contain;background:#061419;display:block;border-radius:8px}
+small{font-size:13px;color:#b0c3c5}
+aside{margin:20px 0 29px;padding-left:18px;border-left:3px solid #9ee3ce}
+aside b{font-size:19px}
+section{border-top:1px solid #475758;padding:20px 0}
+section strong{color:#9ee3ce}
+a{color:#9ee3ce}
+@media(max-width:640px){main{padding-top:20px}button{font-size:14px;padding:8px 10px}.grid{gap:9px}small,header{font-size:12px}section.grid{grid-template-columns:1fr}figcaption{font-size:14px}aside{margin-top:16px}aside b{font-size:16px}}
+</style>
+<main>
+<header><span>SO-101 &nbsp;/&nbsp; STACK</span><span>真机录像 × 修正版仿真</span></header>
+<h1>相机换对了，画面还差在哪？</h1>
+<p>先看两边桌上的黑胶带，再切到校正后。最后看看夹爪里的红块。</p>
+<nav>
+<button data-mode="0" aria-pressed="true">前相机原图</button>
+<button data-mode="1" aria-pressed="false">前相机校正后</button>
+<button data-mode="2" aria-pressed="false">腕相机搬运中</button>
+</nav>
+<div class="grid">
+<figure><figcaption><b id="caption">课程真机录像</b><small>演示 062</small></figcaption>
+<canvas id="live" width="640" height="480" aria-label="课程真机示例画面"></canvas></figure>
+<figure><figcaption><b>修正版仿真</b><small>场景 118000</small></figcaption>
+<img id="sim" width="640" height="480" alt="仿真对应阶段的画面"></figure>
+</div>
+<aside aria-live="polite"><b id="headline">桌框看着一弯一直</b><p id="why"></p></aside>
+<section class="grid">
+<div><h2>能从录像验证什么？</h2>
+<p>抓取前，前相机和腕相机都看到两块积木时，可以分别算出从红块到绿块的方向。58 段可比较的真机录像里，旧参数算出的方向几乎相反，修正后两路估计的夹角中位数约为 <strong>6°</strong>。</p><p>这是两路图像对积木方向的判断差异。单靠它无法确定相机本身还歪了几度，也无法验证安装位置精确到了几毫米。</p></div>
+<div><h2>哪些还得现场验证？</h2>
+<p>程序认为指尖到了桌面上方 28 毫米时，它实际到哪儿了？夹住后积木会不会歪，松手会不会把下层碰走？这些都影响最终结果。</p>
+<p>能在 <strong>98 / 100</strong> 段录像中算出第一步动作，只验证了起步。我们还没在这台真机上完成闭环实验。</p></div>
+</section>
+<small>两局初始摆放相近，起手姿势、物体角度和轨迹各自独立。右侧来自 V2 归一化控制仿真，左侧来自课程示范，无法逐像素比位置。图像只在本地读取。</small>
+</main>
+<script>
+const base='../../runs/stack16/'
+const DATA=['recorded/062-start-front.png','recorded/062-carry-wrist.png','field/runs/exposed118000/tape/118000/0-front.png','field/runs/exposed118000/tape/118000/201-wrist.png'].map(path=>base+path)
+const profile={"front_K": [[570.21740069, 0.0, 327.45975405], [0.0, 570.1797441, 260.83642155], [0.0, 0.0, 1.0]], "front_dist": [-0.5332529928574801, 0.1801744890267715, 0.000189059234, -0.00200351391, 0.0], "front_from_base": [[0.017751566856836244, 0.9974394074290719, -0.06927849869670415, -0.16419639114559784], [0.9945181311118669, -0.010473447465245252, 0.1040384245745397, -0.26203767852886806], [0.10304643984091207, -0.07074556809959696, -0.9921574954765895, 0.3754374419019367]], "rectified_K": [[330.0, 0, 320], [0, 330.0, 240], [0, 0, 1]]}
+const words=[
+['课程真机录像','桌框看着一弯一直','看左图靠近底边的黑胶带。真实镜头把直线拍弯了，仿真用的是已经校正过的相机模型。两边机械臂停的位置也不同。'],
+['真机画面校正后','黑胶带的位置更接近了','左图使用项目现有的前相机校正参数。对照中间两根竖线和上下桌框。暗角、阴影、机械臂位置和积木表面的字还在。现场如果动过支架，得重新核对。'],
+['真机腕相机','红块都在下方，露出来的边缘不同','两边都用腕相机看夹起的红块。真机的积木有白字和阴影，边缘较模糊。两局搬运高度和抓法也有差别，所以不能用两个红块相差的像素直接调整相机角度。']]
+const ctx=document.querySelector('#live').getContext('2d',{willReadFrequently:true})
+function rectify(raw){
+  const {front_K:k,front_dist:[a,b,p,q,c],rectified_K:u}=profile
+  const output=ctx.createImageData(640,480)
+  for(let j=0;j<480;j++)for(let i=0;i<640;i++){
+    const x=(i-u[0][2])/u[0][0], y=(j-u[1][2])/u[1][1],rr=x*x+y*y,radial=1+rr*(a+rr*(b+rr*c))
+    const px=Math.fround(k[0][0]*(x*radial+2*p*x*y+q*(rr+2*x*x))+k[0][2])
+    const py=Math.fround(k[1][1]*(y*radial+2*q*x*y+p*(rr+2*y*y))+k[1][2])
+    const z=4*(640*j+i)
+    output.data[z+3]=255
+    if(px<0||py<0||px>639||py>479)continue
+    const left=Math.floor(px),top=Math.floor(py),dx=px-left,dy=py-top
+    const A=(top*640+left)*4,B=A+(left===639?0:4),C=A+(top===479?0:2560),D=C+(B-A)
+    for(let t=0;t<3;t++)output.data[z+t]=Math.round((1-dy)*((1-dx)*raw[A+t]+dx*raw[B+t])+dy*((1-dx)*raw[C+t]+dx*raw[D+t]))
+  }
+  return output
+}
+const switches=Array.from(document.querySelectorAll('[data-mode]'))
+const show=(n,img)=>{
+ for(const button of switches)button.setAttribute('aria-pressed',String(+button.dataset.mode===n))
+ const [caption,head,why]=words[n]
+ document.querySelector('#caption').textContent=caption
+ document.querySelector('#headline').textContent=head
+ document.querySelector('#why').textContent=why
+ ctx.putImageData(img[n],0,0)
+ document.querySelector('#sim').src=DATA[n===2?3:2]
+}
+Promise.all(DATA.slice(0,2).map(src=>new Promise((resolve,reject)=>{
+ const im=new Image()
+ im.onload=()=>resolve(im)
+ im.onerror=reject
+ im.src=src
+}))).then(views=>{
+ const [front,wrist]=views.map(im=>{ctx.drawImage(im,0,0);return ctx.getImageData(0,0,640,480)})
+ const images=[front,rectify(front.data),wrist]
+ for(const button of switches)button.onclick=()=>show(+button.dataset.mode,images)
+ show(0,images)
+}).catch(()=>{
+ document.querySelector('#headline').textContent='请打开本地导出的 camera-gap.html'
+ document.querySelector('#why').textContent='课程素材和实验截图只保存在本地，仓库未附带录像。'
+})
+</script>
+</html>

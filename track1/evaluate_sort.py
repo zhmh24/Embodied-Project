@@ -67,6 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--render-seeds", nargs="+", type=int, default=[])
+    parser.add_argument("--front-profile", choices=['sort', 'sort_late'], help="Rectified course camera view")
     parser.add_argument("--front-rgb", action="store_true", help="Use front RGB and joint readings")
     parser.add_argument("--red-xy", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--green-xy", nargs=2, type=float, metavar=("X", "Y"))
@@ -83,7 +84,7 @@ def main():
         parser.error(f"Output directory already exists: {args.out}")
 
     rendering = args.render_seeds or args.front_rgb
-    env = SortEnv(urdf=args.urdf, render_mode="rgb_array" if rendering else None)
+    env = SortEnv(urdf=args.urdf, front_profile=args.front_profile, render_mode="rgb_array" if rendering else None)
     calibration = None
     if args.front_rgb:
         intrinsics, extrinsics = front_calibration(env)
@@ -107,6 +108,7 @@ def main():
 
     successes = sum(attempt["success"] for attempt in attempts)
     summary = {
+        "front_profile": args.front_profile,
         "task": "Sort",
         "policy": "sequential front RGB and proprioception" if args.front_rgb
         else "sequential scripted collector with simulator poses",

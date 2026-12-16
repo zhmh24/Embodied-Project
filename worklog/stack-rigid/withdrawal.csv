@@ -1,0 +1,16 @@
+test,mode,start,n,successes,full_hold_passes,lost,survey,median_mm,failures
+palm,survey,115000,100,99,99,0,21,0.765,"{""stopped_pickup_clear"": 1}"
+palm,aligned,115000,100,100,100,0,0,0.683,{}
+palm,survey,116000,100,99,99,0,14,0.859,"{""stopped_pickup_clear"": 1}"
+palm,aligned,116000,100,99,99,0,0,0.747,"{""stopped_pickup_clear"": 1}"
+palm,survey,117000,100,100,100,0,21,0.822,{}
+palm,aligned,117000,100,100,100,0,0,0.685,{}
+field,free,118000,100,68,68,0,0,2.805,"{""off_center"": 14, ""stopped_align_above"": 1, ""stopped_close"": 1, ""stopped_pickup_clear"": 3, ""stopped_plan"": 4, ""stopped_reseat_clear"": 8, ""stopped_seat"": 1}"
+field,tracking,118000,100,88,88,0,0,0.882,"{""stopped_close"": 1, ""stopped_pickup_clear"": 1, ""stopped_plan"": 8, ""stopped_reseat_clear"": 1, ""stopped_seat"": 1}"
+field,exposed,118000,100,98,98,0,0,0.796,"{""stopped_close"": 1, ""stopped_seat"": 1}"
+field,free,119000,100,60,60,0,0,3.192,"{""off_center"": 19, ""stopped_align_above"": 4, ""stopped_close"": 1, ""stopped_pickup_clear"": 4, ""stopped_plan"": 6, ""stopped_reseat_clear"": 3, ""stopped_seat"": 3}"
+field,tracking,119000,100,85,85,0,0,0.879,"{""off_center"": 1, ""stopped_close"": 1, ""stopped_pickup_clear"": 2, ""stopped_plan"": 8, ""stopped_seat"": 3}"
+field,exposed,119000,100,96,96,0,0,0.837,"{""stopped_close"": 1, ""stopped_pickup_clear"": 1, ""stopped_seat"": 2}"
+field,free,120000,100,62,61,0,0,3.096,"{""off_center"": 18, ""stopped_align_above"": 1, ""stopped_close"": 2, ""stopped_pickup_clear"": 1, ""stopped_plan"": 2, ""stopped_reseat_clear"": 11, ""stopped_seat"": 3}"
+field,tracking,120000,100,88,88,0,0,0.792,"{""off_center"": 1, ""stopped_close"": 2, ""stopped_plan"": 8, ""stopped_seat"": 1}"
+field,exposed,120000,100,95,95,0,0,0.772,"{""stopped_carry"": 1, ""stopped_close"": 2, ""stopped_seat"": 2}"

@@ -21,7 +21,8 @@ def run_attempt(env, controller, seed, cube_xy, media_dir, locator=None):
     if locator is None:
         estimate = position[:2]
     else:
-        estimate = locator.locate(env.render())
+        estimate = locator.locate(env.render(), allow_hidden_top=True,
+                                  allow_hidden_left=env.front_profile == "lift")
     waypoints, error = controller.plan(estimate) if estimate is not None else ((), None)
     peak = initial["clearance_m"]
     grasped = False
@@ -77,6 +78,7 @@ def main():
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--render-seeds", nargs="+", type=int, default=[])
     parser.add_argument("--cube-xy", nargs=2, type=float, metavar=("X", "Y"))
+    parser.add_argument("--front-profile", choices=['lift'], help="Rectified course camera view")
     parser.add_argument("--front-rgb", action="store_true", help="Estimate cube position from the front image")
     parser.add_argument("--urdf", type=Path, default=COURSE_URDF)
     parser.add_argument("--out", type=Path, required=True)
@@ -89,7 +91,7 @@ def main():
         parser.error(f"Output directory already exists: {args.out}")
 
     render = args.render_seeds or args.front_rgb
-    env = LiftEnv(urdf=args.urdf, render_mode="rgb_array" if render else None)
+    env = LiftEnv(urdf=args.urdf, front_profile=args.front_profile, render_mode="rgb_array" if render else None)
     controller = ScriptedLift(env)
     locator = None
     calibration = None
@@ -109,6 +111,7 @@ def main():
 
     successes = sum(attempt["success"] for attempt in attempts)
     summary = {
+        "front_profile": args.front_profile,
         "task": "Lift",
         "policy": "front RGB with calibrated camera" if locator else "scripted collector with simulator cube pose",
         "front_calibration": calibration,

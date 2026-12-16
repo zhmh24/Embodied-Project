@@ -54,6 +54,7 @@ class TabletopEnv(gym.Env):
         urdf: Path = COURSE_URDF,
         render_mode: str | None = None,
         rgb_observations: bool = False,
+        front_profile: str | None = None,
     ):
         if render_mode not in (None, "rgb_array"):
             raise ValueError(f"Unsupported render mode {render_mode!r}")
@@ -62,6 +63,7 @@ class TabletopEnv(gym.Env):
                 f"SO-101 URDF missing: {urdf}. Extract the Track 1 course reference "
                 "bundle under track1_details/ or pass --urdf with the model path."
             )
+        self.front_profile = front_profile
         self.config = config
         self.urdf = urdf.resolve()
         self.render_mode = render_mode
@@ -178,6 +180,9 @@ class TabletopEnv(gym.Env):
         left /= np.linalg.norm(left)
         rotation = Rotation.from_matrix(np.column_stack([forward, left, np.cross(forward, left)]))
         front.set_local_pose(sapien.Pose(position, rotation.as_quat(scalar_first=True)))
+        if self.front_profile:
+            from track1.real_front import configure
+            configure(front, self.front_profile)
         self.cameras = {"front": front}
         for side, link in self.wrist_links.items():
             name = f"{side}_wrist" if self.dual_arm else "wrist"

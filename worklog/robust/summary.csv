@@ -1,0 +1,15 @@
+run,task,domain,start,n,passed,refused,interrupted,uninterrupted,calibrated,arm_contact,max_steps,gains,regressions
+blindold-lift,lift,mixed,144000,50,8,38,0,8,0,0,200,,
+blindnew-lift,lift,mixed,144000,50,46,4,0,46,46,0,200,38,0
+blindold-stack,stack,mixed,144000,50,9,40,0,9,0,0,487,,
+blindnew-stack,stack,mixed,144000,50,40,7,0,40,46,0,511,31,0
+blindold-sort,sort,mixed,144000,50,0,30,0,0,0,0,815,,
+final-sort,sort,mixed,144000,50,39,3,0,39,46,0,953,39,0
+cleanold-lift,lift,nominal,145000,16,14,2,0,14,0,0,200,,
+cleannew-lift,lift,nominal,145000,16,15,1,0,15,0,0,200,1,0
+cleanold-stack,stack,nominal,145000,16,8,5,0,8,0,0,475,,
+cleannew-stack,stack,nominal,145000,16,11,2,0,11,0,0,475,3,0
+cleanold-sort,sort,nominal,145000,16,1,0,0,1,0,0,918,,
+finalnom-sort,sort,nominal,145000,16,15,0,0,15,0,0,953,14,0
+validateold-sort,sort,mixed,146000,24,0,12,0,0,0,0,783,,
+validate-sort,sort,mixed,146000,24,19,0,0,19,24,0,953,19,0

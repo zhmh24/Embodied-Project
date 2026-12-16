@@ -148,9 +148,15 @@ class Episode:
         if not self.count:
             scale = ({key:value.tolist() for key,value in policy.scales.items()}
                      if hasattr(policy,"scales") else policy.scale.tolist())
+            locator = getattr(c, "locator", None)
+            active_front = getattr(locator, "world_to_camera", None)
+            backend = getattr(policy, "backend", policy)
             self.items.put(("settings", dict(scale=scale, jaw_profile=getattr(c,"profile",None),
                 pickup_height_m=getattr(c,"pickup_height_m",None),
                 cross_view=getattr(c,"cross_view_calibration",False),
+                table_fit=getattr(backend, "table_fit", None),
+                stack_mode=getattr(backend, "stack_mode", None),
+                active_front_from_base=active_front.tolist() if active_front is not None else None,
                 task=self.task, domain=self.domain, views=self.views, units="normalized",
                 prompt=(SWAP_PROMPT if self.task=="swap" else inputs.get("prompt")),
                 console_prompt=inputs.get("prompt"),
@@ -167,6 +173,7 @@ class Episode:
                       reason=getattr(policy,"reason",""),
                       red=getattr(c,"pickup_xy",None), green=getattr(c,"goal_xy",None),
                       shift=getattr(c,"front_shift_px",np.zeros(2)).tolist(),
+                      local_shift=getattr(c, "local_shift_mm", None),
                       alignment=getattr(c,"last_alignment",None), visual=getattr(c,"inspection",None))
         # Freeze the latest compact planner evidence, including in-place updates.
         if self.task in ("stack","swap"):
@@ -198,7 +205,8 @@ class Episode:
                 states = table("states.csv", columns)
                 actions = table("actions.csv", columns)
                 perception = table("perception.csv", ["index","time","phase","red_x_m","red_y_m",
-                    "green_x_m","green_y_m","shift_x_px","shift_y_px","width_ticks","latency_ms","video_ms"])
+                    "green_x_m","green_y_m","shift_x_px","shift_y_px","width_ticks","latency_ms","video_ms",
+                    "pickup_dx_mm","pickup_dy_mm"])
                 events = files.enter_context((self.path/"events.jsonl").open("w", buffering=1))
                 videos, latency = [], []
                 sent = {side:0 for side in self.sides}
@@ -251,7 +259,7 @@ class Episode:
                             self.slots.release()
                         row["video_ms"] = ms if images else None
                         perception.writerow([*key,self.last,*red,*green,*row["shift"],row["width_ticks"],
-                                             row["latency_ms"], row["video_ms"]])
+                                             row["latency_ms"], row["video_ms"], *(row["local_shift"] or [None, None])])
                         print(json.dumps(dict(event="policy_sample", **row)), file=events)
                         if stamp >= next_preview:
                             next_preview = stamp+.5

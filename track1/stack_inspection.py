@@ -94,7 +94,15 @@ def inspect_stack(policy, initial, front, wrist, joints):
     locator = policy.locator
     green_start = locator.locate(initial, 'green')
     if green_start is None:
-        return verdict('unclear', 'green reference unavailable')
+        # The red cube or the home pose may mask green in the first frame.
+        # Seed the fit with the placement goal seen after pickup. This is
+        # never a substitute for measuring both cubes in all three views.
+        goal = getattr(policy, "goal_xy", None)
+        if goal is None:
+            return verdict('unclear', 'green reference unavailable')
+        green_start = np.asarray(goal, dtype=float)
+        if green_start.shape != (2,) or not np.isfinite(green_start).all():
+            return verdict('unclear', 'invalid green reference')
     estimates = []
     green_positions = []
     for image, wrist_image, q in zip(front, wrist, joints, strict=True):

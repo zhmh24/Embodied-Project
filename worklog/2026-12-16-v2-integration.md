@@ -35,3 +35,18 @@ $env:STACK_V2_CONSOLE=(Resolve-Path runs/course-v2).Path
 12 次标准仿真均成功，Lift 和 Sort 各 1 次，Stack 和 Swap 各 5 次，控制台限幅步数均为 0。Swap 104 两个末态误差约 2.39 和 3.51 mm，已停放、无双臂接触。Swap 估计 37.00–37.28 秒，不含真实相机和通信，并未测试现场复位姿态或重新统计旧版 340 个扰动场景。策略测试 33 项、抓取反馈 9 项和放置 8 项通过。独立解压包校验 204 项文件，复跑 5 项新测试和 191 帧 Lift 录像回放。录像虚拟夹爪闭合后未得到夹持反馈，不计入仿真或硬件成绩。Chrome 在 390 和 1280 像素宽度核对手册，无横向溢出，24 个链接均可访问。
 
 本地课程专用包 runs/so101-kit.zip 包含源代码、模板、手册、离线合集、课程模型和控制台，无现场标定和个人日志。SHA-256 为 460c5be26e3fb4b73981957eff42272f1fef6ccdd397c9c9fd03b8b87b327bdf。请勿公开发布。下一步在获准机位核对每侧 ID 与独立姿态、投影残差、载荷与夹持开度、工作空间和实际时限。
+
+## 12 月 16 日合并复核
+
+合并本地 `587851f` 与上游 `c4e7c65` 时复测。Stack 的 geometry、feedback、fusion 共用右臂零点与关节方向转换。新增测试使用非零偏置和反向关节，检查归一化目标及几何后端的编码器量化。现场工具包和演示脚本已去除对上游退役任务的依赖。三方块中心对称仍为离线原型。
+
+在同一 Windows 环境（Python 3.12.10）按上文运行测试，34 项单元测试、9 项抓取与 8 项放置检查通过。下列种子 100 回归沿用上面的修正 URDF 和标准仿真判分，从仿真 HOME 开始，每轮 1350 步，使用 RGB 和关节状态。Lift、Stack、Sort、Swap 各成功 1/1，均无控制台限幅。合成对称任务检查通过。未连接硬件，本机未安装 lerobot、pyserial，需在现场运行 `workflow/check.py --lab` 并完成标定核验。
+
+```powershell
+& $py -B -m track1.symmetry.check
+& $py -B v2_lab.py evaluate --tasks lift stack sort swap --urdf runs/ta-v2/so101.urdf --visual-feedback --placement-feedback --seeds 100 --no-video --out runs/merge-c4e7c65
+& $py -B workflow/check.py
+& $py -B workflow/build_kit.py --out runs/merge-c4e7c65/so101-kit.zip
+```
+
+本地产物为 `runs/merge-c4e7c65/metrics.json` 和通过完整性检查的 158 文件现场包。复跑请换用空目录。

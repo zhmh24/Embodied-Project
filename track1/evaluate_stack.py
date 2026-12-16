@@ -13,6 +13,7 @@ from track1.lift import COURSE_URDF, JOINT_NAMES
 from track1.rollout_media import RolloutMedia
 from track1.scripted_stack import ScriptedStack
 from track1.stack import StackEnv
+from track1.stack_mount import stack_urdf
 
 
 def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rgb=False):
@@ -22,11 +23,14 @@ def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rg
     phase = "plan"
     ever_grasped = False
     pre_opening_gap = None
+    before_release = None
+    after_release = None
     phases = controller.phases(lambda: read_cameras(env, "front", "wrist")) if front_rgb else controller.phases(env)
     for waypoint in phases:
         phase = waypoint.phase
-        if phase == "release":
+        if phase in ("ease", "release") and before_release is None:
             pre_opening_gap = final["vertical_gap_m"]
+            before_release = (final["red_position_m"] - final["green_position_m"])[:2].copy()
         for _ in range(waypoint.steps):
             _, _, terminated, truncated, final = env.step(waypoint.target)
             ever_grasped |= final["grasped"]
@@ -34,13 +38,15 @@ def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rg
                 media.record()
             if terminated or truncated:
                 break
+        if phase == "release":
+            after_release = (final["red_position_m"] - final["green_position_m"])[:2].copy()
         if terminated or truncated:
             break
     if media:
         media.finish()
     if final["success"]:
         outcome = "success"
-    elif phase == "plan":
+    elif phase in ("plan", "survey"):
         outcome = "no_visual_pickup_plan" if front_rgb else "pickup_ik_unreachable"
     elif not ever_grasped:
         outcome = "no_grasp"
@@ -63,6 +69,8 @@ def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rg
         "center_error_m": final["center_error_m"],
         "height_error_m": final["height_error_m"],
         "vertical_gap_before_opening_m": pre_opening_gap,
+        "offset_before_opening_m": None if before_release is None else before_release.tolist(),
+        "offset_after_opening_m": None if after_release is None else after_release.tolist(),
         "max_tilt_deg": final["max_tilt_deg"],
         "stack_contact": final["stack_contact"],
         "steps": env.steps,
@@ -73,24 +81,61 @@ def run_attempt(env, controller, seed, options=None, media_dir=None, *, front_rg
 
 
 def main():
+    # Preserve the original visual feedback CLI as well as the geometry CLI.
+    import sys
+    if {"--visual-feedback", "--placement-feedback"}.intersection(sys.argv[1:]):
+        from track1.evaluate_feedback_stack import main as evaluate_feedback
+        return evaluate_feedback()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seeds", nargs="+", type=int, required=True)
     parser.add_argument("--render-seeds", nargs="+", type=int, default=[])
+    parser.add_argument("--rescan-home", action=argparse.BooleanOptionalAction, default=None,
+                        help="Move aside once if the simulated home pose occludes the red cube")
+    parser.add_argument("--rigid-tracking", action=argparse.BooleanOptionalAction, default=None,
+                        help="Keep grasp orientation and fit wrist translation. Default on for the Stack camera profile")
+    parser.add_argument("--occlusion-tracking", action=argparse.BooleanOptionalAction, default=None,
+                        help="Fit exposed cube edges if the simulated Stack wrist blocks the initial view")
+    parser.add_argument("--gradual-release", action="store_true",
+                        help="Stage the simulated jaw opening before retracting")
+    parser.add_argument("--offset-mm", choices=(17,19,20,21,22,23,25), type=int,
+                        help="Horizontal Stack tip offset from cube center in mm")
+    parser.add_argument("--pickup-mm", choices=(27, 28, 29), type=int,
+                        help="Stack fingertip frame height above table for RGB trials")
+    parser.add_argument("--front-profile", choices=['stack'], help="Rectified course camera view")
     parser.add_argument("--front-rgb", action="store_true", help="Use front and wrist RGB and joint readings")
-    parser.add_argument("--placement-feedback", action="store_true",
-                        help="Recheck relative alignment above the target and before opening")
-    correction = parser.add_mutually_exclusive_group()
-    correction.add_argument("--cross-view", action="store_true",
+    parser.add_argument("--cross-view", action=argparse.BooleanOptionalAction, default=None,
                         help="Estimate a per-episode front principal point correction from the wrist")
-    correction.add_argument("--visual-feedback", action="store_true",
-                            help="Replan and verify the pickup using successive wrist RGB observations")
     parser.add_argument("--red-xy", nargs=2, type=float, metavar=("X", "Y"))
     parser.add_argument("--green-xy", nargs=2, type=float, metavar=("X", "Y"))
-    parser.add_argument("--urdf", type=Path, default=COURSE_URDF)
+    parser.add_argument("--urdf", type=Path, help="Override the Stack profile's prepared SO-101 model")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if (args.cross_view or args.visual_feedback or args.placement_feedback) and not args.front_rgb:
-        parser.error("Camera correction requires --front-rgb")
+    if args.urdf is None:
+        args.urdf = stack_urdf() if args.front_rgb and args.front_profile == "stack" else COURSE_URDF
+    if args.rescan_home is None:
+        args.rescan_home = args.front_rgb and args.front_profile == "stack"
+    if args.rescan_home and not (args.front_rgb and args.front_profile == "stack"):
+        parser.error("--rescan-home needs --front-rgb --front-profile stack")
+    if args.rigid_tracking is None:
+        args.rigid_tracking = args.front_rgb and args.front_profile == "stack"
+    if args.rigid_tracking and not args.front_rgb:
+        parser.error("--rigid-tracking requires --front-rgb")
+    if args.gradual_release and not args.front_rgb:
+        parser.error("--gradual-release requires --front-rgb")
+    if args.offset_mm is not None and not args.front_rgb:
+        parser.error("--offset-mm requires --front-rgb")
+    if args.pickup_mm is not None and not args.front_rgb:
+        parser.error("--pickup-mm requires --front-rgb")
+    if args.cross_view is None:
+        args.cross_view = args.front_rgb and args.front_profile == "stack"
+    if args.cross_view and not args.front_rgb:
+        parser.error("--cross-view requires --front-rgb")
+    passive = (args.front_profile == "stack" and args.rigid_tracking
+               and args.cross_view and not args.rescan_home)
+    if args.occlusion_tracking is None:
+        args.occlusion_tracking = passive
+    if args.occlusion_tracking and not passive:
+        parser.error("--occlusion-tracking needs the stack profile, rigid tracking, cross-view and --no-rescan-home")
     if len(set(args.seeds)) != len(args.seeds) or any(seed < 0 for seed in args.seeds):
         parser.error("Evaluation seeds must be unique nonnegative integers")
     if not set(args.render_seeds).issubset(args.seeds):
@@ -101,15 +146,21 @@ def main():
         parser.error(f"Output directory already exists: {args.out}")
 
     rendering = args.render_seeds or args.front_rgb
-    env = StackEnv(urdf=args.urdf, render_mode="rgb_array" if rendering else None)
+    env = StackEnv(urdf=args.urdf, front_profile=args.front_profile, render_mode="rgb_array" if rendering else None)
     calibration = None
     if args.front_rgb:
         intrinsics, extrinsics = front_calibration(env)
         wrist = env.cameras["wrist"].get_intrinsic_matrix()
         controller = CameraStack(env.urdf, env.action_space.low, env.action_space.high, intrinsics, extrinsics, wrist)
         controller.cross_view_calibration = args.cross_view
-        controller.visual_feedback = args.visual_feedback
-        controller.placement_feedback = args.placement_feedback
+        controller.gradual_release = args.gradual_release
+        controller.rescan_home = args.rescan_home
+        controller.rigid_tracking = args.rigid_tracking
+        controller.occlusion_tracking = args.occlusion_tracking
+        if args.offset_mm is not None:
+            controller.pickup_offset_m = args.offset_mm / 1000
+        if args.pickup_mm is not None:
+            controller.pickup_height_m = args.pickup_mm / 1000
         calibration = {"intrinsics": intrinsics.tolist(), "world_to_camera": extrinsics.tolist(),
                        "wrist_intrinsics": wrist.tolist(), "wrist_from_gripper": controller.wrist_from_tip.tolist()}
     else:
@@ -122,20 +173,21 @@ def main():
         result = run_attempt(env, controller, seed, options, media, front_rgb=args.front_rgb)
         if args.cross_view:
             result["front_shift_px"] = controller.front_shift_px.tolist()
-        if args.visual_feedback:
-            result["feedback"] = controller.feedback_log
-        if args.placement_feedback:
-            result["placement"] = controller.placement_log
         attempts.append(result)
         print(f"seed {seed}: {result['outcome']} ({result['center_error_m'] * 1000:.2f} mm final error)", flush=True)
     successes = sum(attempt["success"] for attempt in attempts)
     summary = {
+        "front_profile": args.front_profile,
         "task": "Stack",
         "policy": "front and wrist RGB with proprioception" if args.front_rgb else "scripted collector with simulator poses",
         "front_calibration": calibration,
         "cross_view": args.cross_view,
-        "visual_feedback": args.visual_feedback,
-        "placement_feedback": args.placement_feedback,
+        "gradual_release": args.gradual_release,
+        "rescan_home": args.rescan_home,
+        "rigid_tracking": args.rigid_tracking,
+        "occlusion_tracking": args.occlusion_tracking,
+        "pickup_height_m": controller.pickup_height_m if args.front_rgb else None,
+        "pickup_offset_m": controller.pickup_offset_m if args.front_rgb else None,
         "config": asdict(env.config),
         "joint_order": JOINT_NAMES,
         "urdf_sha256": hashlib.sha256(env.urdf.read_bytes()).hexdigest(),

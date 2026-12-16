@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from track1 import stack_feedback as feedback
 from track1.arm_spec import COURSE_URDF
-from track1.front_policy import CameraStack, FrontCubeLocator
+from track1.feedback_policy import CameraStack, FrontCubeLocator
 from track1.scripted_lift import Waypoint
 
 CONSOLE = Path(os.getenv("STACK_V2_CONSOLE", ROOT.parent / "track1_robot_console_v2"))

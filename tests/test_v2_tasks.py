@@ -58,6 +58,29 @@ class V2Tasks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"stale"):
             check_wrist_sources(self.cfg)
 
+    def test_stack_modes_preserve_measured_joint_mapping(self):
+        from joint_units import normalized_to_degrees
+        zero = np.array([3., -2., 1., 2., -1.])
+        sign = np.array([-1., 1., -1., 1., -1.])
+        angles = np.array([8., 4., 6., -5., 10.])
+        for mode in ("geometry", "feedback", "fusion"):
+            with self.subTest(mode=mode):
+                cfg = base_profile(URDF, "stack", self.source)
+                cfg.update(stack_mode=mode, encoder_contact=mode != "feedback")
+                cfg["arms"]["right"].update(joint_zero_deg=zero.tolist(), joint_sign=sign.tolist())
+                p = reset_adapter(self.console, "stack", cfg, self.path).policy.policy
+                p.configure("stack")
+                self.assertEqual(p.backend.stack_mode, mode)
+                p.backend.command = np.r_[np.deg2rad(angles), 35.]
+                native = p.backend._encode_command()
+                degrees = normalized_to_degrees(native, p.backend.scale)
+                np.testing.assert_allclose(degrees, np.r_[angles * sign + zero, 35.], atol=1e-5)
+                if mode != "feedback":
+                    # The console rounds down to a whole encoder tick.
+                    np.testing.assert_allclose(np.rad2deg(p.controller._sent_arm_rad),
+                                               angles, atol=360/4095)
+                p.reset()
+
     def test_stack_flags_and_exclusion(self):
         cfg=base_profile(URDF,"stack",self.source)
         cfg.pop("wrist_from_tip")

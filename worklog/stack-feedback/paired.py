@@ -8,7 +8,9 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "worklog/stack-calibration")]
-from collect import COURSE_URDF, StackConfig, TestEnv, collect, fp
+from collect import COURSE_URDF, StackConfig, TestEnv, collect
+from unittest.mock import patch
+from track1 import feedback_policy as fp
 
 
 class WristBiasEnv(TestEnv):
@@ -53,7 +55,8 @@ def trial(env, case, seed, enabled):
 
     if not pickup:
         policy.phases = disturb
-    result = collect(env, policy, seed)
+    with patch("collect.fp", fp):
+        result = collect(env, policy, seed)
     result.update(case=case, visual_feedback=policy.visual_feedback,
                   placement_feedback=policy.placement_feedback, moved_at=moved_at,
                   feedback=policy.feedback_log, placement=policy.placement_log)

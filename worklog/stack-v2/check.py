@@ -23,7 +23,8 @@ scale = np.r_[np.array([2558, 2318, 2227, 2380, 4095]) * (360/4095/200), 1.]
 adapter = PolicyFileAdapter(root/"stack_v2_policy.py")
 # Synthetic overhead view, intentionally NOT a physical camera calibration.
 k = [[570.,0,320],[0,570.,240],[0,0,1]]
-fixture = dict(front_K=k, wrist_K=k, front_from_base=[[1,0,0,-.22],[0,-1,0,0],[0,0,-1,.46]])
+fixture = dict(front_K=k, wrist_K=k, offline_only=True,
+               front_from_base=[[1,0,0,-.22],[0,-1,0,0],[0,0,-1,.46]])
 folder = root/"runs"/"v2-tests"
 folder.mkdir(exist_ok=True, parents=True)
 path = folder/"synthetic-only.json"
@@ -148,6 +149,22 @@ for xy in [[.20,-.04],[.23,-.04],[.18,-.04]]:
     assert run(xy, [.24,.05])[-1] == "retreat"
 assert run([.20,-.04],[.24,.05],False)[-1] == "close"
 assert run([.20,-.04],[.24,.05],supported=False)[-1] == "seat"
+
+# The optional tracker must never silently consume an assumed wrist mount.
+# These are synthetic intrinsics and a synthetic transform, for tests only.
+path.write_text(json.dumps(dict(fixture, rigid_tracking=True)))
+rejected(reset)
+path.write_text(json.dumps(dict(fixture, rigid_tracking="false")))
+rejected(reset)
+path.write_text(json.dumps(dict(fixture, rigid_tracking=True, cross_view=True,
+                                wrist_from_tip=np.eye(3, 4).tolist())))
+tracked = reset()
+assert tracked.controller.rigid_tracking and not tracked.controller.rescan_home
+assert run([.20,-.04],[.24,.05])[-1] == "retreat"
+assert run([.20,-.04],[.24,.05],False)[-1] == "close"
+assert run([.20,-.04],[.24,.05],supported=False)[-1] == "seat"
+path.write_text(json.dumps(fixture))
+assert not reset().controller.rigid_tracking
 
 from fit_camera import estimate
 from track1.stack_v2 import Rectifier

@@ -9,8 +9,8 @@ ROOT=Path(__file__).resolve().parents[1]
 FILES=["runs/ta-four-100/overview.mp4","v2_lab.py","policy_v2.py","stack_v2_policy.py","swap_v2_policy.py",
        "stack_lab.py","field_data.py","requirements-v2-demo.txt",
        "worklog/stack-v2/fit_camera.py","worklog/sim2real/lift-recording-points.json",
-       "worklog/2026-12-15-unseen-seeds.csv","track1/stack_v2_profile.json",
-       "track1/arithmetic/digit_words.txt","track1/field_review.html",
+       "track1/front_profiles.json","track1/stack_v2_profile.json",
+       "lift_sort_v2_policy.py","track1/symmetry/index.html","track1/field_review.html",
        "workflow/index.html","workflow/walkthrough.html","workflow/check.py","workflow/build_kit.py","workflow/results.csv"]
 PATTERNS=["track1/**/*.py","workflow/templates/*.json","tests/test_v2_tasks.py",
           "runs/course-v2/robot_console/scripts/*.py","runs/course-v2/robot_console/README.md",

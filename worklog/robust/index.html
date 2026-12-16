@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三项几何策略 · V2 现场检查</title>
+<style>
+:root{color-scheme:light;--ink:#172832;--muted:#526670;--line:#d8e0df;--green:#086853}
+*{box-sizing:border-box}body{margin:0;background:#f6f7f3;color:var(--ink);font:16px/1.7 system-ui,"PingFang SC",sans-serif}
+main{max-width:910px;padding:40px 25px 60px;margin:auto}header{border-top:5px solid var(--green);padding:20px 0 12px}
+small{color:var(--green);letter-spacing:.07em;font-weight:650}h1{font-size:clamp(26px,4vw,39px);letter-spacing:-.03em;margin:8px 0;line-height:1.28}
+h2{font-size:21px;margin:28px 0 10px}p{margin:8px 0}a{color:var(--green);text-underline-offset:3px}
+table{width:100%;border-collapse:collapse;background:white;font-variant-numeric:tabular-nums}
+td,th{padding:10px 12px;border-bottom:1px solid var(--line);text-align:left}th{font-size:14px;color:var(--muted)}td strong{color:var(--green)}
+aside{padding:14px 17px;background:#fff4da;border-left:4px solid #b07827;margin:12px 0 18px}
+pre{margin:10px 0;padding:15px;background:#152831;color:#f3f6ef;overflow-x:auto;border-radius:5px;font-size:14px}
+code{font-family:ui-monospace,monospace;font-size:.91em}pre code{font-size:inherit}li{padding:3px 0}
+ol,ul{padding-left:22px}footer,.note{font-size:14px;color:var(--muted)}footer{margin-top:26px;padding-top:14px;border-top:1px solid var(--line)}
+@media(max-width:580px){main{padding:22px 14px}td,th{padding:8px 5px;font-size:13px}body{font-size:15px}}
+</style>
+<main>
+<header><small>SO-101　/　TRACK 1　/　2026.12.16</small>
+<h1>真机前先核对桌面，再试抓</h1>
+<p>三项策略都使用 V2 Normalized。没有连接真机。下面的分数来自仿真，课程录像只用于离线检查。</p></header>
+<aside><strong>现场最重要的检查</strong>　桌面胶带只能校正前相机。腕相机安装、关节零位和夹爪读数仍需实测。若预检显示夹爪参考点在桌面以下，或与实物明显不符，先核对基座、关节标定和模型。不要直接给机械臂加固定偏移。</aside>
+<h2>半小时如何分配</h2>
+<ol>
+<li><b>0–5 分钟</b>　和助教核实端口、相机顺序、桌面方向、复位和停止流程。保存原标定。使用现场允许的静止前视帧，确认两条横线和两条内侧竖线可见。</li>
+<li><b>5–10 分钟</b>　运行 Check readiness。核对胶带拟合及独立的已知桌面点。若机位不符、胶带不清、夹爪坐标异常或拟合被拒，先排查，别反复执行。</li>
+<li><b>10–15 分钟</b>　先试 Lift，观察是否对中、右爪夹住后读数是否稳定。空夹、卡爪或实际偏移明显时先停，依据现场读数排查。</li>
+<li><b>15–24 分钟</b>　试 Stack，关注红块抓起、对准绿块、松爪和撤离。每次记录首个异常阶段。</li>
+<li><b>24–30 分钟</b>　试 Sort，核对红右绿左，尤其检查左爪是否完全张开。留出复位时间，按现场规则调整。</li>
+</ol>
+<h2>怎样打开新策略</h2>
+<p>在仓库根目录执行，路径替换为本机文件。保留原标定作为回退。相机和机械臂配置不会由这些离线命令写入硬件。</p>
+<p><b>Stack 有实测前视和腕部参数时优先使用这条路径。</b> measured.json 必须包含已核验的前相机外参、腕相机内参和 wrist_from_tip。先按<a href="../stack-v2/quickstart.md">原手册</a>准备助教修正的模型。</p>
+<pre><code>export CONSOLE=/path/to/robot_console
+python stack_lab.py tracking measured.json stack-robust.json --robust
+python stack_lab.py setup "$CONSOLE" stack-robust.json
+python stack_lab.py ready</code></pre>
+<p>预检通过且现场允许操作后，再用 <code>python stack_lab.py start</code> 打开控制台。确认 <code>auto_table</code>、<code>visual_feedback</code>、<code>cross_view</code>、<code>rigid_tracking</code> 都已开启。需要保存视频时先获得允许。</p>
+<p><b>Lift / Sort</b>　已有现场相机文件时，在副本中将 <code>auto_table</code> 和 <code>visual_feedback</code> 设为 JSON 布尔值 <code>true</code>。已有非零 <code>correction_mm</code> 时保留人工修正，不叠加自动拟合。</p>
+<p>若助教确认前相机与课程录像同机位，可从原始 640×480 RGB 首帧生成候选配置。以下命令使用课程的前相机参数。独立量点验证后再选用，不能覆盖原文件。</p>
+<pre><code>python -m track1.real_front lift lift-front.png lift-robust.json --robust
+python -m track1.real_front sort sort-front.png sort-robust.json --robust
+export LIFT_V2_CALIBRATION="$PWD/lift-robust.json"
+export SORT_V2_CALIBRATION="$PWD/sort-robust.json"
+export LIFT_V2_FOLLOWER=/path/to/right-follower.json
+python "$CONSOLE/scripts/robot_console.py" "$PWD/lift_sort_v2_policy.py" --normalized</code></pre>
+<p class="note">只跑其中一项可跳过另一项的文件和环境变量。使用与现场右臂 ID 匹配的 follower 文件。参见<a href="../lift-sort-v2/quickstart.md">双任务操作说明</a>。</p>
+<h2>同一场景，旧版和新版各跑一次</h2>
+<table>
+<thead><tr><th>任务</th><th>混合扰动<br>旧版 → 新版</th><th>常规场景<br>旧版 → 新版</th><th>新版混合场景<br>起步前拒绝</th></tr></thead>
+<tbody>
+<tr><td>Lift</td><td>8 → <strong>46 / 50</strong></td><td>14 → 15 / 16</td><td>4</td></tr>
+<tr><td>Stack</td><td>9 → <strong>40 / 50</strong></td><td>8 → 11 / 16</td><td>7</td></tr>
+<tr><td>Sort</td><td>0 → <strong>39 / 50</strong></td><td>1 → 15 / 16</td><td>3</td></tr>
+</tbody></table>
+<p class="note">每次拒绝都计入分母。旧版仅前相机位置检查就分别拒绝 35、37、30 次。新版本只有在独立胶带采样验证通过后才允许恢复小幅偏移。Sort 的撤离动作在这批数据上调整过，另取 24 个新场景通过 19 次。</p>
+<h2>三个容易误判的地方</h2>
+<ul>
+<li><b>校正能力</b>　250 张课程原始首帧都保留了原标定。人为给标定加入误差后，234 张通过检查，这些图像相对原标定的中位平面偏差由 4.19 mm 降到 0.61 mm。没有测出真机绝对误差。</li>
+<li><b>方块被碰动</b>　故意在接近过程中把红块移 5 mm，Lift 15/15，Stack 10/15，Sort 13/15。Stack 在双相机都看到红块移动时只改抓取目标。Sort 抓前的视线经常被机械臂挡住，这批未触发抓前改点。</li>
+<li><b>夹持与松爪</b>　Sort 现在等夹爪张到位再撤。7 次曾经达标后又擦碰的情况在复测中没有重现。模拟夹爪角度换算依赖假设，夹持检查不因仿真误报而放宽。接触、滑落和真实松爪效果仍需现场验证。</li>
+</ul>
+<footer><a href="summary.csv">逐批结果</a>　·　<a href="../2026-12-16-robust.md">复现实验及限制</a>　·　<a href="../stack-rigid/wrist.html">腕相机安装说明</a></footer>
+</main></html>

@@ -2,7 +2,7 @@
 import numpy as np
 
 from track1.arm_spec import HOME
-from track1.front_policy import CameraSort
+from track1.swap_motion import CameraSort
 from track1.scripted_lift import Waypoint
 from track1.swap import PARK
 from track1.stack_inspection import fit_observed_cube

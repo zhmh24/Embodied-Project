@@ -10,7 +10,7 @@ header{background:#132849;color:white}header a{color:#9ce9ff}small{font:600 13px
 @media print{body{background:white;font-size:10pt}main{display:block}header,section,pre,article,article span,header small,header a{background:white;color:black}nav,button{display:none}details>*,details:not([open])>*{display:block}pre,li{break-inside:avoid}section{padding:6px}}
 .guide{padding:16px;background:#e8f6f2;border-left:4px solid #15836e;margin:14px 0 18px;border-radius:6px}.guide p:last-child{margin:0}.guide b{color:#085546}.guide code{background:#fff}main{align-items:start}</style></head><body><main>
 <nav><small>TRACK 1 / 2026.12.16</small>
-<a href="#start">01　出发前</a><a href="#site">02　现场与设备</a><a href="#cal">03　准备标定</a><a href="#setup">04　生成配置</a><a href="#wrist">05　腕相机验收</a><a href="#run">06　三项基准</a><a href="#swap">07　独立 Swap</a><a href="#flow">08　Flow</a><a href="#archive">09　复核与备份</a><a href="#fault">10　故障排查</a>
+<a href="#start">01　出发前</a><a href="#site">02　现场与设备</a><a href="#cal">03　准备标定</a><a href="#setup">04　生成配置</a><a href="#wrist">05　腕相机验收</a><a href="#run">06　三项基准</a><a href="#swap">07　独立 Swap</a><a href="#flow">08　自定义任务</a><a href="#archive">09　复核与备份</a><a href="#fault">10　故障排查</a>
 <p id="count"></p><progress value="0"></progress><p>勾选仅供当次核对，刷新清空。复制命令不会执行程序。</p></nav>
 <div><header><small>SO-101　/　NORMALIZED V2</small><h1>现场逐步讲解 · 跟着控制台做</h1>
 <p>四项策略已通过离线仿真。尚无本组真机成绩。现场需核对实测标定、设备环境和助教授权。预检无法验证整段运动路径。</p>
@@ -119,12 +119,12 @@ python v2_lab.py ready --approved-swap --video</pre>
 <li>两块分别距另一块原中心 ≤10 mm，均已释放、落桌、稳定，双臂停放至少 1 秒且无双臂接触。记录两项毫米误差、稳定时间与是否接触。后台 planner 的 complete 状态只表示动作计划结束。</li>
 <li>控制台原始日志显示 sort；采集页必须显示 SWAP。看不到 SWAP 就暂停复核配置。要回到 Sort，关闭该 GUI 后重新运行第 06 节命令，去掉 --approved-swap 并换新输出目录。</li></ol>
 <p>本地五轮约 1,050–1,058 次调用。45 秒内达到 1,058 次约需 23.5 Hz，另需留出执行与确认时间。现场帧率、通信、抓放及重试会影响总时间，超时记录为失败。不得修改官方计时。</p>
-<label><input type="checkbox"> 已确认本次为独立 Swap 并单独计分，或因条件不足跳过。</label></section><section id="flow"><h2>08　Flow 的现场范围</h2><div class="guide"><p><b>现场只采图。</b> 退出官方 GUI 后再运行 photos。给积木定编号，同一编号记录两面和方向，例如“B03，正面 Z，向上”。输入备注后按回车采图。再用同一编号采另一面。完成后输入 /q。没有实体积木或相机权限时跳过，离线仿真另行展示。</p></div>
-<p>Flow 是连续三题的积木检索任务。当前官方接口没有逐题下发及答案回传，四任务策略不包含 Flow 的真机闭环。可在获准后用独立相机入口采三视角照片，不发送关节动作。保存同一积木正反面、6/9/Z、半圈旋转与堆叠遮挡对照，组号按同一堆积木统一。相机采样不含关节位姿。相机与 GUI 不可同时占用。</p>
-<pre>python field_data.py photos --console "$C" --kind flow --station "$STATION" --condition nominal --front "$FRONT" --left "$LEFT" --right "$RIGHT" --out runs/flow01</pre>
-<details><summary>在原仿真环境重做 Flow 演示</summary><p>需要渲染环境。以下命令保留队友原来的仿真模型和题目安排。使用旧模型便于和历史实验对比，不代表修正腕位姿后的真机表现。</p>
-<pre>python -B -m track1.arithmetic.session --method flow --layout loose --seeds 3286 --schedule worklog/2026-12-15-unseen-seeds.csv --probes 40 --audit --render --out runs/flow-sim01
-python -B -m track1.arithmetic.short_demo runs/flow-sim01</pre></details></section>
+<label><input type="checkbox"> 已确认本次为独立 Swap 并单独计分，或因条件不足跳过。</label></section><section id="flow"><h2>08　三方块中心对称（离线原型）</h2>
+<p>打开<a href="../track1/symmetry/index.html">交互示意</a>，以黄色方块为中心，按给定方向和半径摆放红绿方块。以下命令检查合成图像检测、判分和理想路径。该任务尚无 V2 真机入口，现场不要用 Swap 或 Sort 代跑。</p>
+<pre>python -B -m track1.symmetry.check</pre>
+<details><summary>历史 Flow 项目（仅在需要补拍时展开）</summary>
+<p>主分支已移除 Flow 仿真。如需为旧实验补拍照片，在获准后退出 GUI，独立采集三视角照片。同一积木用相同编号记录正反面和方向，输入备注后回车采图，输入 /q 退出。此命令不发送关节动作，也不记录关节位姿。</p>
+<pre>python field_data.py photos --console "$C" --kind flow --station "$STATION" --condition nominal --front "$FRONT" --left "$LEFT" --right "$RIGHT" --out runs/flow01</pre></details></section>
 <section id="archive"><h2>09　离开前先核对原始记录</h2><div class="guide"><p><b>文件管理器打开 runs/bench01/index.html。</b> 逐轮核对任务和次数；没有录像时依靠现场笔记，证据不足留待复核。下载标注并找到实际文件。若浏览器在另一台电脑上，先将 JSON 放到运行命令的机器，命令里填该机器上的实际路径。</p><p><b>时间只够备份时先做下面两条。</b> 这两条会占用 bench01-raw.zip 文件名。之后在自己的电脑补标、换文件名重新打包。数据能否带离以现场许可为准。若有其他批次，逐个换目录和 ZIP 名重复。</p><pre>python field_data.py pack runs/bench01 --out runs/bench01-raw.zip
 python field_data.py audit runs/bench01-raw.zip</pre><p>收到 Archive verified 后再检查录制错误与漏记轮次。最后的 catalog 可回去再做；只做了基准时只传 runs/bench01。保存获准保留的 runs/rig 测量资料以及对应版本，不要把整个实验室设备目录复制走。</p></div>
 <p>关闭程序后检查每批的 index.html。异常退出可用第一条重建。数据仍在写入时不要复核。逐轮选择成功、失败、作废或待复核，失败及作废填原因。记录条件、场景编号和实测真值。相同堆、相同摆位重复拍摄用相同组号，标定、开发、独立测试三种划分不能跨组泄漏。下载 JSON 后再刷新页面。</p>

@@ -3,7 +3,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from track1.arm_spec import HOME, TARGET_DELTA_LIMIT, SWAP_PARK as PARK
-from track1.front_policy import CameraSort
+from track1.swap_motion import CameraSort
 from track1.scripted_lift import Waypoint
 from track1.stack_inspection import fit_observed_cube
 from track1.stack_v2 import ConsoleLocator, ConsoleStack, Rectifier, extrinsics, intrinsics

@@ -22,7 +22,7 @@ Run from the repository root with the dependencies in requirements.txt. Obtain t
 $env:STACK_V2_URDF = (Resolve-Path '../track1_details/track1_reference_scripts/assets/SO101/so101.urdf').Path
 python -B worklog/stack-feedback/check.py
 python -B worklog/stack-feedback/place_checks.py
-python -B -m track1.evaluate_stack --front-rgb --visual-feedback --placement-feedback --seeds 11507 16763 --urdf "$env:STACK_V2_URDF" --out runs/stack-feedback-smoke
+python -B -m track1.evaluate_feedback_stack --front-rgb --visual-feedback --placement-feedback --seeds 11507 16763 --urdf "$env:STACK_V2_URDF" --out runs/stack-feedback-smoke
 python -B worklog/stack-feedback/paired.py --urdf "$env:STACK_V2_URDF" --out runs/stack-feedback-pairs.json
 ```
 
@@ -49,6 +49,7 @@ Use the existing Stack Normalized entry point stack_v2_policy.py and a measured 
 
 ```json
 {
+  "stack_mode": "feedback",
   "visual_feedback": true,
   "placement_feedback": true,
   "async_feedback": false,

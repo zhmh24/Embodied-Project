@@ -1,0 +1,19 @@
+batch,completed,total,failed_seeds
+biascrossstack7700,8,12,7701 7706 7707 7709
+biasviewlift7700,11,12,7702
+biasviewsort7700,12,12,
+biasviewsort_late7700,12,12,
+biasviewstack7700,5,12,7701 7703 7706 7707 7708 7710 7711
+correctstack7700,8,12,7701 7702 7705 7707
+crossstack7600,22,24,7618 7622
+oldlift7600,24,24,
+oldsort7600,23,24,7613
+oldstack7600,23,24,7622
+viewlift7600,24,24,
+viewlift7700,11,12,7702
+viewsort7600,23,24,7613
+viewsort7700,12,12,
+viewsort_late7600,23,24,7613
+viewsort_late7700,12,12,
+viewstack7600,22,24,7618 7622
+viewstack7700,10,12,7701 7707

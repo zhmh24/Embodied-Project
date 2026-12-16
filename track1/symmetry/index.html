@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>三方块 · 中心对称</title>
+<style>
+body{margin:0;color:#182d39;background:#f7f6f1;font:16px/1.6 system-ui,sans-serif}main{max-width:880px;margin:auto;padding:4vw}h1{font-size:clamp(28px,5vw,48px);margin:8px 0}small{color:#526472;letter-spacing:.12em}select,button{padding:8px 12px;margin:4px 6px 4px 0;font:inherit;border:1px solid #abb5b9;border-radius:8px;background:white;color:inherit}button{cursor:pointer}button[aria-pressed=true]{color:white;background:#164250}svg{background:#142e3a;width:100%;display:block;border-radius:14px;margin:16px 0}text{font:16px system-ui,sans-serif;text-anchor:middle;fill:#dce8ed}.label{fill:white;font-weight:bold}footer{font-size:14px;border-top:1px solid #becace;padding-top:14px}#note{min-height:3.2em}
+</style>
+<main><small>SO-101　/　自定义任务　·　交互示意，非实机录像</small>
+<h1>以黄块为中心，摆出对称图形</h1>
+<label>排列 <select id="angle"><option value="0">水平</option><option value="20">红块靠前</option><option value="-20">绿块靠前</option></select></label>
+<label>距中心 <select id="radius"><option value="80">8 cm</option><option value="100">10 cm</option></select></label>
+<button id="reset">换一个起点</button>
+<svg viewBox="0 0 880 370" role="img" aria-label="三方块俯视图，方框虚线为目标位置，黄色方块始终保持不动">
+<defs><pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#244452" stroke-width="2"/></pattern></defs>
+<rect x="20" y="20" width="840" height="330" fill="url(#grid)"/>
+<text x="110" y="49">左臂 · 红块</text><text x="770" y="49">右臂 · 绿块</text>
+<text x="440" y="49">↑ 桌面前方</text>
+<path id="link" stroke="#ffdc81" fill="none" stroke-width="2"/>
+<g fill="none" stroke="white" stroke-dasharray="6 5" stroke-width="2"><rect id="a" width="64" height="64" rx="7"/><rect id="b" width="64" height="64" rx="7"/></g>
+<g id="yellow"><rect width="60" height="60" x="-30" y="-30" rx="6" fill="#ffcc4c"/><text y="6" style="fill:#142e3a;font-weight:bold">黄</text></g>
+<g id="red"><rect width="60" height="60" x="-30" y="-30" rx="6" fill="#cf3f40"/><text y="6" class="label">红</text></g>
+<g id="green"><rect width="60" height="60" x="-30" y="-30" rx="6" fill="#12815e"/><text y="6" class="label">绿</text></g>
+<text id="spacing" x="440" y="337"></text></svg>
+<nav><button>1　识别</button><button>2　左臂放红</button><button>3　右臂放绿</button></nav>
+<p id="note" aria-live="polite"></p>
+<footer>验收提案　·　黄块全程不被碰触　·　红绿中点距黄块 ≤ 8 mm　·　两臂撤回后稳定 1 秒</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id),buttons=[...document.querySelectorAll('nav button')];
+let c=[440,185],r=[115,235],g=[758,126],stage=0;
+function show(i){
+ stage=i;
+ const theta=Number(el('angle').value)*Math.PI/180,d=Number(el('radius').value),x=2*d*Math.cos(theta),y=2*d*Math.sin(theta);
+ const a=[c[0]-x,c[1]-y],b=[c[0]+x,c[1]+y];
+ for(const [id,pt] of [['red',i>0?a:r],['green',i>1?b:g],['yellow',c]])el(id).setAttribute('transform','translate('+pt+')');
+ for(const [id,pt] of [['a',a],['b',b]]){el(id).setAttribute('x',pt[0]-32);el(id).setAttribute('y',pt[1]-32)}
+ el('link').setAttribute('d','M'+a+'L'+b);
+ el('spacing').textContent='红 ← '+d/10+' cm → 黄 ← '+d/10+' cm → 绿';
+ el('note').textContent=['相机定位黄块。虚线框由黄块的实际位置和指令计算，桌上无需画线。','左臂放下红块后撤回。重新观察黄块，若发生位移则停止。','右臂放下绿块并撤回。复核颜色、两个落点及红绿中点，不能只看距离。'][i];
+ buttons.forEach((v,j)=>v.setAttribute('aria-pressed',i===j));
+}
+buttons.forEach((b,i)=>b.onclick=()=>show(i));
+el('angle').onchange=el('radius').onchange=()=>show(stage);
+el('reset').onclick=()=>{c=[420+40*Math.random(),165+46*Math.random()];r=[58+90*Math.random(),104+130*Math.random()];g=[732+90*Math.random(),104+130*Math.random()];show(0)};
+show(0);
+</script></html>

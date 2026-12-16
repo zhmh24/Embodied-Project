@@ -85,15 +85,17 @@ class ScriptedSort(ScriptedLift):
             yield self._move(Waypoint("park", HOME, 55), side, env)
 
 
-def plan_sort_pickup(planner, local_xy, *, yaw=0., height=.024, tilt_deg=None):
+def plan_sort_pickup(planner, local_xy, *, axis=None, yaw=0., height=None, tilt_deg=None):
     distance = np.linalg.norm(local_xy)
-    # Grip opposite faces of the axis-aligned cube instead of opposing corners.
-    axis = np.zeros(3)
-    major = np.argmax(np.abs(local_xy))
-    axis[major] = np.sign(local_xy[major])
+    # Grip opposite faces instead of opposing corners.
+    measured = axis is not None
+    if not measured:
+        axis = np.zeros(3)
+        major = np.argmax(np.abs(local_xy))
+        axis[major] = np.sign(local_xy[major])
     if yaw:
-        # A staged block can turn during its first transfer. Choose the face
-        # whose outward normal best aligns with the radial approach.
+        if measured:
+            raise ValueError("Supply either axis or yaw")
         c, s = np.cos(yaw), np.sin(yaw)
         axes = np.array([[c, s], [-s, c]])
         projections = axes @ local_xy
@@ -101,6 +103,8 @@ def plan_sort_pickup(planner, local_xy, *, yaw=0., height=.024, tilt_deg=None):
         axis[:2] = np.sign(projections[major]) * axes[major]
     # A farther cube can require a more inclined wrist at pickup.
     tilt = float(np.clip(-10 + 650 * (distance - 0.305), -10, 42))
+    if measured and distance <= .305:
+        tilt = 0
     if distance > 0.325:
         offset = 0.028
         tilt -= 12
@@ -111,7 +115,8 @@ def plan_sort_pickup(planner, local_xy, *, yaw=0., height=.024, tilt_deg=None):
     x, y = local_xy - offset * axis[:2]
     for angle in (tilt, tilt + 14, tilt - 10):
         approach, approach_error = planner._solve([x, y, 0.081], HOME[:5], angle, axis)
-        grasp, grasp_error = planner._solve([x, y, height], approach, angle, axis)
+        z = .026 if measured and distance <= .305 else .024
+        grasp, grasp_error = planner._solve([x, y, z if height is None else height], approach, angle, axis)
         if approach_error <= 0.014 and grasp_error <= 0.009:
             return (
                 Waypoint("approach", np.r_[approach, 0.60], 55),

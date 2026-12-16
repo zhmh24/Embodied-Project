@@ -61,7 +61,8 @@ class FrontCubeLocator:
         projected = self._project(corners, self.intrinsics, self.world_to_camera)
         return np.r_[projected.min(axis=0), projected.max(axis=0)]
 
-    def locate(self, rgb, color="red", *, max_residual_px=4):
+    def locate(self, rgb, color="red", *, max_residual_px=4,
+               allow_hidden_top=False, allow_hidden_left=False):
         observed = self._bounds(rgb, color)
         if observed is None:
             return None
@@ -76,6 +77,27 @@ class FrontCubeLocator:
             return self._projected_bounds(corners) - observed
 
         fit = least_squares(residual, initial[:2])
+        # Lift can lose the top of the red silhouette near the parked arm.
+        # Only accept a short inward truncation with three consistent edges.
+        if (allow_hidden_top and fit.success and fit.fun[1] < 0
+                and np.max(np.abs(fit.fun)) > max_residual_px):
+            retry = least_squares(lambda xy: residual(xy)[[0, 2, 3]], fit.x)
+            if (retry.success and np.max(np.abs(retry.fun)) <= 2
+                    and -12 <= residual(retry.x)[1] < 0):
+                return retry.x
+        # The parked right arm covers the left edge in the rectified Lift
+        # view. Require a substantial, filled region and three good edges.
+        # A clipped box on another side cannot justify this particular fit.
+        if (allow_hidden_left and color == "red" and fit.success and fit.fun[0] < 0
+                and observed[2] < self.intrinsics[0, 2]
+                and np.max(np.abs(fit.fun)) > max_residual_px):
+            width, height = observed[2:] - observed[:2] + 1
+            pixels = self._colored_pixels(rgb, color)
+            if pixels is not None and len(pixels) >= max(300, .55 * width * height):
+                retry = least_squares(lambda xy: residual(xy)[1:], fit.x)
+                if (retry.success and np.max(np.abs(retry.fun)) <= 2
+                        and -1.25 * width <= residual(retry.x)[0] < 0):
+                    return retry.x
         if not fit.success or np.linalg.norm(fit.fun, ord=np.inf) > max_residual_px:
             return None
         return fit.x
