@@ -75,7 +75,7 @@ def stack_settings(cfg, camera, robust):
         if robust:
             raise ValueError("--stack-robust requires the stack task")
         return
-    for key in ("stack_mode", "rigid_tracking", "encoder_contact", "auto_table",
+    for key in ("stack_mode", "stack_field", "rigid_tracking", "encoder_contact", "auto_table",
                 "auto_base_height", "geometry_recovery", "geometry_calibration",
                 "correction_mm", "recorded_view", "rectified_K"):
         if key in camera:
@@ -94,7 +94,8 @@ def stack_settings(cfg, camera, robust):
 
 def build_profile(args):
     camera = read(args.camera)
-    if camera.get("domain","measured") != "measured" or args.camera.name=="synthetic-only.json":
+    if (camera.get("domain","measured") != "measured" or camera.get("offline_only")
+            or args.camera.name=="synthetic-only.json"):
         raise ValueError("Use camera measurements from this rig")
     urdf = args.urdf.resolve(strict=True)
     cfg = dict(domain="measured", tasks=args.tasks, urdf=str(urdf), urdf_sha256=sha(urdf),
@@ -132,6 +133,14 @@ def build_profile(args):
         cfg["arms"][side] = fitted["arms"][side]
         ArmMap(cfg["arms"][side])
         cfg["encoder_spans"][side] = follower(cal)
+        field = cfg.get("stack_field", {})
+        if side == "right" and "jaw_key" in field:
+            from track1.stack_field import jaw_key
+            if jaw_key(read(cal).get("gripper")) != field["jaw_key"]:
+                raise ValueError("Right gripper calibration differs from the Stack field profile")
+            if (("calibration_sha256" in fitted and fitted["calibration_sha256"] != sha(cal))
+                    or ("urdf_sha256" in fitted and fitted["urdf_sha256"] != cfg["urdf_sha256"])):
+                raise ValueError("The measured offsets belong to another URDF or calibration")
         if (fitted.get("calibration_id",cal.stem)!=cal.stem
                 or fitted.get("encoder_spans",cfg["encoder_spans"][side])!=cfg["encoder_spans"][side]):
             raise ValueError("Arm mapping was fitted on a different follower calibration")
@@ -199,8 +208,11 @@ def setup(args):
         rec.save(path,cfg)
         prepare(console,path)
     rec.save(folder/"rig.json",cfg)
+    extra = {}
+    if "jaw_key" in cfg.get("stack_field",{}):
+        extra = dict(right_cal_path=str(args.right_cal.resolve()),right_cal_sha256=sha(args.right_cal))
     rec.save(folder/"local.json",dict(console=str(args.console.resolve()),rig_sha256=sha(folder/"rig.json"),
-                         runner_sha256=sha(args.console/"scripts/robot_console.py")))
+                         runner_sha256=sha(args.console/"scripts/robot_console.py"),**extra))
     print("Local profile",folder/"rig.json")
 
 
@@ -216,6 +228,10 @@ def lab(args, *, recording_root=LAB):
         raise SystemExit("Runner or rig changed. Repeat setup.")
     console = official(root)
     cfg = read(rig)
+    if "jaw_key" in cfg.get("stack_field",{}):
+        cal_path = Path(settings.get("right_cal_path",""))
+        if not cal_path.is_file() or sha(cal_path)!=settings.get("right_cal_sha256"):
+            raise SystemExit("Right follower calibration changed. Repeat field setup.")
     if ("swap" in cfg["tasks"]) != bool(getattr(args,"approved_swap",False)):
         raise ValueError("Swap requires a separate approved session")
     check_wrist_sources(cfg)

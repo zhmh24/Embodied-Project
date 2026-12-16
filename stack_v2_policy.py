@@ -47,7 +47,7 @@ class DummyPolicy:
     def enable_normalized(self):
         self.normalized = True
 
-    def set_normalized_scales(self, scales, *, calibration=None, urdf=None):
+    def set_normalized_scales(self, scales, *, calibration=None, urdf=None, via_v2=False):
         if not self.normalized or self.plan is not None:
             raise RuntimeError("Reset in Normalized mode before configuring Stack")
         scale = matrix(scales["right_arm"], (6,)).copy()
@@ -103,6 +103,18 @@ class DummyPolicy:
             if cfg["geometry_calibration"] != {}:
                 from track1.stack_selfcal import SelfCalStack
                 backend = SelfCalStack
+        if "stack_field" in cfg:
+            if calibration is None and os.environ.get("TRACK1_V2_OFFLINE") != "1":
+                raise ValueError("Use the unified policy_v2 entry for a field station")
+            if cfg.get("domain") == "measured":
+                if not via_v2 or cfg.get("offline_only"):
+                    raise ValueError("A measured field station requires unified V2 preflight")
+            elif not (cfg.get("domain") == "offline" or cfg.get("offline_only") is True):
+                raise ValueError("Choose measured V2 or an explicit offline fixture")
+            if mode != "geometry" or not cfg.get("geometry_calibration"):
+                raise ValueError("stack_field needs robust Stack geometry")
+            from track1.stack_field import FieldStack
+            backend = FieldStack
         if mode == "feedback":
             from track1.feedback_v2 import ConsoleStack as backend
             if cfg.get("auto_table") or cfg.get("rigid_tracking"):
@@ -164,7 +176,7 @@ class DummyPolicy:
         p = self.controller
         tip = p._tip_transform(self.joints[:5])[:3, 3] * 1000
         print("Stack geometry, right base, mm. Predicted tip XYZ", np.round(tip, 1),
-              "red XY", np.round(np.asarray(p.pickup_xy) * 1000, 1),
+              "red XY", None if p.pickup_xy is None else np.round(np.asarray(p.pickup_xy) * 1000, 1),
               "green XY", None if p.goal_xy is None else np.round(np.asarray(p.goal_xy) * 1000, 1),
               flush=True)
         if tip[2] < 0:
@@ -220,6 +232,11 @@ class DummyPolicy:
         self.controller.record_width(q[5])
         if "geometry_recovery" in self.calibration:
             self.controller.record_state(q, self.phase)
+        gate = getattr(self.controller, "frame_gate", None)
+        if gate is not None:
+            gate.update(images, q)
+            if self.plan is None and gate.invalid:
+                raise ValueError("No usable image at startup")
         if self.plan is None:
             self.table_fit = None
             if self.stack_mode != "feedback":
@@ -228,6 +245,13 @@ class DummyPolicy:
             self.plan = self.controller.phases(self._observe)
         limit = np.r_[TARGET_DELTA_LIMIT[:5], 1.5]
         if self.remaining == 0 and not self.finished:
+            if gate is not None:
+                decision = gate.gate(self.phase)
+                if decision == "wait":
+                    return self._encode_command()
+                if decision == "stop":
+                    self.controller._log("stale_or_moving", age=dict(gate.age))
+                    self.plan.close()
             waypoint = self._advance(q)
             if self.pending is not None:
                 return self._encode_command()

@@ -142,7 +142,7 @@ class DummyPolicy:
                 if not mount["corrected"]:
                     raise ValueError("Stack geometry requires a corrected URDF or measured wrist_from_tip")
                 cfg = dict(cfg, wrist_from_tip=mount["wrist_from_tip"], wrist_source="urdf")
-            policy.set_normalized_scales(self.scales, calibration=cfg, urdf=urdf)
+            policy.set_normalized_scales(self.scales, calibration=cfg, urdf=urdf, via_v2=True)
             self.calibration = policy.calibration
         else:
             profile = geometry_profile(cfg, self.scales)

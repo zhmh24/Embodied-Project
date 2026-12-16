@@ -312,6 +312,7 @@ class CameraStack(FrontPolicy):
         return True
 
     def _stack_phases(self, observe):
+        observe_support = False
         self.pickup_xy = self.goal_xy = self.inspection = None
         self.last_alignment = None
         self.clear_start = False
@@ -350,13 +351,32 @@ class CameraStack(FrontPolicy):
                     green = support[0]
                     partial_green = True
             if quality < .80 and not partial_green:
-                return
+                if not (getattr(self, "high_support_check", False) and self.clear_start
+                        and self._can_observe_support(observe(), red, green, quality)):
+                    return
+                observe_support = True
         else:
             green = self.locator.locate(image, "green", max_residual_px=10)
         self.pickup_xy = red.tolist()
         self.goal_xy = None if green is None else green.tolist()
         original_camera = self.locator
-        result = yield from self._guarded_pickup(observe, red, yaw)
+        pickup_path = self._guarded_pickup(observe, red, yaw)
+        if observe_support:
+            # Only use the already planned high, open approach. Never descend
+            # without a new independent view of the support and red target.
+            first = next(pickup_path, None)
+            if first is None or not self._clear_approach(observe(), first):
+                pickup_path.close()
+                return
+            yield first
+            verified = self._recheck_support(observe(), red, yaw, green)
+            if verified is None:
+                pickup_path.close()
+                return
+            green, quality = verified
+            image = observe()["image"]["front"]
+            self.goal_xy = green.tolist()
+        result = yield from pickup_path
         if np.any(self.front_shift_px):
             # Reproject the original green outline with the corrected camera.
             if partial_green:
