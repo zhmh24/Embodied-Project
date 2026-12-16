@@ -15,13 +15,18 @@ def _project_lines(k, pose):
     return lines / np.linalg.norm(lines[:, :2], axis=1, keepdims=True)
 
 
-def _samples(rgb, k, pose):
+def _samples(rgb, k, pose, *, wide=False):
     """Read opposite edge pairs, avoiding tape crossings and clipped borders."""
     gray = rgb.max(axis=2)
     cutoff = np.clip(.61*np.percentile(gray[::8, ::8], 90), 65., 155.)
     dark = gray < cutoff
+    if wide:
+        # Do not treat a colored block touching a stripe as part of its edge.
+        color = np.ptp(rgb, axis=2) > 40
     h = k @ pose[:, [0, 1, 3]]
     hits = []
+    radius = 36 if wide else 24
+    window = 2*radius + 1
     for i, (a, b, c) in enumerate(LINES):
         axis = int(b)
         for j, x in enumerate(np.arange(-.059, .422, .007) if a else np.arange(.166, .304, .005)):
@@ -32,25 +37,29 @@ def _samples(rgb, k, pose):
             cross, along = (u, v) if axis else (v, u)
             column = int(along)
             mask = dark if axis else dark.T
-            start = int(cross)-24
-            if column < 0 or column >= len(mask) or start < 0 or start+49 > mask.shape[1]:
+            start = int(cross)-radius
+            if column < 0 or column >= len(mask) or start < 0 or start+window > mask.shape[1]:
                 continue
-            line = mask[column, start:start+49]
+            line = mask[column, start:start+window]
             edges = np.flatnonzero(line[1:] != line[:-1])+1
             edges = edges[int(line[0]):]
             for lo, hi in zip(edges[::2], edges[1::2]):
                 mid = start+(lo+hi)*.5
-                if 9 <= hi-lo <= 21 and abs(mid-cross) < 13:
+                if 9 <= hi-lo <= 21 and abs(mid-cross) < (24 if wide else 13):
+                    if wide:
+                        tint = color if axis else color.T
+                        if tint[column, start+lo-1:start+hi+1].any():
+                            continue
                     px = (mid, column+.5) if axis else (column+.5, mid)
                     hits.append([i, (j//3) % 3 == 1, *px, 1.])
                     break
     return np.asarray(hits, float).reshape(-1, 5)
 
 
-def align_table(locator, rgb):
+def align_table(locator, rgb, *, wide=False):
     """Return an updated locator and diagnostics, without changing any stored calibration."""
     k, t = locator.intrinsics, locator.world_to_camera
-    hits = _samples(rgb, k, t)
+    hits = _samples(rgb, k, t, wide=wide)
     group, test = hits[:, 0].astype(int), hits[:, 1].astype(bool)
     count = np.bincount(group, minlength=4)
     if (np.any(count < [21, 21, 12, 12]) or np.any(np.bincount(group[test], minlength=4) < 3)
@@ -81,7 +90,13 @@ def align_table(locator, rgb):
     old = np.linalg.solve(t[:, [0, 1, 3]], updated[:, [0, 1, 3]] @ grid.T).T
     shift = 1000*np.linalg.norm(old[:, :2]/old[:, 2:] - grid[:, :2], axis=1)
     report.update(after_px=after, p90_px=float(np.percentile(held, 90)), max_mm=float(shift.max()))
-    if (not fit.success or report["p90_px"] > 1.8 or shift.max() > 12
+    if wide:
+        # Wider search requires better agreement on EVERY unseen stripe.
+        if (np.any(count < [26, 26, 14, 14]) or before < 1.5 or after > .65
+                or any(np.percentile(held[group[test] == i], 90) > 1.4 for i in range(4))):
+            raise ValueError("Unconfirmed wide Stack table fit")
+        report["wide"] = True
+    if (not fit.success or report["p90_px"] > 1.8 or shift.max() > (25 if wide else 12)
             or np.linalg.norm(fit.x[3:]) > np.deg2rad(2.5) or np.linalg.norm(fit.x[:3]) > .018):
         raise ValueError("Inconsistent or excessive front shift. Check calibration before moving")
     if before-after < .35 or after > .7*before:

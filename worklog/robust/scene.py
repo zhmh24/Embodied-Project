@@ -55,7 +55,24 @@ class Scene:
 
     def reset(self, seed, domain, view):
         e = self.env
-        p = self.params = sample(seed, e.home_action.size, domain)
+        if self.task == "stack" and domain.startswith(("cam2", "cam-2", "z")):
+            # Stack-only simulator probes. The policy never receives the domain.
+            cam, _, height = domain.partition("z")
+            pitch = float(cam[3:]) if cam else 0.
+            dz = float(height or 0.)
+            if pitch not in (-2., 0., 2.) or dz not in (-5., -3., 0., 3., 5.):
+                raise ValueError(domain)
+            self._stack_offset_probe = True
+        else:
+            pitch = dz = 0.
+        probe = getattr(self, "_stack_offset_probe", False)
+        if probe:
+            robot = e.robots["right"]
+            root = sapien.Pose([0., 0., dz * .001])
+            robot.set_root_pose(root)
+        p = self.params = sample(seed, e.home_action.size, "nominal" if pitch or dz else domain)
+        if pitch:
+            p["front_deg"][0] = pitch
         m = np.asarray(self.views[view])
         r = Rotation.from_rotvec(np.deg2rad(p["front_deg"])).as_matrix() @ m[:, :3]
         center = -m[:, :3].T @ m[:, 3] + p["front_mm"] * .001
@@ -86,6 +103,9 @@ class Scene:
         self.bias[5::6] = 0
         self.pending = [e.home_action.copy() for _ in range(p["delay"])]
         e.reset(seed=seed)
+        if probe:
+            robot.set_root_pose(root)
+            p["root_mm"] = float(robot.pose.p[2]*1000)
         # Keep the footprint inside the task region and preserve inter-cube separation.
         lo, hi = (e.region_bounds("middle") if e.dual_arm else
                   np.asarray([e.config.region_x, e.config.region_y]).T)

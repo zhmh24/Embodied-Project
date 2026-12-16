@@ -4,6 +4,8 @@
 
 **只运行右臂 Stack，勾选 Normalized。** 使用课程 Linux 真机环境。策略无需 SAPIEN。先确认现场允许保存数据，允许录像时才加 `--video`。不改官方控制台。整个流程从本项目根目录运行。
 
+用 `tracking --robust` 生成的 Stack 几何配置，在具备双视角刚体跟踪和编码器反馈且未指定 `geometry_recovery` 时，默认开启主动复看、抓取验证、放置支撑确认。运行 `ready` 查看实际开关。显式配置优先，空对象会关闭三项恢复。高度估计依赖实测腕相机标定和 30 mm 方块，使用前核对尺寸及基座。可用 `"auto_base_height": false` 单独关闭高度修正。[测试及限制](../2026-12-16-stack-offsets.md)
+
 ## 到场前准备
 
 助教于 12 月 16 日修正了腕相机安装位姿。保留原资源包，在项目根目录运行 `python -m track1.stack_mount --prepare /path/to/new/so101.urdf`。再用 `python -m track1.stack_mount --camera measured.json` 对照实测标定。下文的 `--urdf` 可以省略以选择已准备的模型。已有 setup 记录仍指向原路径，需要重新 setup 才能切换。实测 `wrist_from_tip` 优先，若提示安装侧相反，先核实坐标系和实物。无需另外翻转图像。

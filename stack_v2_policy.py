@@ -79,6 +79,11 @@ class DummyPolicy:
         mode = cfg.get("stack_mode", "feedback" if legacy else "geometry")
         if mode not in ("geometry", "feedback", "fusion"):
             raise ValueError("Unknown stack_mode")
+        # Only the calibrated cross-view geometry path supports recovery.
+        if (mode == "geometry" and cfg.get("rigid_tracking") and cfg.get("cross_view")
+                and cfg.get("encoder_contact", True) and "geometry_recovery" not in cfg):
+            cfg["geometry_recovery"] = dict(active_view=True, grip_evidence=True,
+                                            seat_confirmation=True)
         backend = ConsoleStack
         if "geometry_recovery" in cfg:
             if mode != "geometry":

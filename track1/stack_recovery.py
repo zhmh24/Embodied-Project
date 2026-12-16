@@ -1,4 +1,4 @@
-"""Optional bounded recovery for the Stack V2 geometry controller."""
+"""Bounded recovery for the Stack V2 geometry controller."""
 from collections import deque
 from itertools import combinations
 
@@ -57,6 +57,10 @@ class RecoveryStack(ConsoleStack):
         self.grip_evidence = opts.get("grip_evidence", False)
         self.seat_confirmation = opts.get("seat_confirmation", False)
         self.recovery_log = []
+        self.base_z = 0.
+        self.auto_height = calibration.get("auto_base_height", calibration.get("auto_table", False))
+        if type(self.auto_height) is not bool:
+            raise ValueError("auto_base_height must be boolean")
         self.samples = deque(maxlen=300)
         self.phase = "ready"
         self.clock = 0
@@ -64,6 +68,26 @@ class RecoveryStack(ConsoleStack):
         self.width_anchor = None
         self.grip_offset = None
         self.pickup_yaw = 0.
+
+    def align_front(self, cfg, rgb, task):
+        try:
+            return super().align_front(cfg, rgb, task)
+        except ValueError:
+            if (task != "stack" or not self.active_view or cfg.get("recorded_view") not in (None, "stack")
+                    or not cfg.get("auto_table") or np.any(cfg.get("correction_mm", [0, 0]))):
+                raise
+            from track1.real_front import _match
+            from track1.table_alignment import align_table
+            if self.recorded_stack:
+                name, delta = _match(rgb, task)
+                if name != "stack" or delta > 29:
+                    raise
+            loc, report = align_table(self.locator, self.rectify["front"](rgb), wide=True)
+            if not report["applied"]:
+                raise
+            self.locator = loc
+            self._log("wide_table", **report)
+            return report
 
     def _log(self, kind, **fields):
         self.recovery_log.append(dict(kind=kind, phase=self.phase, step=self.clock-1, **fields))
@@ -90,10 +114,76 @@ class RecoveryStack(ConsoleStack):
             center = nearby_center(self.locator, *args)
         return center
 
+    def _tip_transform(self, angles):
+        tip = super()._tip_transform(angles)
+        tip[2, 3] += self.base_z
+        return tip
+
+    def _height_sample(self, reading, red, yaw):
+        """Estimate apparent table height from the known 30 mm cube silhouette."""
+        q = reading["state"]["right_arm"]
+        tip = self._tip_transform(q[:5])
+        if q[5] < self.release_minimum or tip[2, 3] < .055:
+            return None
+        edges = _edges(self.locator, reading["image"]["wrist"], "red")
+        if edges is None or len(edges) < 80 or min(np.ptp(edges, axis=0)) < 55:
+            return None
+        ex = self.wrist_from_tip @ np.linalg.inv(tip)
+        corners = Rotation.from_euler("z", yaw).apply(self.locator.corners) + [*red, 0.]
+
+        def error(delta):
+            points = corners
+            if len(delta) == 4:
+                points = Rotation.from_euler("z", yaw+delta[3]).apply(self.locator.corners) + [*red, 0.]
+            uv = self.locator._project(points + .001*delta[:3], self.wrist_intrinsics, ex)
+            planes = ConvexHull(uv).equations
+            return (edges @ planes[:, :2].T + planes[:, 2]).max(axis=1) + .45
+
+        fit = least_squares(error, np.zeros(3), bounds=(-8., 8.), loss="soft_l1", max_nfev=24)
+        # A small front yaw error can dominate the high-resolution wrist outline.
+        if np.percentile(abs(fit.fun), 80) > 1.:
+            bounds = np.array([8., 8., 8., .07])
+            fit = least_squares(error, np.r_[fit.x, 0.], bounds=(-bounds, bounds),
+                                loss="soft_l1", x_scale="jac", max_nfev=24)
+            if abs(fit.x[3]) >= .069:
+                return None
+        if (not fit.success or np.linalg.norm(fit.x[:2]) > 3
+                or np.percentile(abs(fit.fun), 80) > 1.
+                or np.linalg.svd(fit.jac, compute_uv=False)[-1] < 4):
+            return None
+        return fit.x[:3], tip[2, 3]
+
+    def _height_pickup(self, observe, red, yaw):
+        path = super()._guarded_pickup(observe, red, yaw)
+        if not self.active_view or not self.auto_height:
+            return (yield from path)
+        samples = []
+        for phase in ("approach", "descend"):
+            waypoint = next(path, None)
+            if waypoint is None:
+                return
+            yield waypoint
+            if waypoint.phase != phase:
+                return
+            samples.append(self._height_sample(observe(), red, yaw))
+        if all(s is not None for s in samples):
+            (a, z1), (b, z2) = samples
+            height = -(a[2]+b[2])/2
+            if abs(height) > 6:
+                self._log("height_reject", mm=height)
+                return
+            if z1-z2 > .006 and np.linalg.norm(a-b) < .65 and 1.5 <= abs(height) <= 5.6:
+                # Replan from open clearance, never add a downward step to a live path.
+                path.close()
+                self.base_z = float(height)*.001
+                self._log("height_refit", mm=height)
+                return (yield from super()._guarded_pickup(observe, red, yaw))
+        return (yield from path)
+
     def _guarded_pickup(self, observe, red, yaw=0.):
         self.pickup_yaw = yaw
         original = self.locator
-        result = yield from super()._guarded_pickup(observe, red, yaw)
+        result = yield from self._height_pickup(observe, red, yaw)
         if result is not None or not self.active_view or self.phase != "pickup_clear":
             return result
         reading = observe()

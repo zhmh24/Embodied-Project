@@ -126,6 +126,7 @@ class Episode:
                       red=getattr(c,"pickup_xy",None), green=getattr(c,"goal_xy",None),
                       shift=getattr(c,"front_shift_px",np.zeros(2)).tolist(),
                       local_shift=getattr(c, "local_shift_mm", None),
+                      base_height_mm=1000*getattr(c, "base_z", 0.),
                       alignment=getattr(c,"last_alignment",None), visual=getattr(c,"inspection",None))
         self.items.put(("sample", (sample, state, None if target is None else target.tolist(), images)))
         self.count += 1

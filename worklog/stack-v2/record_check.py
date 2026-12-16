@@ -50,7 +50,7 @@ def copy_test(config, reject=None, exists=False, robust=False):
     assert reject is None
     result.open.assert_called_once_with("x")
     written = result.open.return_value.__enter__.return_value.write.call_args.args[0]
-    expected = dict(config, rigid_tracking=True, cross_view=True)
+    expected = dict(config, stack_mode="geometry", rigid_tracking=True, cross_view=True)
     if robust:
         expected.update(auto_table=True, visual_feedback=True)
     assert json.loads(written) == expected
@@ -126,7 +126,7 @@ for step in range(410):
     q = adapter.get_action(inputs).copy()
     if p.phase in ("close","lift","carry","align_above","seat","settle"):
         q[5] = p.controller.profile["width"]
-    if p.phase == "seat":
+    if p.phase in ("seat", "settle"):
         if support is None:
             support = q[:5].copy()
         q[:5] = support

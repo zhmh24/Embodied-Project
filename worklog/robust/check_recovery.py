@@ -1,4 +1,4 @@
-"""Offline invariants for opt-in Stack geometry recovery. Does not open a device."""
+"""Offline invariants for Stack geometry recovery. Does not open a device."""
 from collections import deque
 import json
 import os
@@ -116,7 +116,49 @@ class Checks(unittest.TestCase):
         with patch("track1.stack_recovery._edges", return_value=None):
             self.assertIsNone(nearby_center(None, None, None, None, None, 0))
 
-    def test_opt_in_and_reset(self):
+    def test_two_consistent_height_views_required(self):
+        c = fixture()
+        c.auto_height = True
+        for first, second, expected in [
+            (None, 4., 0.), (3., -3., 0.), (0., .2, 0.),
+            (3., 3.1, -.00305), (-5., -5., .005), (7., 7., 0.)
+        ]:
+            c.base_z = 0.
+            def sample(mm, z):
+                return None if mm is None else (np.array([0., 0., mm]), z)
+            def path(*args):
+                yield SimpleNamespace(phase="approach")
+                yield SimpleNamespace(phase="descend")
+                yield SimpleNamespace(phase="close")
+            with patch.object(ConsoleStack, "_guarded_pickup", side_effect=path), \
+                    patch.object(c, "_height_sample", side_effect=[
+                        sample(first, .08), sample(second, .068)]):
+                phases = [w.phase for w in c._height_pickup(lambda: {}, None, 0.)]
+            self.assertAlmostEqual(c.base_z, expected)
+            self.assertEqual(phases.count("approach"), 2 if expected else 1)
+            if first == 7.:
+                self.assertNotIn("close", phases)
+
+    def test_wide_alignment_requires_all_stripes(self):
+        from track1.table_alignment import align_table
+        from track1.front_cube import FrontCubeLocator
+        k = np.array([[400., 0, 320.], [0, 400., 240.], [0., 0., 1.]])
+        pose = np.array([[0., 1., 0., -.18], [1., 0., 0., -.23], [0., 0., -1., .4]])
+        loc = FrontCubeLocator(k, pose)
+        image = np.full((480, 640, 3), 212, np.uint8)
+        for row in (151, 333):
+            image[row-9:row+9] = 38
+        for col in (232, 406):
+            image[:, col-9:col+9] = 38
+        moved = np.roll(image, 15, axis=0)
+        with self.assertRaises(ValueError):
+            align_table(loc, moved)
+        self.assertTrue(align_table(loc, moved, wide=True)[1]["applied"])
+        moved[:, 210:255] = 212
+        with self.assertRaises(ValueError):
+            align_table(loc, moved, wide=True)
+
+    def test_geometry_defaults_and_reset(self):
         cfg = dict(profile("stack"), stack_mode="geometry", rigid_tracking=True, cross_view=True,
                    auto_table=True, visual_feedback=True, recorded_view="stack", offline_only=True,
                    wrist_K=[[514.68,0,320],[0,514.68,240],[0,0,1]],
@@ -132,7 +174,22 @@ class Checks(unittest.TestCase):
                 with patch.dict(os.environ, {"STACK_V2_CALIBRATION": str(path)}):
                     policy.set_normalized_scales(bus.scales)
             load()
+            ctrl = policy.controller
+            self.assertIs(type(ctrl), RecoveryStack)
+            self.assertTrue(ctrl.active_view and ctrl.grip_evidence and ctrl.seat_confirmation)
+            self.assertTrue(ctrl.auto_height)
+            ctrl.base_z = .004
+            load()
+            self.assertEqual(policy.controller.base_z, 0.)
+            cfg["geometry_recovery"] = {}
+            load()
+            self.assertFalse(policy.controller.active_view or policy.controller.grip_evidence
+                             or policy.controller.seat_confirmation)
+            cfg.pop("geometry_recovery")
+            cfg["cross_view"] = False
+            load()
             self.assertIs(type(policy.controller), ConsoleStack)
+            cfg["cross_view"] = True
             cfg["geometry_recovery"] = {"active_view": True, "grip_evidence": True,
                                         "seat_confirmation": True}
             load()

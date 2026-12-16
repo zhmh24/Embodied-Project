@@ -136,7 +136,7 @@ def run(red, green, grasp=True, supported=True):
         if grasp and p.phase in ("close","lift","carry","align_above","seat","settle"):
             q[5] = profile["width"]
         # Keep the synthetic support surface stationary after the first seat tick.
-        if supported and p.phase == "seat":
+        if supported and (p.phase == "seat" or (p.phase == "settle" and supported != "transient")):
             if support is None:
                 support = q[:5].copy()
             q[:5] = support
@@ -160,6 +160,8 @@ path.write_text(json.dumps(dict(fixture, rigid_tracking=True, cross_view=True,
                                 wrist_from_tip=np.eye(3, 4).tolist())))
 tracked = reset()
 assert tracked.controller.rigid_tracking and not tracked.controller.rescan_home
+# A transient that disappears during settle must not authorize release.
+assert "release" not in run([.20,-.04],[.24,.05],supported="transient")
 assert run([.20,-.04],[.24,.05])[-1] == "retreat"
 assert run([.20,-.04],[.24,.05],False)[-1] == "close"
 assert run([.20,-.04],[.24,.05],supported=False)[-1] == "seat"

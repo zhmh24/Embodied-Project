@@ -74,6 +74,8 @@ def preflight(cfg, video):
     print("Stack settings", dict(mode=adapter.policy.stack_mode, cross_view=active.cross_view_calibration,
                                  rigid_tracking=getattr(active, "rigid_tracking", False),
                                  encoder_contact=getattr(active, "encoder_contact", False),
+                                 geometry_recovery=adapter.policy.calibration.get("geometry_recovery"),
+                                 auto_base_height=getattr(active, "auto_height", False),
                                  placement_feedback=active.placement_feedback,
                                  auto_table=camera.get("auto_table", False), visual_feedback=active.visual_feedback))
     if video:
