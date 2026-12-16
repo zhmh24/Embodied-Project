@@ -345,9 +345,13 @@ class SelfCalStack(RecoveryStack):
             return False
         z = abs(shift[2])
         xy = np.linalg.norm(shift[:2])
+        # A coherent apparent height shift can also be caused by a
+        # wrist or shoulder error. Require the full survey to resolve it.
+        if (self.table_height and self.multi_view and 1.5 <= z <= 5.6
+                and np.linalg.norm(delta[0]-delta[1]) < .65 and max(e[1] for e in estimates) < 1.):
+            return True
         if min(errors) < 2.6:
-            return (self.table_height and z > 1.85 and xy < .9
-                    and np.linalg.norm(delta[0]-delta[1]) < .65)
+            return False
         return ((self.table_height and z > 1.85 and xy < .9)
                 or (self.multi_view and (xy > 2.1 or z > 2.15 or min(e[1] for e in estimates) > 1.5)))
 

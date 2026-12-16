@@ -167,6 +167,9 @@ class CalibrationTests(unittest.TestCase):
                 return self.p._suspect(views, self.red, 0.)
 
         self.assertTrue(suspect([2.4, 3.6], [estimate, estimate]))
+        small = (np.array([.6, .5, 1.6]), .4)
+        self.assertTrue(suspect([5., 7.], [small, small]))
+        self.assertFalse(suspect([5., 7.], [small, (small[0], 1.3)]))
         self.assertFalse(suspect([2.4, 3.6], [estimate, (np.array([.1, .1, 4.]), .3)]))
         self.assertFalse(suspect([.4, 10.], []))
         self.assertFalse(suspect([8., 9., 7.], [estimate, None]))
