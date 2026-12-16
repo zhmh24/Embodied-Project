@@ -304,6 +304,10 @@ class CameraStack(FrontPolicy):
         """Commanded height for the contact check in this controller's units."""
         return self._tip_transform(angles)[2, 3]
 
+    def _checked_lift(self, observe, lift, offset):
+        yield from lift
+        return True
+
     def _stack_phases(self, observe):
         self.pickup_xy = self.goal_xy = self.inspection = None
         self.last_alignment = None
@@ -379,7 +383,8 @@ class CameraStack(FrontPolicy):
         tip = self._tip(joints, origin)
         offset = self._grasp_offset(red, tip)
         offset[:3, :3] = offset[:3, :3] @ Rotation.from_euler("z", yaw).as_matrix()
-        yield from lift
+        if not (yield from self._checked_lift(observe, lift, offset)):
+            return
         reading = observe()
         joints = reading["state"]["right_arm"]
         if not self._has_grip(joints):
@@ -494,6 +499,10 @@ class CameraStack(FrontPolicy):
 
     placement_feedback = False
 
+    def _confirm_support(self, angles, millimetres, free_lag, lag):
+        """Optional additional check after the normal resistance and hold checks."""
+        return True
+
     def _seat(self, observe, reference, angles, actual, monitor=None):
         origin = np.zeros(3)
         # Compare vertical joint tracking against the free-space baseline. A supported
@@ -535,6 +544,8 @@ class CameraStack(FrontPolicy):
                     return
                 if temporary_resistance(millimetres, lag, settled, free_samples):
                     continue
+            if not self._confirm_support(angles, millimetres, free_lag, lag):
+                continue
             break
         else:
             return

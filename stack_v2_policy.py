@@ -80,6 +80,11 @@ class DummyPolicy:
         if mode not in ("geometry", "feedback", "fusion"):
             raise ValueError("Unknown stack_mode")
         backend = ConsoleStack
+        if "geometry_recovery" in cfg:
+            if mode != "geometry":
+                raise ValueError("geometry_recovery is available only with stack_mode=geometry")
+            from track1.stack_recovery import RecoveryStack
+            backend = RecoveryStack
         if mode == "feedback":
             from track1.feedback_v2 import ConsoleStack as backend
             if cfg.get("auto_table") or cfg.get("rigid_tracking"):
@@ -103,6 +108,8 @@ class DummyPolicy:
         self.controller.profile = profile
         self.controller.release_minimum = (hi + profile["release"]) / 2
         self.controller.settle_steps = profile["settle_steps"]
+        if getattr(self.controller, "seat_confirmation", False) and profile["settle_steps"] < 6:
+            raise ValueError("Seat confirmation requires a stationary hold of at least six ticks")
         self.calibration = cfg
         self.scale = scale
 
@@ -193,6 +200,8 @@ class DummyPolicy:
         if self.pending is None:
             self.joints, self.images, self.reading = q, images, None
         self.controller.record_width(q[5])
+        if "geometry_recovery" in self.calibration:
+            self.controller.record_state(q, self.phase)
         if self.plan is None:
             self.table_fit = None
             if self.stack_mode != "feedback":
