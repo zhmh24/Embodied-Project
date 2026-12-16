@@ -310,16 +310,34 @@ class SelfCalStack(RecoveryStack):
         return super()._tip_transform(angles)
 
     def _suspect(self, views, red, yaw):
-        if not all(views):
+        if len(views) != 2 or not all(views):
             return False
         box = box_points(self, red, yaw)
-        for v in views:
-            ex = self.wrist_from_tip @ np.linalg.inv(self._tip_transform(v.joints))
-            errors = projected_error(box, v.edges, self.wrist_intrinsics, ex)
-            if np.percentile(abs(errors), 75) < 2.6:
-                return False
+        # Compensate for foreshortening. A mean residual across both high
+        # views can justify checking a consistent depth error. A single bad
+        # frame must never count as evidence of a problem.
+        transforms = [self.wrist_from_tip @ np.linalg.inv(self._tip_transform(v.joints))
+                      for v in views]
+
+        def mismatch(i, points):
+            errors = projected_error(points, views[i].edges, self.wrist_intrinsics, transforms[i])
+            return np.percentile(abs(errors), 75)
+
+        errors = [mismatch(i, box) for i in range(len(views))]
+        if min(errors) < 1.5 or np.mean(errors) < 2.6:
+            return False
         estimates = [measure(self, v, red, yaw) for v in views]
         if any(item is None for item in estimates):
+            # A translation-only solver can fail at large projection errors.
+            # Test a successful estimate against the *other* image before
+            # requesting extra poses. The normal multi-view fit is mandatory.
+            if not self.multi_view or min(errors) < 2 * 2.6:
+                return False
+            for i, item in enumerate(estimates):
+                if item is not None and np.linalg.norm(item[0]) > 2.1:
+                    other = 1 - i
+                    predicted = mismatch(other, box + .001*item[0])
+                    return predicted < .6*errors[other]
             return False
         delta = np.array([e[0] for e in estimates])
         shift = np.mean(delta, axis=0)
@@ -327,6 +345,9 @@ class SelfCalStack(RecoveryStack):
             return False
         z = abs(shift[2])
         xy = np.linalg.norm(shift[:2])
+        if min(errors) < 2.6:
+            return (self.table_height and z > 1.85 and xy < .9
+                    and np.linalg.norm(delta[0]-delta[1]) < .65)
         return ((self.table_height and z > 1.85 and xy < .9)
                 or (self.multi_view and (xy > 2.1 or z > 2.15 or min(e[1] for e in estimates) > 1.5)))
 

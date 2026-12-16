@@ -157,6 +157,24 @@ class CalibrationTests(unittest.TestCase):
         self.assertFalse(self.p._suspect(views[:2], self.red, 0.))
         self.assertFalse(self.p._suspect([None,views[1]],self.red,0.))
 
+    def test_survey_trigger_requires_two_views(self):
+        views = self.views()[:2]
+        estimate = (np.array([.1, .1, 3.]), .25)
+
+        def suspect(errors, estimates):
+            with patch("track1.stack_selfcal.projected_error", side_effect=errors), \
+                 patch("track1.stack_selfcal.measure", side_effect=estimates):
+                return self.p._suspect(views, self.red, 0.)
+
+        self.assertTrue(suspect([2.4, 3.6], [estimate, estimate]))
+        self.assertFalse(suspect([2.4, 3.6], [estimate, (np.array([.1, .1, 4.]), .3)]))
+        self.assertFalse(suspect([.4, 10.], []))
+        self.assertFalse(suspect([8., 9., 7.], [estimate, None]))
+        self.assertTrue(suspect([8., 9., 2.], [estimate, None]))
+        self.assertFalse(suspect([8., 9.], [None, None]))
+        self.assertEqual(self.p.base_z, 0.)
+        self.assertIsNone(self.p._bias)
+
     def test_height_sign_and_kinematics(self):
         for h in [-.005,.003]:
             readings = self.views(height=h)
