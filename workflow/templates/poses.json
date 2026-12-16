@@ -1,0 +1,60 @@
+{
+  "fit": [
+    {
+      "normalized": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_rad": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "normalized": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_rad": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  ],
+  "check": [
+    {
+      "normalized": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "model_rad": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    }
+  ]
+}

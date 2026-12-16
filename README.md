@@ -19,6 +19,37 @@ Stack 推荐先用 `stack_mode="geometry"` 和实测标定生成的 robust 配�
 
 [实验索引](worklog/README.md) · [课程指南](track1_guide.html) · [仿真入门](#setup) · [中期报告](midterm/README.md)
 
+## 统一部署与数据采集
+
+**[最新现场手册 · Lift / Stack 双反馈 / Sort / Swap](workflow/index.html)** · [逐步讲解](workflow/walkthrough.html) · [实测配置模板](workflow/templates/) · [离线验证记录](worklog/2026-12-16-v2-integration.md) · [逐轮结果](workflow/results.csv)
+
+Course files and generated videos stay local. Extract Console V2 to `runs/course-v2/robot_console/`, place the corrected URDF in `runs/ta-v2/` alongside a copy of the original SO101 `assets/` directory, and keep the original course model under `track1_details/`. See the integration record for the URDF checksums and the demo command that produces the video used by `workflow/build_kit.py`.
+
+Use the corrected TA wrist model at `runs/ta-v2/so101.urdf` for the integrated workflow. Run `python workflow/check.py` first. Stack uses `--visual-feedback --placement-feedback --no-cross-view` during setup. Swap uses a separate profile and requires staff approval to use the Sort transport. Keep its results separate. These flags select the feedback backend. For the standalone geometry and fusion modes follow the Stack guide above.
+
+**[现场采集操作卡](field_workflow.html)** · [记录格式和离线核验](worklog/2026-12-15-field-data.md) · [采集入口](field_data.py)
+
+Rehearse without devices using `python field_data.py practice --out runs/field-test` and open `runs/field-test/index.html`. Use a new directory each time. At the lab, `photos` captures static RGB sets including calibration points. With a measured V2 profile, `collect` opens the official GUI for Lift, Stack and Sort. Video is opt-in. Use `review`, `pack`, `audit` and `catalog` for these sessions. See the field guide for permission, calibration and labeling steps.
+
+**[Console V2 · 三任务演示、迁移评测与上机步骤](sim2real_v2.html)** · [复现与标定](worklog/2026-12-15-v2-workflow.md) · [逐轮仿真结果](worklog/2026-12-15-v2-results.csv)
+
+For Normalized Lift, Stack and Sort, use [v2_lab.py](v2_lab.py) with [policy_v2.py](policy_v2.py). Extract the course files as described in the workflow. Use new output directories on each run. These examples run offline.
+
+```powershell
+& .\.venv\Scripts\python.exe -B v2_lab.py demo --cross-view --seeds 160 161 --out runs/my-demo
+& .\.venv\Scripts\python.exe -B team_demos.py --out runs/my-team
+```
+
+**Original degree-based console · Lift, Stack and Sort** · [Policy](dummy_eval.py) · [中文说明](sim2real.html) · [Calibration and offline tests](worklog/2026-12-14-sim2real.md)
+
+Use the original console with `dummy_eval.py` and a measured `TRACK1_RIG_PROFILE`. Its targets use degrees and gripper percentages. For V2 Normalized Stack, use `stack_v2_policy.py` with its own camera configuration. The two entry points have different units and configuration formats.
+
+[December 13 Stack geometry results](worklog/stack-calibration/results.html) · [Reproduction and validation](worklog/stack-calibration/README.md) · [Real demonstration replay](worklog/stack-calibration/real-data.md)
+
+Lift, Stack and Sort are implemented. See the [course guide](track1_guide.html) and the simulation results for [Lift](track1_plan.html), [Stack](stack_progress.html) and [Sort](sort_progress.html).
+
+The [December 5 verification log](worklog/2026-12-05.md) records a rerun of all six baselines and the course data audit.
+
 ## Setup
 
 Obtain the Track 1 reference bundle from the course and extract it so the SO-101 model is at `track1_details/track1_reference_scripts/assets/SO101/so101.urdf`. Keep the URDF, SRDF and meshes together. All three evaluators also accept `--urdf` for a model in another location. The course bundle, demonstration data and generated run outputs are local files. The hand-coded simulation controllers require no training data or checkpoint.

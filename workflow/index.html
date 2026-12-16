@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101｜现场操作手册</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{font:16px/1.8 "Microsoft YaHei",system-ui;background:#f3f5fa;color:#18263e;margin:0;overflow-wrap:anywhere}
+main{display:grid;grid-template-columns:206px minmax(0,1fr);gap:26px;width:min(1220px,94%);margin:26px auto}nav{position:sticky;top:18px;align-self:start}nav a{display:block;padding:6px 10px;border-left:2px solid #99b7ff;text-decoration:none}nav a:hover{background:#dce5fa}nav p{font-size:14px}a{color:#184eb3;text-underline-offset:3px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(28px,4vw,45px);line-height:1.25}h2{font-size:24px;line-height:1.5}h3{font-size:18px;color:#21467e;margin-top:22px}header,section{padding:clamp(17px,3vw,34px);border-radius:14px;background:white;margin-bottom:18px;scroll-margin:16px}
+header{background:#132849;color:white}header a{color:#9ce9ff}small{font:600 13px/2 Consolas,monospace;letter-spacing:.08em}header small{color:#91daf2}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));gap:12px;margin:16px 0}article{background:#203e68;padding:14px;border-radius:9px}article b{display:block;font-size:25px}article span{font-size:13px;color:#afdfef}
+.notice{border-left:4px solid #c57613;background:#fff3dc;padding:12px 16px;margin:13px 0;color:#713910}label{display:block;padding:4px 0}input{accent-color:#184eb3;width:17px;height:17px;vertical-align:middle}progress{width:100%;accent-color:#1855cf}pre,code{font:14px/1.65 Consolas,monospace}code{background:#eaf0fa;padding:2px 4px}pre{background:#102443;color:#eaf2ff;padding:15px;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:8px}button{font:14px system-ui;color:#174383;background:#e3edff;border:0;border-radius:5px;padding:6px 12px;cursor:pointer}.copy{float:right;margin:0 0 6px 10px}ol,ul{padding-left:20px}li{margin-bottom:7px}details{border:1px solid #cad8ed;border-radius:9px;padding:12px 16px;margin:12px 0}summary{font-weight:bold;cursor:pointer}details[open] summary{margin-bottom:12px}b{font-weight:700}
+@media(max-width:820px){main{display:block;margin-top:12px}nav{position:static;margin:0 0 12px}nav a{display:inline-block;padding:3px 7px;font-size:14px}nav p{margin:4px}pre{font-size:13px}}
+@media print{body{background:white;font-size:10pt}main{display:block}header,section,pre,article,article span,header small,header a{background:white;color:black}nav,button{display:none}details>*,details:not([open])>*{display:block}pre,li{break-inside:avoid}section{padding:6px}}
+</style></head><body><main>
+<nav><small>TRACK 1 / 2026.12.16</small>
+<a href="#start">01　出发前</a><a href="#site">02　现场与设备</a><a href="#cal">03　准备标定</a><a href="#setup">04　生成配置</a><a href="#wrist">05　腕相机验收</a><a href="#run">06　三项基准</a><a href="#swap">07　独立 Swap</a><a href="#flow">08　自定义任务</a><a href="#archive">09　复核与备份</a><a href="#fault">10　故障排查</a>
+<p id="count"></p><progress value="0"></progress><p>勾选仅供当次核对，刷新清空。复制命令不会执行程序。</p></nav>
+<div><header><small>SO-101　/　NORMALIZED V2</small><h1>从机位核对到实验归档</h1>
+<p>四项策略已通过离线仿真。尚无本组真机成绩。现场需核对实测标定、设备环境和助教授权。预检无法验证整段运动路径。</p>
+<div class="grid"><article>Lift<b>1 / 1</b><span>右臂　·　抬升</span></article><article>Stack<b>5 / 5</b><span>右臂　·　双反馈</span></article><article>Sort<b>1 / 1</b><span>双臂　·　分区</span></article><article>Swap<b>5 / 5</b><span>双臂　·　独立场次</span></article></div>
+<p>以上为新 URDF 下的仿真冒烟测试。<a href="../runs/ta-four-100/overview.mp4">播放四任务合集</a>　<a href="results.csv">查看逐轮结果</a>　<a href="../runs/course-v2/robot_console/README.md">助教控制台说明</a></p></header>
+<section id="start"><h2>01　出发前先跑通离线检查</h2>
+<p>使用完整工作区或解压本地现场包。以下命令均在含 <code>v2_lab.py</code> 的根目录执行。课程文件仅在获准的设备间使用，勿公开上传。软件包内不含你们机位的标定数据。</p>
+<pre>python -B workflow/check.py
+python -B v2_lab.py mount --urdf runs/ta-v2/so101.urdf
+python -B -m unittest discover -s tests -p test_v2_tasks.py -v</pre>
+<p>应看到 corrected 为 true、XYZ 为 [0, 38.3, -68.0] mm，五项接口测试均通过且没有跳过。检查包内哈希时只读原始文件。编辑配置前先复制到 runs/rig，勿改模板。以下两个演练可选，每次使用新输出路径。</p>
+<pre>python -B field_data.py practice --urdf runs/ta-v2/so101.urdf --out runs/pre-lab
+python -B v2_lab.py demo --tasks lift stack sort swap --visual-feedback --placement-feedback --urdf runs/ta-v2/so101.urdf --seeds 100 --out runs/rehearsal</pre>
+<p>practice 使用助教录制的 Lift 视频和虚拟从臂，约 45 秒加读写时间。demo 需要 SAPIEN、Gymnasium 和可用的渲染驱动，打开输出目录的 index.html。现场采集不依赖 SAPIEN。原始仿真模型仍放在 track1_details，四任务请显式指定修正版。</p>
+<label><input type="checkbox"> 已和助教确认机位、时间、能否保存录像及拷出数据、是否允许 Swap 借用 Sort 通道。</label>
+<label><input type="checkbox"> 已准备从臂标定文件、独立关节姿态测量、相机内参、布局、测量工具、两块 30 mm 方块和备份空间。</label></section>
+<section id="site"><h2>02　现场分工与环境</h2>
+<p>建议一人操作控制台，一人观察机械臂并负责按实验室流程停机，一人核对标定与摆块，一人记录每次尝试。只有约 30 分钟时，尽量提前完成软件安装和实测文件准备。建议 0–5 分钟检查机位，5–10 分钟复核标定，10–22 分钟优先三项基准，22–26 分钟有条件再做 Swap，最后 4 分钟确认文件并备份。未完成标定时优先补测。</p>
+<p>以下为助教 Linux 主机的 Bash 示例。优先激活实验室提供的 Python 3.12 环境。需要新建环境时，经现场允许后按助教 README 安装控制台依赖和 Tk，再安装 SciPy 与对应驱动。避免同时安装多个 OpenCV 发行包。</p>
+<details><summary>独立环境安装示例</summary><pre>python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r runs/course-v2/robot_console/requirements.txt scipy 'lerobot[feetech]==0.7.0'</pre></details>
+<pre>python workflow/check.py --lab
+mkdir -p runs/rig
+ls -l /dev/v4l/by-id/ /dev/serial/by-id/
+df -h .</pre>
+<p>如果实验室指定了其他 V2 目录，在下方更改 C，并用 <code>python workflow/check.py --lab --console "$C"</code> 重查。先将路径改成现场文件，再在同一终端执行下面的变量设置。从臂文件名去掉 .json 后必须与 GUI 中的 ID 一致。</p>
+<pre>C="$PWD/runs/course-v2/robot_console"
+U="$PWD/runs/ta-v2/so101.urdf"
+R="$PWD/runs/rig"
+RC="/lab/RIGHT_ID.json"
+LC="/lab/LEFT_ID.json"
+FRONT=/dev/video4
+RIGHT=/dev/video0
+LEFT=/dev/video2
+STATION=rig01</pre>
+<label><input type="checkbox"> 逐一核对前视、左腕、右腕与机械臂 ID，确认左右顺序、画面朝向、真实设备路径和归一化接口。</label>
+<div class="notice">端口号码只是示例。相机采集和官方 GUI 依次使用，避免同时占用设备。Reset 会移动机械臂。由现场人员按助教流程检查复位路径、夹爪间隙、两臂工作空间和停机安排。</div></section>
+<section id="cal"><h2>03　准备机位标定</h2>
+<h3>3.1　关节映射</h3><p>已有同机位有效映射时核对 ID、方向、量程和版本。需新拟合时，分别将<a href="templates/poses.json">姿态模板</a>复制为 right-poses.json 和 left-poses.json。所有 null 均须替换为现场量。使用实验室允许取得的同一静止姿态的两组独立读数。每侧至少两组 fit 覆盖各轴变化及夹爪开闭，另取至少一组不同的 check。不可用待拟合公式反推真值。</p>
+<p>normalized 按 shoulder_pan、shoulder_lift、elbow_flex、wrist_flex、wrist_roll、gripper 顺序。前五项为 −100 到 100，最后一项为 0 到 100 的开度百分比。model_rad 六项均为 URDF 弧度。拟合按每个关节正负方向和零偏、夹爪线性映射检查。当前拟合阈值为 2° 和夹爪 3 个百分点。</p>
+<pre>python v2_lab.py fit-arm --console "$C" --side right --calibration "$RC" --samples "$R/right-poses.json" --out "$R/right-map.json"
+python v2_lab.py fit-arm --console "$C" --side left --calibration "$LC" --samples "$R/left-poses.json" --out "$R/left-map.json"</pre>
+<h3>3.2　前相机与桌面</h3><p>可直接用已验证的 camera.json。重新拟合时按<a href="templates/intrinsics.json">内参模板</a>填入 640×480 原图的 front_K、右腕 wrist_K 和各自 OpenCV 顺序 k1、k2、p1、p2、k3，保存为 runs/rig/intrinsics.json。仅在确认针孔或已校正时用对应内参和零畸变。右基座为原点，x 向桌内，y 向左，z 向上，长度单位米。</p>
+<pre>python field_data.py photos --console "$C" --station "$STATION" --kind calibration --front "$FRONT" --right "$RIGHT" --out runs/cal01</pre>
+<p>确认获准拍照后操作。输入备注回车保存一组，输入 /q 回车结束。打开 runs/cal01/index.html，展开“标记桌面点”。输入一个点的 x、y 后点对应原图位置。至少六个不同且不共线的点，覆盖工作区。勾选保留、填写组号、划分为标定。另拍独立检查点并分开分组。下载 JSON，将下方路径替换为真实文件名。</p>
+<pre>python field_data.py review runs/cal01 --labels ~/Downloads/labels-CAL.json
+python field_data.py measurements runs/cal01 --intrinsics "$R/intrinsics.json" --out "$R/measurements.json"
+PYTHONPATH=. python worklog/stack-v2/fit_camera.py "$R/measurements.json" "$R/camera.json"</pre>
+<p>导出工具将原图点击位置去畸变。拟合点最大残差应不超过 2 px。用留出的桌面点、30 mm 高平面和方块中心复核实测毫米误差。机位移动后重新测量。</p>
+<h3>3.3　双臂与夹爪</h3>
+<p>把<a href="templates/layout.json">布局模板</a>填好存为 layout.json。Sort 要求两基座同高同向。左基座在右基座的正 y 方向，centers_m 为两个目标区域的实测中心。Stack 默认使用课程示教推得的<a href="../track1/stack_v2_profile.json">右夹爪参数</a>，先复核夹持开度。需覆盖时将<a href="templates/stack-jaw.json">实测 jaw_profile</a>合并进 camera.json 顶层，保留相机字段。close 是闭合指令，width 是夹住方块的反馈，band 是有效反馈区间，approach 和 release 是接近和释放开度。夹爪值均为百分比。</p>
+<label><input type="checkbox"> 两侧关节映射均已独立验证，前相机投影、夹爪读数和布局与当前机位相符。</label></section><section id="setup"><h2>04　生成三任务实机配置</h2>
+<p>先生成基准配置。setup、ready 均不打开设备。只有右臂时改为 <code>--tasks lift stack</code>，去掉 left-cal、left-map 和 layout。Swap 使用单独配置。配置输出在 runs/v2-lab/rig.json 与 local.json，重复 setup 会更新生效配置，先另存此前版本。</p>
+<pre>python v2_lab.py setup --console "$C" --urdf "$U" --tasks lift stack sort --camera "$R/camera.json" --right-cal "$RC" --right-map "$R/right-map.json" --left-cal "$LC" --left-map "$R/left-map.json" --layout "$R/layout.json" --visual-feedback --placement-feedback --no-cross-view --no-async-feedback
+python v2_lab.py ready --video</pre>
+<p>确认输出的 Stack visual_feedback 和 placement_feedback 为 True。前者在抓取前用两帧腕图和关节读数拟合修正，再观察验证。后者在放置前检查相对偏差，需要时先抬升再横移。cross_view 属于旧对齐模式，与 visual_feedback 互斥。印字方块可单独对比 --outer-contours。首次建议同步运行，异步仅用于另行验证的抓取反馈。</p>
+<p>ready 会校验文件哈希、策略加载、预设起点、驱动和录像编码器。起点检查只覆盖模型关节范围及夹爪参考点高于 30 mm。更换设备、标定、模型或控制台后重新核对并 setup。Lift 在此版控制台没有实时比例回调，务必确认右臂量程来自当前从臂。</p></section>
+<section id="wrist"><h2>05　验证新腕相机安装位姿</h2>
+<p>已核对助教的 gripper_camera_joint。夹爪局部 Y 从 −38.3 移至 +38.3 mm，Z 保持 −68 mm，绕局部 Z 轴转约 180°。运行时使用新 URDF 推导 tip 到 OpenCV 相机的变换。不要叠加水平翻转或再转 180°。若 camera.json 或 swap.json 中留有旧 wrist_from_tip，先移除。只有经过独立测量才使用 3×4 外参并在同层声明 <code>"wrist_source":"measured"</code>。</p>
+<p>复制<a href="templates/wrist-points.json">腕图检查模板</a>为 right-points.json。每个点填入观测当时的 normalized 六维读数、相对该手臂自身基座的 base_m 三维位置，以及同一时刻原始腕图的 pixel=[u,v]。可在助教允许的静止姿态下对照图像与反馈，选择分布在不同方位、不同姿态的独立点。单纯 photos 拍摄没有关节读数，不可拿其他时刻的状态配对。</p>
+<pre>python v2_lab.py wrist-check --side right --samples "$R/right-points.json" --out "$R/right-residuals.json"</pre>
+<p>输出每个预测像素、RMS 和最大误差。对照预测点与原图，核对方向和随姿态变化的偏差。没有统一的实机像素阈值，按实际视距、方块大小和抓取余量判断。出现整幅镜像、点落在相机背后或系统性偏移时，先核对时间、轴向、内参和零偏。前相机的 2 px 拟合阈值不能直接套用在腕图。</p>
+<label><input type="checkbox"> 当前腕图方向、独立点投影、夹抓余量均已现场确认。预检没有报错。</label></section>
+<section id="run"><h2>06　运行 Lift、Stack、Sort</h2>
+<div class="notice">下方 collect 打开真实控制台。只在获准上机且有人现场观察和负责停机时使用。只允许记录数值时，ready 和 collect 均去掉 --video。数值模式仍使用实时图像做推理。</div>
+<pre>python field_data.py collect --station "$STATION" --condition nominal --video --out runs/bench01</pre>
+<ol><li>核对 GUI 选中的策略为根目录 policy_v2.py，保持 Normalized。按设备真实连接选择端口和 ID。单臂使用前视、右腕，双臂使用前视、左腕、右腕。不要选择独立的 stack_v2_policy.py 或 swap_v2_policy.py 代替统一入口。</li>
+<li>按助教的操作顺序完成复位、摆块和 Check readiness。确认人员已离开运动区域再 Run。每次 Run 独立记录。Check readiness 只能检查起始观测和首步预测，无法证明后续抓放可行。</li>
+<li>观察 runs/bench01/live.html 和现场动作。当前包的单次运行上限为 45 秒，操作结束后控制台可能维持最后目标。异常时按助教流程停止。助教 README 说明 GUI 的 Esc 停止发送新命令。不得把它当成已经断电或已可触碰机械臂的确认。</li>
+<li>记录轮次、任务、实测结果和失败阶段。按实验室要求处理下一轮复位。三个任务可以在同一基准场次中切换。结束后正常关闭 GUI，等写盘和视频检查结束。</li></ol>
+<h3>摆放与验收</h3>
+<p>以下量化值用于对照项目仿真口径。现场评分以助教判定为准。边界和尺寸使用机位实测值，图中方向以机器人基座坐标为准。</p>
+<ul><li><b>Lift</b>　右区一个 3 cm 红块，右臂抓取。记录方块底面到桌面的最小净空，至少 5 cm。仿真要求夹持连续达标 3 步。建议保留可确认高度的参照。</li>
+<li><b>Stack</b>　红绿两块均在右区且分离，右臂把红块放上绿块。撤回后检查红上绿下、居中稳定。仿真标准为中心偏差 ≤4 mm、高差 30±2 mm、倾斜 ≤8°、释放后稳定 0.5 秒。反馈拒绝和掉落要记录失败阶段。</li>
+<li><b>Sort</b>　两块从中间区开始。红块完整进入右外区，绿块完整进入左外区。看两臂是否干涉、方块是否已释放并稳定 0.5 秒。不要摆成交换任务。</li></ul>
+<label><input type="checkbox"> 三项各自保存完整尝试及失败记录，确认输出目录中有对应的 episode 文件夹。</label></section>
+<section id="swap"><h2>07　Swap 独立运行</h2>
+<div class="notice">官方 V2 只有 Sort 这一项双臂入口。需先获得助教允许，确认可以用该通道单独测试 Swap 及可用时限。未获准时保留仿真展示即可。完成下面步骤前先关闭基准 GUI。</div>
+<p>将<a href="templates/swap.json">Swap 模板</a>复制为 runs/rig/swap.json。表面坐标沿用右基座系。origins_m 两基座同高，heading_rad 按左、右顺序记录偏航弧度。右臂原点和偏航均为零。buffer_xy_m 是左臂可达、与初始块和两臂路径留有余量的空闲临时点。每侧 wrists 填各自内参与畸变；默认均读取修正版安装。若安装有差异分别实测覆盖。</p>
+<p>reset_deg_pct 为两行，先左后右，前五列为控制台物理角度，末列为夹爪百分比。使用实测归位读数，与当前 Sort 起点逐项相差不得大于 5。jaws 两侧独立测量，满足 0 ≤ close &lt; band 下界 &lt; width &lt; band 上界 &lt; approach 和 release，park 大于这两个开度且 ≤100。这里的 park 是夹爪停放开度。现场确认两臂停放和转移路径可行。</p>
+<pre>python v2_lab.py setup --tasks swap --console "$C" --urdf "$U" --camera "$R/camera.json" --right-cal "$RC" --right-map "$R/right-map.json" --left-cal "$LC" --left-map "$R/left-map.json" --swap-config "$R/swap.json"
+python v2_lab.py wrist-check --swap-profile --side left --samples "$R/left-points.json" --out "$R/swap-left.json"
+python v2_lab.py wrist-check --swap-profile --side right --samples "$R/right-points.json" --out "$R/swap-right.json"
+python v2_lab.py ready --approved-swap --video</pre>
+<p>Swap 配置保存在 runs/v2-lab/swap，基准配置不变。确认终端出现 SWAP ONLY。按第 06 节同样的现场条件启动独立批次。</p>
+<pre>python field_data.py collect --approved-swap --station "$STATION" --condition nominal --video --out runs/swap01</pre>
+<ol><li>GUI 选择 Sort、Normalized、policy_v2.py。先在双臂共同可达范围内摆放，红在左半、绿在右半，临时点留空。拍照或测量记录两个初始中心。确认双臂可按预定路径停放。</li>
+<li>按现场流程复位、检查、运行。左臂暂存红块，右臂把绿块移到红块原位，左臂把红块移到绿块原位。观察夹爪、撤回与是否发生碰撞。若发生误识别或有碰撞趋势，按现场流程立即停止。</li>
+<li>两块分别距另一块原中心 ≤10 mm，均已释放、落桌、稳定，双臂停放至少 1 秒且无双臂接触。记录两项毫米误差、稳定时间与是否接触。后台 planner 的 complete 状态只表示动作计划结束。</li>
+<li>控制台原始日志显示 sort；采集页必须显示 SWAP。看不到 SWAP 就暂停复核配置。要回到 Sort，关闭该 GUI 后重新运行第 06 节命令，去掉 --approved-swap 并换新输出目录。</li></ol>
+<p>本地五轮约 1,050–1,058 次调用。45 秒内达到 1,058 次约需 23.5 Hz，另需留出执行与确认时间。现场帧率、通信、抓放及重试会影响总时间，超时记录为失败。不得修改官方计时。</p>
+<label><input type="checkbox"> 已确认本次为独立 Swap 并单独计分，或因条件不足跳过。</label></section><section id="flow"><h2>08　三方块中心对称（离线原型）</h2>
+<p>打开<a href="../track1/symmetry/index.html">交互示意</a>，以黄色方块为中心，按给定方向和半径摆放红绿方块。以下命令检查合成图像检测、判分和理想路径。该任务尚无 V2 真机入口，现场不要用 Swap 或 Sort 代跑。</p>
+<pre>python -B -m track1.symmetry.check</pre>
+<details><summary>历史 Flow 项目（仅在需要补拍时展开）</summary>
+<p>主分支已移除 Flow 仿真。如需为旧实验补拍照片，在获准后退出 GUI，独立采集三视角照片。同一积木用相同编号记录正反面和方向，输入备注后回车采图，输入 /q 退出。此命令不发送关节动作，也不记录关节位姿。</p>
+<pre>python field_data.py photos --console "$C" --kind flow --station "$STATION" --condition nominal --front "$FRONT" --left "$LEFT" --right "$RIGHT" --out runs/flow01</pre></details></section>
+<section id="archive"><h2>09　离开前先核对原始记录</h2>
+<p>关闭程序后检查每批的 index.html。异常退出可用第一条重建。数据仍在写入时不要复核。逐轮选择成功、失败、作废或待复核，失败及作废填原因。记录条件、场景编号和实测真值。相同堆、相同摆位重复拍摄用相同组号，标定、开发、独立测试三种划分不能跨组泄漏。下载 JSON 后再刷新页面。</p>
+<pre>python field_data.py review runs/bench01
+python field_data.py pack runs/bench01 --labels ~/Downloads/labels-BENCH.json --out runs/bench01.zip
+python field_data.py audit runs/bench01.zip</pre>
+<p>将 BENCH 路径换成实际下载文件名。对 swap01、flow01、cal01 分别执行同样操作。没有时间标注时先去掉 --labels 打包，之后复核并改用新 ZIP 名称。备份后在目标机器再 audit。只将已复核且确实存在的目录传给 catalog。</p>
+<pre>python field_data.py catalog runs/bench01 runs/swap01 runs/flow01 runs/cal01 --out runs/session.csv</pre>
+<p>每个 episode 的 aligned.jsonl 包含关节反馈 state、原始目标 raw、限幅值 limited 与实际发送目标 action。单臂 6 维，双臂 12 维左后右。缺一侧命令时 action 为空，paired 只表示完整命令和图像对齐。实际到达位置要看后续反馈。记录采用主机时钟，不能证明曝光级同步。</p>
+<p>Stack 和 Swap 可查看 planner.json 的视觉残差、修正与转移信息。manifest.json 汇总已审真机成绩，分母为成功加失败，待审、作废和异常另列。样本完整和动作发送均不代表任务成功。保留配置、机位测量、证据和全部失败轮次。受许可限制的数据仅在允许范围内存储。</p>
+<label><input type="checkbox"> 已核对实际 Run 次数和任务，ZIP 已校验，实测文件、日志和结果按课程要求备份。</label></section>
+<section id="fault"><h2>10　异常处理</h2>
+<ul><li><b>旧 URDF 或 stale wrist_from_tip</b>　确认 U 指向修正版。删除配置副本中的过期覆盖值，重新 setup 并重测独立点。</li>
+<li><b>相机超时或画面颠倒</b>　先结束试验，关闭重复占用的程序，核对设备角色、原图、内参与安装。不要叠加未经验证的镜像。</li>
+<li><b>姿态高度、量程或 ID 不符</b>　核对真实从臂标定 ID、归一化量程、方向和零偏。检查米与毫米、弧度与角度。禁止以仿真配置替代实测文件。</li>
+<li><b>Stack 拒抓或不释放</b>　查 planner.json 中的 no_pair、unreliable、stale_plan，核对红块边缘、腕图可见性、夹爪带宽和支撑状态。基线对照可用 --no-visual-feedback --no-placement-feedback 重新 setup，单独标注条件。</li>
+<li><b>Swap 停在 clear_failed、view_disagreement、unverified</b>　分别核对停放关节和开度、腕部定位与基座坐标、暂存点可见性。保留失败轮次，下一次从新场景重新开始。腕部无拟合时算法可能沿用前视目标，需检查 transfers 或 events 里有无 wrist_delta_mm。</li>
+<li><b>控制台运行结束但没有结果</b>　检查是否只执行了 Check，检查输出批次、录像权限、空间、官方日志和异常列表。不要用复制帧或补造命令凑数。若现场实际控制台版本发生变化，先重新验证适配器和时间限制。</li></ul>
+<p><a href="#start">回到准备步骤</a>　·　<a href="../v2_lab.py">部署入口</a>　·　<a href="../field_data.py">现场记录</a>　·　<a href="../policy_v2.py">统一策略</a></p></section></div></main>
+<script>
+const boxes=[...document.querySelectorAll('input[type=checkbox]')],meter=document.querySelector('progress');
+function tally(){meter.max=boxes.length;meter.value=boxes.filter(e=>e.checked).length;document.querySelector('#count').textContent='已核对 '+meter.value+' / '+meter.max}
+boxes.forEach(e=>e.onchange=tally);tally();
+for(const pre of document.querySelectorAll('pre')){
+ const text=pre.textContent,b=document.createElement('button');b.className='copy';b.textContent='复制';
+ b.onclick=async()=>{try{await navigator.clipboard.writeText(text);b.textContent='已复制'}catch{const r=document.createRange();r.selectNodeContents(pre.lastChild);const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='请手动复制'}};
+ pre.prepend(b)
+}
+</script></body></html>

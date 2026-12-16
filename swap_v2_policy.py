@@ -59,11 +59,11 @@ class DummyPolicy:
                 raise ValueError("Invalid arm encoder scale")
             self.scales[side] = scale
 
-    def _configure(self):
+    def _configure(self, *, calibration=None, urdf=None):
         cfg = os.environ.get("SWAP_CALIBRATION")
-        if not cfg:
+        if calibration is None and not cfg:
             raise RuntimeError("SWAP_CALIBRATION must name the measured rig JSON")
-        self.cfg = c = json.loads(Path(cfg).read_text(encoding="utf-8"))
+        self.cfg = c = calibration if calibration is not None else json.loads(Path(cfg).read_text(encoding="utf-8"))
         self.jaws = c["jaws"]
         if c.get("fixture_only") and os.getenv("SWAP_OFFLINE_FIXTURE") != "1":
             raise RuntimeError("Synthetic camera configuration is for the offline check only")
@@ -79,15 +79,31 @@ class DummyPolicy:
                 bounds[i,:5,0] = np.maximum(bounds[i,:5,0], -span)
                 bounds[i,:5,1] = np.minimum(bounds[i,:5,1], span)
         self.bounds = bounds
-        qlim = np.deg2rad(bounds.reshape(12,2))
+        arms = c.get("arms", {})
+        self.zero = np.stack([matrix(arms.get(s, {}).get("joint_zero_deg", [0]*5), (5,)) for s in SIDES])
+        self.sign = np.stack([matrix(arms.get(s, {}).get("joint_sign", [1]*5), (5,)) for s in SIDES])
+        if not np.isin(self.sign, [-1, 1]).all():
+            raise ValueError("Invalid Swap joint direction")
+        model = bounds.copy()
+        model[:,:5] = np.sort((bounds[:,:5]-self.zero[:,:,None])*self.sign[:,:,None],axis=2)
+        qlim = np.deg2rad(model.reshape(12,2))
         origins = {s:matrix(c["origins_m"][s], (3,)) for s in SIDES}
         if any(abs(p[2]) > 1e-6 for p in origins.values()):
             raise ValueError("This policy requires both arm bases on the table plane")
         self.controller = SwapV2(
-            os.getenv("SWAP_URDF", COURSE_URDF), *qlim.T, c["front_K"], c["front_from_table"],
+            urdf or os.getenv("SWAP_URDF", COURSE_URDF), *qlim.T, c["front_K"], c["front_from_table"],
             origins, wrists=c["wrists"], heading=dict(zip(SIDES, matrix(c["heading_rad"], (2,)))),
             distortion=c.get("front_dist"), buffer=matrix(c["buffer_xy_m"], (2,)))
-        folder = os.getenv("SWAP_LOG_DIR")
+        if calibration is not None:
+            from track1.arm_spec import SWAP_PARK
+            reset = matrix(c["reset_deg_pct"],(2,6))
+            if np.any(reset < bounds[:,:,0]) or np.any(reset > bounds[:,:,1]):
+                raise ValueError("Invalid Swap reset")
+            for s,arm in self.controller.arms.items():
+                park = SWAP_PARK[self.controller.slices[s]][:5]
+                if np.any(arm.lower >= arm.upper) or np.any(park < arm.lower) or np.any(park > arm.upper):
+                    raise ValueError(f"Unreachable Swap park for {s}")
+        folder = os.getenv("SWAP_LOG_DIR") if calibration is None else None
         if folder:
             Path(folder).mkdir(exist_ok=True, parents=True)
             self.log_path = Path(folder) / f"swap-{time.time_ns()}.jsonl"
@@ -120,7 +136,7 @@ class DummyPolicy:
         if np.any(native < self.bounds[:,:,0]-.01) or np.any(native > self.bounds[:,:,1]+.01):
             raise ValueError("Joint reading outside configured limits")
         self.measured = native.copy()
-        self.q = np.deg2rad(native).reshape(-1)
+        self.q = np.deg2rad(np.c_[(native[:,:5]-self.zero)*self.sign, native[:,5]]).reshape(-1)
         for i, side in enumerate(SIDES):
             jaw = native[i,5]
             lo, hi = self.jaws[side]["band"]
@@ -147,7 +163,7 @@ class DummyPolicy:
                 q = wp.target.reshape(2,6)[i]
                 jaw_key = ("park" if q[5] > .9 else "close" if q[5] == 0
                            else "approach" if q[5] < .63 else "release")
-                self.goal = np.r_[np.rad2deg(q[:5]), self.jaws[side][jaw_key]]
+                self.goal = np.r_[np.rad2deg(q[:5])*self.sign[i]+self.zero[i], self.jaws[side][jaw_key]]
                 if (np.any(self.goal < self.bounds[i,:,0]-.001)
                         or np.any(self.goal > self.bounds[i,:,1]+.001)):
                     raise ValueError("Waypoint exceeds calibrated limits")

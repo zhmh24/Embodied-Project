@@ -1,0 +1,26 @@
+﻿<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SO-101 · 哪些误差值得随机化？</title>
+<style>
+*{box-sizing:border-box}body{margin:30px auto;padding:0 5%;max-width:1060px;color:#16334a;background:#f7f8f8;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}h1,h2{line-height:1.35}a{color:#006968}header,section{margin:22px 0;padding:clamp(16px,3vw,30px);background:white;border-radius:12px}header{background:#143649;color:#eef6fa}header b{color:#98f0c6}h2{margin-top:0}small{font-size:14px}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}td,th{padding:8px;border-bottom:1px solid #dce6e6;font-variant-numeric:tabular-nums}.wide{overflow:auto}th{background:#eaf6f3}meter{width:100px;vertical-align:middle;margin-right:8px}aside{padding:13px;background:#fff1da;border-left:3px solid #d68639}li{margin:8px 0}code{font-size:14px}
+</style>
+<header><small>SO-101　/　2026.12.15　/　离线诊断</small>
+<h1>哪些误差值得随机化？</h1>
+<p><b>优先测试颜色偏差、相机之间的相对标定误差和反馈延迟。</b> 当前策略以几何定位、规则和逆运动学为主。域随机化可用于检验固定策略，发现薄弱环节后再做针对性修改，并用新的起点验证。</p></header>
+<section><h2>Lift 能找到红块，位置还会变吗？</h2>
+<p>用助教提供的一段实拍录像的前 41 帧。每次只更改一个条件，在去畸变前处理 RGB，然后调用当前的 <code>_lift_center</code>。每帧与同一帧原图的输出比较，单位均为桌面毫米。P95 只统计定位器接受的帧，另列拒识数。2 mm 是本页观察尾部偏移的参考值。</p>
+<div class="wide"><table><thead><tr><th>图像扰动</th><th>拒识 / 41</th><th>中位数</th><th>位置变化 P95</th><th>超过 2 mm</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>红通道单独降低 10% 时，全部 41 帧都能输出坐标，但其中 8 帧移动超过 2 mm，最大为 4.06 mm。RGB 等比例降低 15% 时没有一帧变化超过 2 mm。红色分割使用通道比值，单通道增益会改变边缘像素能否进入红色掩膜。模糊也可能滤掉干扰，变化不必随模糊强度单调增加。</p>
+<aside>原图输出也可能有偏差。这里没有真实三维标签，无法判定哪一个位置更准。41 帧相邻且用于过往调试，8 个条件的 328 条记录仅用于筛查。无机械臂动作或真机任务评分。</aside>
+<p><a href="../runs/robustness-1215/frames.csv">逐帧数据</a> · <a href="../runs/robustness-1215/probe.py">离线复现脚本</a> · <a href="../track1/front_cube.py">颜色定位代码</a></p>
+<details><summary>复现本机结果</summary><p>基于 085d588 加未提交的 V2 工作区，Python 3.12.10 与 <a href="../requirements-v2-demo.txt">本地依赖</a>。从根目录运行 <code>&amp; .\.venv\Scripts\python.exe -B runs/robustness-1215/probe.py</code>。脚本检查视频哈希，沿用已有录像标定和校正内参。无随机种子或权重，输出覆盖该目录内 frames.csv，文件位于本地忽略目录。</p></details></section>
+<section><h2>团队已经测到了什么？</h2>
+<ul><li><a href="stack-calibration/camera.csv">早期 Stack 对照</a>中，前视图水平偏移 4 px，校正关闭与开启分别为 0/100 和 99/100。该实验没有扰动腕相机。</li>
+<li><a href="2026-12-15-v2-results.csv">本地 V2 实验</a>给前视外参单独增加 5 mm 偏差，Stack 从 0/5 恢复到 5/5。与前面的像素实验使用不同版本和起点。</li>
+<li><a href="2026-12-15-digits.md">早期 Access 曝光实验</a>在 40 张开发图的 837 个水平积木中，原图定位正确 659 个，调暗 15% 后剩 38 个，补偿后达到 662 个。前视曝光补偿沿用到 Digits / Flow，目标亮度 208 来自仿真。实际腕图及当前 Flow 整题完成率需要另测。</li>
+<li><a href="2026-12-15-flow.md">Flow 历史记录</a>出现过 Z 的背面被误读为 6 的情况。在连续问答中，错误记忆可能影响后续题目。应分开报告未读出和错误写入。</li></ul></section>
+<section><h2>下一轮怎么设计</h2>
+<ol><li>取未用于调参的新起点，固定策略与任务预算。先逐项扫参，随后用独立的扰动种子做组合测试。对同一个初始场景和扰动分别运行现有与改进策略，保留失败、超时和拒识。</li>
+<li>相机外参、关节偏置、摩擦在每轮开始时采样一次。曝光可缓慢变化，时间错位与短时丢帧从时序记录模拟。分别测试整台相机移动后重新标定，以及相机与策略参数不一致两种场景。</li>
+<li>起步可用每通道增益 0.9–1.1、前视和腕部各自偏差、反馈延迟 0–2 步等假设。待取得真实机位数据，再用实测分布替换。先测固定策略，之后只在开发集改参数。</li>
+<li>每组列出总尝试、成功数和失败阶段，再分任务看 Lift 夹持与净空、Stack 中心偏差和撤回率、Sort 双块入区、Flow 正确配对与整组三题完成率。分母较小时报告计数，保留独立真机评测。</li></ol></section>
+<script>for (const [name,bad,med,p95,over] of [['原图',0,0,0,0],['RGB × 0.85',0,0,.494,0],['RGB × 0.70',0,0,.886,0],['RGB × 1.15',0,0,.695,0],['模糊 σ 1.2 px',0,.704,1.632,2],['模糊 σ 2 px',0,.920,1.436,0],['红通道 × 0.90',0,1.101,2.699,8],['红通道 × 1.10',2,1.226,1.724,0]]){let r=document.getElementById('rows').insertRow();for(const x of [name,bad,med.toFixed(3),p95.toFixed(3),over])r.insertCell().textContent=x;let bar=document.createElement('meter');bar.max=3;bar.value=p95;r.cells[3].prepend(bar)}</script></html>

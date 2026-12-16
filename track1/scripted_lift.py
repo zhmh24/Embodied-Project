@@ -16,19 +16,22 @@ class Waypoint:
 
 
 class ArmPlanner:
-    def __init__(self, urdf, low, high):
-        import sapien
-        from track1.lift import load_so101
+    def __init__(self, urdf, low, high, *, kinematics=None):
+        self.urdf_fk = kinematics
+        if kinematics is None:
+            import sapien
+            from track1.lift import load_so101
 
-        # A second robot computes FK from candidate angles without touching the
-        # benchmark scene or relying on a system Pinocchio installation.
-        self.kinematics = sapien.Scene([sapien.physx.PhysxCpuSystem()])
-        self.model = load_so101(self.kinematics, urdf, visuals=False)
-        self.tip = next(link for link in self.model.links if link.name == "gripper_frame_link")
+            # Simulated FK uses a second robot without moving the benchmark scene.
+            self.kinematics = sapien.Scene([sapien.physx.PhysxCpuSystem()])
+            self.model = load_so101(self.kinematics, urdf, visuals=False)
+            self.tip = next(link for link in self.model.links if link.name == "gripper_frame_link")
         self.lower = low[:5].astype(float)
         self.upper = high[:5].astype(float)
 
     def _tip_transform(self, angles):
+        if self.urdf_fk is not None:
+            return self.urdf_fk.transform(angles)
         self.model.set_qpos(np.r_[angles, HOME[-1]])
         return self.tip.entity_pose.to_transformation_matrix()
 

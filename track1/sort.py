@@ -4,10 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from track1.arm_spec import SORT_TARGETS
 from track1.lift import CUBE_HALF, GRIPPER_LINKS, MIDDLE_REGION_WIDTH_M, REGION_BAND_M, LiftConfig, TabletopEnv
-
-
-SORT_TARGETS = {"green": "left", "red": "right"}
 
 
 @dataclass(frozen=True)

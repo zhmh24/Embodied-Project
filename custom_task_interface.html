@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Flow · 自定义任务接口设计</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px 5%;max-width:1130px;background:#f8f6f1;color:#142f39;font:16px/1.78 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}h1{line-height:1.25;font-size:clamp(28px,4vw,46px);margin:.85em 0 .4em}h2{line-height:1.4;margin-top:1.5em}a{color:#056760;text-underline-offset:4px}
+section{background:#10323b;color:#e3f6f6;padding:clamp(16px,3vw,32px);border-radius:14px;margin:24px 0}section a,section b{color:#81f1c0}.word{font:700 clamp(30px,5vw,54px) Consolas,monospace;letter-spacing:.07em}
+button{cursor:pointer;color:white;background:#144651;border:1px solid #82bead;border-radius:8px;padding:9px 16px;font:inherit}button:first-child{color:#12332b;background:#99f2c8}button:disabled{opacity:.58;cursor:default}
+code,pre{font:15px/1.6 Consolas,monospace}pre{white-space:pre-wrap;background:#09222b;color:#daede2;border-radius:9px;padding:14px}section pre{min-height:86px}article{padding:14px 22px;border-left:4px solid #cb752d;background:#fff0da}
+li{margin:10px 0}#pairs span{display:inline-block;margin:3px;padding:2px 8px;background:#234b55;color:#b0c6ca;border-radius:5px}#pairs span.on{color:#13352e;background:#a2f6cd}
+table{border-collapse:collapse;width:100%}td,th{padding:11px 9px;border-bottom:1px solid #b9cecd;vertical-align:top;text-align:left}th{background:#e4efeb}td:first-child{min-width:90px}footer{margin:30px 0}
+</style>
+<header><b>SO-101　 /　自定义任务　 /　接口设计草案</b><nav><a href="v2_interface.html">基准接口</a><a href="track1/arithmetic/SIM2REAL.md">团队迁移记录</a></nav></header>
+<h1>同一堆积木，连续回答三道题</h1>
+<p>以团队的双臂四位数字检索 Flow 为例。输入一次只给一个单词，策略从相机读取字母和背面数字并保留记忆。动作与答案分开发送。以下名称为项目设计建议，助教尚未提供自定义任务运行接口。</p>
+<section><div class="row"><b>离线记录回放　/　起点 3245</b><span id="status"></span></div>
+<div class="row"><span class="word" id="word"></span><span class="word" id="answer"></span></div>
+<div id="pairs"></div><p id="note"></p><pre id="payload"></pre>
+<nav><button id="next">读入第一题结束时的记忆</button><button id="reset">重置这一堆</button></nav>
+<p>本页使用<a href="runs/team/flow-3245/metrics.json">仿真日志</a>中第一题结束时的 12 条观察记忆。后两题从该记忆拼出答案。页面只演示消息顺序，不运行识别算法、不连接设备。<a href="runs/team/flow-3245/overview-30s.mp4">看加速录像</a></p></section>
+<h2>为什么不能直接套用 Sort？</h2>
+<table><tr><th>环节</th><th>助教 V2 的 Sort</th><th>团队的 Flow</th></tr>
+<tr><td>题目</td><td>固定的分类提示语</td><td>同一场景依次接收 3 个单词，每题独立编号</td></tr>
+<tr><td>控制</td><td>控制台把一帧交给 get_action，再执行返回的目标</td><td>现有 solve 主动调用 step 与 cameras，等待反馈后继续规划</td></tr>
+<tr><td>返回值</td><td>12 维目标或按时间排列的多步目标</td><td>运动时返回左右臂目标，能作答时单独提交四位字符串与所依据的配对</td></tr>
+<tr><td>时限</td><td>单次运行 45 秒</td><td>仿真共用 16,000 步，30 Hz 下约 533 秒。3245 号实际推进 10,094 步，约 336.47 秒，含初始沉降。真机时限待确认</td></tr>
+<tr><td>判定</td><td>检查红绿块位置</td><td>判题端核对相关字母的配对和四位答案。一次答错或超时即结束，整堆三题全对才算完成</td></tr></table>
+<h2>建议分成两部分实现</h2>
+<p><b>任务管理器</b> 负责一堆积木的生命周期、当前题、共享计时、提交与评测。真实映射表和后续题目留在判题端。题目改变时保留控制器的观察记忆；换一堆时重新初始化。以下为建议协议。</p>
+<pre>start_session(session_id, measured_profile, budget)
+set_question(question_id, word)
+step(observation) → Action | Answer | Abort
+accept_result(question_id, accepted)
+end_session(reason)</pre>
+<p><b>双臂适配器</b> 负责三路图像、采集时间与关节状态，复用 V2 的归一化、关节方向、零点、夹爪映射及记录模块。原始控制器需要左六维接右六维的模型弧度值。动作回传时逐臂逆转换，区分期望指令和后续测量。只有 Action 会交给机器人执行端。Answer 只交给判题端，Abort 交给运行管理器。</p>
+<p>建议把现有的同步运动循环改成可暂停的分阶段控制，或者在独立运行器中保留 step 回调。每一步必须从下一次有效反馈继续，避免在单个 get_action 调用中等待尚未执行的动作。提交后等待对应编号的回执，不重复提交。答题期间的设备状态由现场运行器管理，不能把答案或全零向量当作关节目标。</p>
+<article>若只获准使用原版 V2 且不能扩展出题、提交或时限，先保留完整仿真评测。向助教确认是否允许独立运行程序、单独的答案通道和自定义时限。不能把普通 Sort 的成绩当作自定义任务成绩。</article>
+<h2>迁移前的验证顺序</h2>
+<ol><li>在仿真里把原有程序与新接口放到相同起点，对照题目、答案、记忆、控制步数和失败原因。3245 检查零新增动作答题，3286 检查探索预算耗尽时不会猜答案。</li>
+<li>使用真实印刷块的三路同步录像和关节读数做只读测试，统计正确、误认与拒识。验证 6/9 的朝向，以及堆叠在 30、60、90 mm 高度时的投影。普通 Sort 录像只有纯色方块。</li>
+<li>现场验证前保持动作输出断开。仿真中的推拨、边缘恢复和缩短移动路径尚未完成实机验证。任何简化实验单独记录条件和成功口径。</li></ol>
+<p>如果最后选择的是实体摆放版本，完成信号改为请求检查桌面的实际摆放，不能用数字字符串替代摆放成功。单臂拼字则只需右臂与两路 RGB，并定义单词和排列验收规则。</p>
+<footer><a href="track1/arithmetic/session.py">会话循环</a> · <a href="track1/arithmetic/session_policy.py">控制与记忆</a> · <a href="track1/arithmetic/session_env.py">判题</a> · <a href="track1/arithmetic/digit_policy.py">数字作答</a> · <a href="runs/team/flow/metrics.json">失败记录</a></footer>
+<script>
+const historyData={"questions": [{"word": "BEAT", "ticks": 9974}, {"word": "DEBT", "ticks": 0}, {"word": "DEAF", "ticks": 0}], "memory": {"T": "3", "U": "4", "D": "3", "K": ">", "O": "0", "B": "1", "J": "9", "A": "0", "F": "5", "I": "8", "X": "7", "E": "4"}};
+const el=id=>document.getElementById(id);
+let index=0,mem={};
+function view(){
+ let i=Math.max(0,index-1),q=historyData.questions[i],word=q.word;
+ mem=index?historyData.memory:{};
+ const pairs=Object.fromEntries([...word].map(k=>[k,mem[k]]));
+ const answer=index?[...word].map(k=>mem[k]).join(''):'';
+ el('word').textContent=word;el('answer').textContent=answer||'· · · ·';
+ el('status').textContent='第 '+(i+1)+' 题　/　共享记忆 '+Object.keys(mem).length+' 条';
+ el('pairs').replaceChildren();
+ for(const [k,v] of Object.entries(mem)){const s=document.createElement('span');s.textContent=k+' → '+v;s.className=word.includes(k)?'on':'';el('pairs').appendChild(s)}
+ el('note').textContent=index?'本题新增 '+q.ticks+' 个仿真步。'+(i?'用已观察到的配对直接回答，计算和通信仍需现实时间。':'第一题探索时也读到了其他字母。亮色表示这道题用到的配对。'):'场景初始化用了 120 步。现在只收到第一题，还没有观察记忆。';
+ el('payload').textContent=JSON.stringify(index?{type:'answer',session_id:'demo-3245',question_id:i+1,answer,pairs}:{type:'question',session_id:'demo-3245',question_id:1,word});
+ el('next').disabled=index===3;el('next').textContent=['读入第一题结束时的记忆','回放通过回执并接收第二题','回放通过回执并接收第三题','记录结束 · 3/3'][index]
+}
+el('next').onclick=()=>{index++;view()};el('reset').onclick=()=>{index=0;view()};view()
+</script></html>

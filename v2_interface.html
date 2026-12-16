@@ -1,0 +1,69 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101 · 一次 get_action 调用</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ef;color:#192c38;font:16px/1.78 system-ui,"Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+main,header,footer{max-width:1110px;margin:auto;padding:0 4%}header,footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-block:24px}
+nav{display:flex;gap:16px;flex-wrap:wrap}h1,h2,p{margin:0 0 .75em}h1{font-size:clamp(30px,4.6vw,50px);letter-spacing:-.03em;line-height:1.2;margin-top:14px}h2{font-size:26px;line-height:1.4}h3{margin:0 0 8px}section{padding:30px 0;border-top:1px solid #c6cec9}a,small{color:#08605c;text-underline-offset:4px}small{font:600 14px/1.55 Consolas,monospace}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-block:16px}.grid>*{min-width:0}article{background:white;padding:22px;border-radius:12px}article p:last-child{margin-bottom:0}
+button{border:1px solid #457062;border-radius:6px;color:#194238;background:transparent;padding:7px 22px;cursor:pointer;font:600 17px system-ui}button[aria-pressed=true]{background:#12554f;color:white}
+.code{background:#112737;color:#edf6fb;border-radius:12px;padding:20px}code,pre{font:15px/1.65 Consolas,monospace}pre{margin:5px 0;overflow-wrap:anywhere;white-space:pre-wrap}.code small,.code a{color:#86e7cd}
+h3.bad{color:#98412f}.good{color:#12655d}.scroll{overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;border-bottom:1px solid #ced7d6;padding:10px 12px;vertical-align:top}th{background:#dfeae5}td:first-child{white-space:nowrap}
+ol{padding-left:24px}li{margin-bottom:14px}aside{border-left:4px solid #d58840;padding:14px 18px;background:#fff2df}summary{cursor:pointer;font-weight:650}details{margin:16px 0}
+@media(max-width:760px){.grid{grid-template-columns:1fr}button{padding:7px 16px}.scroll table{min-width:620px}article{padding:16px}}
+</style></head><body>
+<header><b>SO–101　/　接口对照</b><nav><a href="#test">同帧测试</a><a href="#read">读代码</a><a href="sim2real_methods.html">算法原理</a></nav></header>
+<main>
+<section><small>CONSOLE V2　 /　 085d588 与本地工作区</small>
+<h1>控制台已经支持三个任务，<br>策略文件还要做什么？</h1>
+<p>助教控制台负责选任务、读取设备、调用 Python 文件和发送命令。学生的策略文件负责根据这次观测算出下一步。选中 Sort 只会让控制台请求 12 个关节目标，计算左右臂分别怎么动仍由策略完成。</p>
+<div class="code"><pre>助教的 robot_console.py　　获取 observation，负责实际下发
+  ↓
+助教的 PolicyFileAdapter　　整理字段，调用学生策略，检查输出形状
+  ↓
+本地的 policy_v2.py　　　　校验标定，按 prompt 选控制器
+  ├─ Lift  → GeometryPolicy → FrontPolicy
+  ├─ Stack → StackPolicy    → ConsoleStack
+  └─ Sort  → GeometryPolicy → CameraSort
+  ↓
+返回 float32 绝对位置目标　　控制台再限幅，交给仿真或设备</pre></div>
+</section>
+<section id="test"><h2>换个任务，看看同一份输入落到哪里</h2>
+<p>下面是已完成的离线对照。用 Git 版本 085d588 的原始 Stack 入口和当前统一入口，分别加载官方 V2 适配器。每个任务用 162 号起点重新渲染首帧，关节状态取该任务保存的首步记录。点击按钮可切换任务。</p>
+<nav id="tabs"><button>Lift</button><button>Stack</button><button>Sort</button></nav>
+<div class="grid" aria-live="polite"><article><small>原仓库　/　stack_v2_policy.py</small><h3 id="before"></h3><p id="why"></p></article><article><small>本地　/　policy_v2.py</small><h3 class="good" id="after"></h3><p id="route"></p></article></div>
+<div class="code"><small>观测摘要与首步返回值　/　数值显示四位小数</small><pre id="sample"></pre><a id="source">查看该任务原始轨迹</a></div>
+<p id="note"></p>
+<aside>从适配器取得的首个向量均与对应的现有仿真日志一致。Stack 新旧输出最大绝对差为 0。此对照只检查首个动作与接口兼容性，无法推断整段动作相同或真机成功率提高。</aside></section>
+<section><h2>“原来的接口”分为哪几种？</h2>
+<div class="scroll"><table><tr><th>入口</th><th>谁来调用</th><th>输入和输出约定</th></tr>
+<tr><td>原仿真评测器</td><td>评测脚本调用规划器和 <code>env.step</code></td><td>仿真观测用 <code>image</code>。单臂用 <code>right_arm</code>，双臂用 <code>arm</code> 存 12 维。六个关节目标都用弧度，包括夹爪。</td></tr>
+<tr><td>团队 Stack V2</td><td>助教加载 <code>stack_v2_policy.py</code></td><td>只接受单右臂 Stack。支持 V2 归一化、腕部复核和夹爪统计，有独立的 Stack 记录工具。</td></tr>
+<tr><td>本地旧角度版</td><td>旧控制台加载 <code>dummy_eval.py</code></td><td>本地较早已有三项几何策略。前五轴用度，夹爪用百分比。它不在原仓库 085d588 中，不能直接用于默认归一化模式。</td></tr>
+<tr><td>本地统一 V2</td><td>助教加载 <code>policy_v2.py</code></td><td>每只臂前五轴为 −100 至 100，夹爪为 0 至 100%。按任务返回 6 或 12 维的一步绝对目标。</td></tr>
+</table></div>
+<p>有一个容易混淆的字段。官方适配器额外提供的 <code>state["arm"]</code> 只是右臂的别名。双臂仿真的同名字段却包含两臂。因此统一策略按 <code>left_arm</code> 和 <code>right_arm</code> 明确取值，内部需要时再拼接。</p></section>
+<section id="read"><h2>顺着一次调用读 policy_v2.py</h2>
+<ol>
+<li><b>第 61–82 行，开始新一轮。</b> 助教加载器按任务构造 <code>DummyPolicyConfig</code> 和 <code>DummyPolicy</code>。<code>reset()</code> 清空上一轮控制器、标定比例、阶段和计数。随后用 <code>enable_normalized()</code> 指示单位。单臂模式无法区分 Lift 与 Stack，实际分派要等提示语到达。</li>
+<li><b>第 134–139 行，识别任务。</b> <code>_predict()</code> 对提示语去空格、转小写，查 <code>TASKS</code> 字典。首次调用才执行 <code>configure(task)</code>。中途换任务会报错，下一轮要重新 reset。不是多个任务同时运行，也不做自由文本推理。</li>
+<li><b>第 84–120 行，检查硬件配置。</b> 读取 <code>TRACK1_V2_PROFILE</code>，检查离线或实测配置、启用的任务、单双臂模式、每臂转换比例。集成启动器的记录器可核对官方事件中的任务与校准 ID。Lift 没有比例回调，使用 setup 保存的右臂跨度，无法通过该回调再次核对实时跨度。</li>
+<li><b>第 121–132 行，复用两套代码。</b> Stack 使用团队控制器并传入统一配置及 URDF。Lift 和 Sort 由 <code>geometry_profile()</code> 整理前视相机参数、机械臂参数与布局，交给旧角度控制器。控制器跨帧保留阶段进度。</li>
+<li><b>第 140–168 行，换算与规划。</b> 先检查每臂 6 个值，实机首帧还通过正运动学检查关节限位和夹爪参考点高度。Lift 和 Sort 先换成度，内部用零点、方向换成弧度规划，输出度再转回归一化。Stack 直接接收原归一化输入，自己处理换算和夹爪百分比。调用内部 <code>_predict</code> 避免内外层重复记一次动作。</li>
+<li><b>第 169–191 行，返回与记录。</b> 检查有限值、归一化区间与角度范围，返回 float32。记录器可保存观测、策略目标和推理用时。实际下发看官方 <code>command_sent</code>，是否到位要再看后续反馈。策略文件本身不打开串口。</li></ol>
+<div class="grid"><article><h3>为什么合成一个入口？</h3><p>只跑 Stack 可以保留队友的独立文件。三个单独的策略文件也能满足相应任务。这里选择共用入口，主要为了共用同一机位配置、单位校验、评测和日志，并让三项任务都通过相同的官方加载器测试。</p></article>
+<article><h3>它还有哪些限制？</h3><p>增加了对两个控制器内部方法的依赖。队友修改 <code>_predict</code> 或 <code>_configure</code> 时要同步测试。初始参考点高度检查不能覆盖整臂或复位路径。现场机位仍需标定，真机尚未运行。</p></article></div>
+<p><a href="policy_v2.py">统一策略</a> · <a href="v2_lab.py">启动器</a> · <a href="track1/console_policy.py">几何策略</a> · <a href="stack_v2_policy.py">当前 Stack 入口</a> · <a href="runs/course-v2/robot_console/scripts/policy_adapter.py">助教加载器</a> · <a href="runs/course-v2/robot_console/scripts/robot_console.py">助教控制台</a> · <a href="tests/test_v2.py">集成测试</a></p>
+</section></main><footer>离线接口对照　·　2026.12.15<a href="sim2real_v2.html">查看完整工作流</a></footer>
+<script>
+const frames=[{"prompt": "lift the cube", "phase": "approach", "state": {"right_arm": [-0.00014247078797779977, -25.134801864624023, 32.4213981628418, 30.154342651367188, -8.610004442743957e-05, 57.21358108520508]}, "target": [[2.5477054119110107, -24.132308959960938, 29.494861602783203, 32.89274215698242, 1.591463327407837, 55.208229064941406]]}, {"prompt": "stack the red cube on the green cube", "phase": "approach", "state": {"right_arm": [-0.00014247078797779977, -25.134801864624023, 32.4213981628418, 30.154342651367188, -8.610004442743957e-05, 57.21358108520508]}, "target": [[2.5477054119110107, -27.946447372436523, 30.07183074951172, 32.89274215698242, 1.591463327407837, 55.71358108520508]]}, {"prompt": "sort the cubes by color", "phase": "right_approach", "state": {"left_arm": [-0.00014240981545299292, -24.59369468688965, 32.61175537109375, 31.57382583618164, -8.596962288720533e-05, 57.25288772583008], "right_arm": [-0.00014246506907511503, -25.13479995727539, 32.42138671875, 30.15433120727539, -8.596959378337488e-05, 57.25288772583008]}, "target": [[-0.00014240981545299292, -24.59369468688965, 32.61175537109375, 31.57382583618164, -8.596963016316295e-05, 57.25288772583008], [-2.547990322113037, -22.323152542114258, 29.494850158691406, 32.892730712890625, -1.5916354656219482, 55.247535705566406]]}];
+const notes=[
+['未收到转换比例','Lift 运行时官方 V2 跳过比例回调，原 Stack 入口先因 scale 为空停止。即使补上比例，任务提示语也不符合它的要求。','从右臂保存的 encoder_spans 得到每轴比例。复用几何控制器，第一阶段为 approach。','第一轴首步目标 2.5477 对应这个虚拟关节约 2.865°。另一轴的比例可以不同。'],
+['返回 6 维','单臂、Stack 提示语、右臂比例都满足。与本地统一入口的首步六项完全相同。','把输入交给原 Stack 算法。腕部校正、夹爪反馈和放置逻辑来自团队。','这次在相同虚拟标定下复用团队控制器，统一入口没有给 Stack 重写抓取算法。'],
+['拒绝双臂配置','官方适配器在 reset 阶段指定 dual_arm。原入口只接受 single_arm，尚未读图就停止。','按左右臂各自的比例转换，调用 CameraSort，最后将左六项和右六项拼接。','首个阶段为 right_approach，左臂保持，右臂先动。左侧数值仍在返回向量的前六项。']];
+const el=id=>document.getElementById(id),buttons=Array.from(document.querySelectorAll('button'));
+const arr=v=>'['+v.map(x=>x.toFixed(4)).join(', ')+']';
+function select(i){buttons.forEach((b,n)=>b.setAttribute('aria-pressed',i===n));const f=frames[i],n=notes[i],keys=Object.keys(f.state),task=buttons[i].textContent.toLowerCase();
+el('before').textContent=n[0];el('before').className=i===1?'good':'bad';el('why').textContent=n[1];el('after').textContent='返回 '+6*keys.length+' 维 float32';el('route').textContent=n[2];el('note').textContent=n[3];
+el('sample').textContent=['prompt  '+f.prompt,'images  '+(i===2?'front, left_wrist, right_wrist':'front, wrist'),...keys.map(k=>'state.'+k+'  '+arr(f.state[k])),'phase   '+f.phase,'action  '+arr(f.target.flat())].join('\n');
+el('source').href='runs/v2-last-check/simulation/'+task+'/162/trajectory.json'}
+buttons.forEach((b,i)=>b.onclick=()=>select(i));select(2)
+</script></body></html>

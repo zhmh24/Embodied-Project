@@ -1,0 +1,33 @@
+{
+  "urdf": "../track1_details/track1_reference_scripts/assets/SO101/so101.urdf",
+  "front": {
+    "image_size": [640, 480],
+    "intrinsics": null,
+    "distortion": null,
+    "world_to_camera": null
+  },
+  "wrist": {
+    "image_size": [640, 480],
+    "intrinsics": null,
+    "distortion": null,
+    "wrist_from_tip": null
+  },
+  "arms": {
+    "right": {
+      "joint_zero_deg": null,
+      "joint_sign": null,
+      "gripper_percent": null,
+      "gripper_rad": null
+    },
+    "left": {
+      "joint_zero_deg": null,
+      "joint_sign": null,
+      "gripper_percent": null,
+      "gripper_rad": null
+    }
+  },
+  "sort": {
+    "origins_m": {"right": [0, 0, 0], "left": null},
+    "centers_m": {"right": null, "left": null}
+  }
+}

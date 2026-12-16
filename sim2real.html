@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>从仿真到课程机械臂 · SO-101 项目进度</title>
+<style>
+:root{color-scheme:light;--ink:#102e2d;--sub:#405f5c;--line:#bed1c8;--paper:#fafbf6;--green:#c9f1c8}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);font:16px/1.8 "Source Sans 3","Microsoft YaHei",sans-serif;color:var(--ink)}
+main,header>div{max-width:1040px;margin:auto;padding:0 28px}header{padding:52px 0 38px;background:#153c39;color:#f4faf3}
+.meta{font:14px/1.7 "IBM Plex Mono",Consolas,monospace;letter-spacing:.06em}h1{font:600 clamp(2.1rem,5vw,3.6rem)/1.2 "Microsoft YaHei",sans-serif;letter-spacing:-.04em;margin:.33em 0}
+header p{max-width:48em;margin-bottom:0;color:#e2eee4}h2{font-size:1.55rem;line-height:1.4;margin:0 0 18px}h3{font-size:1.05rem;margin:0}p{margin:.35em 0 .85em}a{color:#086357;text-underline-offset:3px}a:focus-visible{outline:2px solid currentColor}
+section{padding:34px 0;border-bottom:1px solid var(--line)}.cols{display:grid;grid-template-columns:1fr 1fr;gap:36px}.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line)}th{background:#e8efe8}
+.note{color:var(--sub);font-size:.92rem}.photos{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-top:18px}figure{margin:0}figure img{display:block;width:100%;height:auto;border-radius:4px}figcaption{font-size:.87rem;color:var(--sub)}
+.handoff{background:var(--green);border:0;padding:19px 23px;margin:20px 0 30px;border-radius:4px}code{font-family:"IBM Plex Mono",Consolas,monospace;font-size:.9em}footer{padding:24px 0 42px;color:var(--sub);font-size:.9rem}
+@media(max-width:700px){.cols,.photos{grid-template-columns:1fr;gap:15px}header{padding-top:32px}main,header>div{padding-inline:18px}th,td{padding:7px}.photos figure{max-width:500px}}
+</style>
+<header><div><div class="meta">SO-101 / TRACK 1 &nbsp; · &nbsp; 2026.12.14</div>
+<h1>从仿真到课程机械臂</h1>
+<p><a style="color:#adf4cc" href="sim2real_v2.html">新版 Normalized 三任务入口、实拍回放和上机指南 →</a>　此页保留旧角度接口的实验记录。</p>
+<p>三项桌面任务已有仿真环境和视觉基线。这次把视觉策略接进课程控制台，用实拍录像检查感知，用接触物理检查动作后果。下一项需要现场取得的证据，是机械臂在真实桌面上完成任务的视频与成功次数。</p></div></header>
+<main>
+<section><h2>团队已经完成了什么</h2>
+<div class="tablewrap"><table><thead><tr><th>任务</th><th>成功条件</th><th>脚本采集器</th><th>视觉策略</th></tr></thead><tbody>
+<tr><td>Lift · 单臂举起</td><td>右臂夹住红块，块底离桌至少 5 cm</td><td>20 / 20</td><td>20 / 20</td></tr>
+<tr><td>Stack · 单臂堆叠</td><td>红块置于绿块上，松手后稳定，中心偏差 ≤ 4 mm</td><td>20 / 20</td><td>15 / 20</td></tr>
+<tr><td>Sort · 双臂分类</td><td>绿色进入左外区，红色进入右外区，均稳定落桌</td><td>20 / 20</td><td>20 / 20</td></tr>
+</tbody></table></div>
+<p class="note">12 月 5 日同批仿真复验，种子 100–119。脚本可以读取方块的真实位姿；视觉策略通过相机图像、已知几何与关节读数估计位置。每个任务都可以重复复位、控制和自动评分。<a href="worklog/2026-12-05.md">原始运行记录</a></p>
+<div class="cols"><div><h3>Stack 后来又做了什么</h3><p>团队加入了抓取前的视觉校正、落座检测和松手后的检查。12 月 13 日 H20 上的实验版本在 500 个标准起点中成功 490 次，同组原版为 392 次。两块独立旋转 ±15° 时，更新版为 295/300。<a href="worklog/2026-12-13-stack-geometry.md">实验条件与失败样本</a></p></div>
+<div><h3>真实示教怎么用过</h3><p>已审计 250 条课程示教，共 67,343 帧。Stack 的 100 条真实录像用于分析抓取和放置时机，训练部分测得的松爪前停留中位数为 9 帧，即 0.30 秒。该时序已用于控制器；录像里的动作仍来自示教者。<a href="worklog/stack-calibration/real-data.md">真实录像分析</a></p></div></div></section>
+<section><h2>接上控制台以后，策略经过了哪些检验</h2>
+<p>原仿真发送弧度。课程控制台接收前五轴的角度和夹爪开度百分比，双臂按左、右排列。新入口按任务提示选择控制器，用标定值转换关节、矫正镜头畸变，并根据实测关节是否到位来推进动作。Stack 只有 13 秒，Sort 只有 12 秒。<a href="dummy_eval.py">提交入口</a></p>
+<h3>真实 Lift 录像 · 检查相机和接口</h3>
+<p>从随包双视角录像的第一帧标记桌面胶带角点，用 8 点拟合前相机位姿，在另外 7 点上得到 2.52 像素均方根误差。修正视野并允许方块旋转后，策略能找到靠近画面边缘的红块。整段 191 帧中，它依次接近、下降、闭爪；虚拟夹爪完全闭合后，策略识别为空夹并保持。课程原版控制台也通过了 Lift 虚拟就绪检查。<a href="worklog/sim2real/console-check.json">逐阶段记录</a></p>
+<h3>接触物理闭环 · 检查新接口发出的动作</h3>
+<p>固定策略后，三个任务分别用种子 130–134 跑了 5 次。每一步都把仿真图像和关节反馈送入课程加载器，再把返回的控制目标施加到仿真机械臂。评分使用原有接触和稳定条件。</p>
+<div class="tablewrap"><table><thead><tr><th>任务</th><th>控制步预算</th><th>本次闭环通过</th><th>末帧与失败原因</th></tr></thead><tbody>
+<tr><td>Lift</td><td>200 步</td><td><strong>5 / 5</strong></td><td>块底离桌 8.45–10.19 cm</td></tr>
+<tr><td>Stack</td><td>390 步</td><td><strong>5 / 5</strong></td><td>稳定后两块中心偏差 0.20–1.03 mm</td></tr>
+<tr><td>Sort</td><td>360 步</td><td><strong>3 / 5</strong></td><td>130 仍夹着绿块，131 的绿块松爪后尚未稳定</td></tr>
+</tbody></table></div>
+<p class="note">这里使用仿真相机、仿真初始姿态和虚拟关节标定。按 30 Hz 计入本机策略耗时后，三项通过数相同。实际串口和相机延迟待测。Lift 的 200 步取自本地环境，随包控制台的 Lift 需手动停止。</p>
+<div class="photos">
+<figure><a href="worklog/sim2real/lift.json"><img src="worklog/sim2real/lift.webp" width="640" height="240" alt="Lift 种子 130 的复位画面和最终画面"></a><figcaption>Lift · 抬升后仍夹持</figcaption></figure>
+<figure><a href="worklog/sim2real/stack.json"><img src="worklog/sim2real/stack.webp" width="640" height="240" alt="Stack 种子 130 的复位画面和最终画面"></a><figcaption>Stack · 松爪后稳定</figcaption></figure>
+<figure><a href="worklog/sim2real/sort.json"><img src="worklog/sim2real/sort.webp" width="640" height="240" alt="Sort 种子 130 的复位画面和最终画面"></a><figcaption>Sort · 到时仍夹着绿块</figcaption></figure>
+</div><p class="note">种子 130 的 SAPIEN 画面，左图为复位，右图为最后一步。点击图可查看该任务全部起点的结果、阶段和最终物体状态。</p></section>
+<section><h2>离真正上机还差什么</h2>
+<p>需要测量本次机位的前相机、Stack 腕相机、各关节的零位与方向、夹爪开度，以及 Sort 双臂基座与目标区的位置。工具已经能用独立测点检查标定误差。到场后，将实测参数填入机位配置，使用实验室对应的相机、串口和机械臂标定 ID。<a href="configs/rig.template.json">机位配置模板</a></p>
+<p>本次实机尝试 0 次，真机成功率尚无分母。课程实机分按三个任务分别计算；现场需要保存每次开始位置、成功或失败、耗时和视频。课程自定义任务是单独的评分项，中期报告里的限时双臂搭塔仍是计划。<a href="midterm/report.tex">中期报告</a></p>
+<div class="handoff"><strong>复现入口</strong><br>队友可以从同一份课程包跑接口检查、191 帧回放和三项接触物理评测，再用自己的测量值生成上机配置。<a href="worklog/2026-12-14-sim2real.md">环境、命令与标定说明</a></div></section>
+<footer>课程材料依据为项目公告 §4.4、实机补充说明和随包 SO-101 Robot Console。评测口径、软件版本与输入文件校验值已记入工作日志。</footer>
+</main></html>

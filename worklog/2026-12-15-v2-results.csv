@@ -1,0 +1,42 @@
+condition,domain,task,seed,success,steps,first_success_step,policy_steps,limited_steps,arm_contact_sampled,reason,center_error_mm,clearance_mm
+baseline,simulation,lift,150,True,1350,104,116,0,False,planner returned after lift,,81.1265
+baseline,simulation,lift,151,True,1350,100,112,0,False,planner returned after lift,,90.1502
+baseline,simulation,lift,152,True,1350,103,115,0,False,planner returned after lift,,85.5791
+baseline,simulation,lift,153,True,1350,111,122,0,False,planner returned after lift,,101.9402
+baseline,simulation,lift,154,True,1350,98,110,0,False,planner returned after lift,,96.841
+baseline,simulation,stack,150,True,1350,363,414,0,False,completed retreat,1.1179,
+baseline,simulation,stack,151,True,1350,367,418,0,False,completed retreat,0.8793,
+baseline,simulation,stack,152,True,1350,364,414,0,False,completed retreat,0.4973,
+baseline,simulation,stack,153,True,1350,376,430,0,False,completed retreat,0.3843,
+baseline,simulation,stack,154,True,1350,369,422,0,False,completed retreat,1.2133,
+baseline,simulation,sort,150,True,1350,311,324,0,False,planner returned after left_retreat,,
+baseline,simulation,sort,151,True,1350,398,398,0,False,planner returned after left_retreat,,
+baseline,simulation,sort,152,True,1350,278,293,0,False,planner returned after left_retreat,,
+baseline,simulation,sort,153,True,1350,316,328,0,False,planner returned after left_retreat,,
+baseline,simulation,sort,154,True,1350,411,409,0,False,planner returned after left_retreat,,
+front_x_5mm,simulation,lift,150,True,1350,104,115,0,False,planner returned after lift,,80.2851
+front_x_5mm,simulation,lift,151,True,1350,100,112,0,False,planner returned after lift,,94.9168
+front_x_5mm,simulation,lift,152,True,1350,103,116,0,False,planner returned after lift,,84.3683
+front_x_5mm,simulation,lift,153,True,1350,111,122,0,False,planner returned after lift,,94.3974
+front_x_5mm,simulation,lift,154,True,1350,99,111,0,False,planner returned after lift,,94.4284
+front_x_5mm,simulation,stack,150,False,1350,,83,0,False,stopped after pickup_clear,132.2799,
+front_x_5mm,simulation,stack,151,False,1350,,83,0,False,stopped after pickup_clear,85.0776,
+front_x_5mm,simulation,stack,152,False,1350,,83,0,False,stopped after pickup_clear,75.331,
+front_x_5mm,simulation,stack,153,False,1350,,83,0,False,stopped after pickup_clear,118.3398,
+front_x_5mm,simulation,stack,154,False,1350,,83,0,False,stopped after pickup_clear,80.6399,
+front_x_5mm,simulation,sort,150,True,1350,323,321,0,False,planner returned after left_retreat,,
+front_x_5mm,simulation,sort,151,True,1350,383,395,0,False,planner returned after left_retreat,,
+front_x_5mm,simulation,sort,152,True,1350,274,289,0,False,planner returned after left_retreat,,
+front_x_5mm,simulation,sort,153,True,1350,312,324,0,False,planner returned after left_retreat,,
+front_x_5mm,simulation,sort,154,True,1350,338,337,0,False,planner returned after left_retreat,,
+front_x_5mm_wrist,simulation,stack,150,True,1350,395,446,0,False,completed retreat,1.7394,
+front_x_5mm_wrist,simulation,stack,151,True,1350,394,446,0,False,completed retreat,1.02,
+front_x_5mm_wrist,simulation,stack,152,True,1350,395,446,0,False,completed retreat,0.3572,
+front_x_5mm_wrist,simulation,stack,153,True,1350,408,462,0,False,completed retreat,0.5918,
+front_x_5mm_wrist,simulation,stack,154,True,1350,399,454,0,False,completed retreat,3.3936,
+wrist,simulation,lift,160,True,1350,99,111,0,False,planner returned after lift,,98.0576
+wrist,simulation,lift,161,True,1350,100,112,0,False,planner returned after lift,,88.2292
+wrist,simulation,stack,160,True,1350,372,426,0,False,completed retreat,0.6858,
+wrist,simulation,stack,161,True,1350,369,422,0,False,completed retreat,2.5323,
+wrist,simulation,sort,160,True,1350,289,301,0,False,planner returned after left_retreat,,
+wrist,simulation,sort,161,True,1350,361,371,0,False,planner returned after left_retreat,,

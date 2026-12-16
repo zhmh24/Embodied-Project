@@ -1,0 +1,88 @@
+﻿<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SO-101 现场采集操作卡</title>
+<style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f8f6ec;color:#252b28;font:16px/1.75 "Microsoft YaHei",system-ui;overflow-wrap:anywhere}
+main,header,nav{width:min(1110px,93%);margin:auto}header{padding:34px 0 20px}h1,h2,h3,p{margin:.4em 0 .65em}h1{font-size:clamp(32px,6vw,58px);line-height:1.26;letter-spacing:-.035em}h2{font-size:25px;line-height:1.4}h3{font-size:18px}a{color:#175444;text-underline-offset:4px}strong{color:#9d381d}small,.eyebrow{font:600 14px/1.6 Consolas,monospace;letter-spacing:.05em;color:#575e56}
+nav,.flex,.links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}nav{padding:10px 0;border-block:1px solid #646e66;gap:8px 24px}.links a{padding:6px 14px;background:#184f43;color:#fff;text-decoration:none;border-radius:4px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:14px;margin:18px 0}article{padding:16px;background:#fffdf6;border:1px solid #c0c4b3;border-top:5px solid #205949}article:nth-child(2){border-top-color:#c48719}article:nth-child(3){border-top-color:#ac4c2c}
+section{border-top:1px solid #c1c2b5;padding:18px 0;display:grid;grid-template-columns:110px minmax(0,1fr);gap:20px}aside{font:bold 40px/1.4 Consolas,monospace;color:#1d5d49}aside small{display:block;font-size:13px}pre,code{font:14px/1.65 Consolas,monospace}pre{padding:16px;background:#1e332e;color:#f1f9e1;white-space:pre-wrap;overflow-wrap:anywhere;border-radius:4px}code{background:#e9eadf;padding:2px 4px}details{padding:12px 15px;border:1px solid #b7bda9;background:#fffdf8;margin:14px 0}summary{cursor:pointer;font-weight:bold}ol,ul{padding-left:22px}li{margin:5px 0}.call{border-left:4px solid #bf5a32;background:#faebd5;padding:12px 16px}label{display:block;margin:8px 0}input{accent-color:#175444;width:17px;height:17px;vertical-align:middle}footer{padding:20px 0 44px}
+@media(max-width:650px){section{grid-template-columns:1fr;gap:0}aside{font-size:24px}aside small{display:inline;margin-left:12px}pre{font-size:13px}}@media print{body{background:white;font-size:11pt}nav,.links{display:none}pre{background:white;color:black;border:1px solid #999}details>*,details:not([open])>*{display:block}article,pre{break-inside:avoid}}
+</style></head>
+<body><header><div class="eyebrow">TRACK 1　/　SO-101　/　CONSOLE V2　　　2026.12.15</div>
+<h1>现场采集操作卡</h1>
+<p>先确认获准采集的内容，再选入口。相机和运行记录分开存，最后用同一套页面复核并归档。所有输出留在本机。</p>
+<div class="links"><a href="runs/field-demo/index.html">查看离线演练</a><a href="runs/field-demo-reviewed.csv">两条样本的汇总表</a><a href="worklog/2026-12-15-field-data.md">复现记录</a></div></header>
+<nav><a href="#before">行前准备</a><a href="#rgb">拍照</a><a href="#fit">标定</a><a href="#run">记录 Run</a><a href="#review">复核</a><a href="#zip">带走数据</a><a href="#read">数据怎么用</a></nav>
+<main>
+<div class="grid">
+<article><small>01　PRACTICE</small><h3>在自己电脑上演练</h3>课程录像、虚拟从臂、一次 Lift 和一组静态图。约 45 秒运行时间，另计加载和核验。不会打开设备。</article>
+<article><small>02　PHOTOS</small><h3>只有拍照权限或还没标定</h3>前视和右腕，按需加左腕。拍空桌、标定点、颜色和印字。仅打开相机，无动作、无关节状态。</article>
+<article><small>03　COLLECT</small><h3>现场获准运行策略</h3>在实测配置通过预检后，用助教 GUI 逐轮执行 Lift、Stack、Sort。开启录像须有采集许可。Flow 仅支持照片。</article>
+</div>
+<section id="before"><aside>01<small>出发前</small></aside><div><h2>先在当前仓库跑一遍</h2>
+<p>在项目根目录使用 PowerShell。每次采集须选新目录。助教 V2 的解压目录默认是 <code>runs/course-v2/robot_console</code>，模型默认在 <code>track1_details/track1_reference_scripts/assets/SO101</code>。位置不同可给 practice 指定 <code>--console</code> 和 <code>--urdf</code>。详见<a href="worklog/2026-12-15-v2-workflow.md">环境准备与实测文件说明</a>。</p>
+<pre>&amp; .\.venv\Scripts\python.exe -B field_data.py practice --out runs/field-test</pre>
+<p>打开 <code>runs/field-test/index.html</code>。已有演练的 1,135 步均有双路图像和发送记录。视频来自助教录制，虚拟从臂没有真实抓取反馈，页面中的失败仅用于练习标注。</p>
+<h3>如果只有约 30 分钟机时</h3>
+<p>建议到场前备好软件和已有实测文件。前 5 分钟核对机位、权限、光照和相机角色，再用 5 分钟拍参考图并检查标定。如具备上机条件，优先留 15 分钟给三项基准，最后 5 分钟检查数据并备份。标定不足时先补测，未获准的项目跳过。可以在机时结束后完成精细标注。</p>
+<label><input type="checkbox"> 确认拍摄、保存和拷出范围，避免录入人员或周围屏幕。记录机位号、批次和光照。</label>
+<label><input type="checkbox"> 现场使用助教 Linux 环境、Python 3.12、V2、LeRobot 驱动及 Tk，项目需 NumPy、SciPy、OpenCV、Pillow 和 PyAV。核对磁盘余量，给原始数据和压缩包都留空间。</label>
+<label><input type="checkbox"> 实机环节有现场观察和负责停机的人员。程序和网页均不能替代现场处置。此页勾选仅作提醒，刷新会清空。</label>
+</div></section>
+<section id="rgb"><aside>02<small>相机采样</small></aside><div><h2>用同一机位拍成组的原始 PNG</h2>
+<p>先关闭占用相机的 GUI 和监控程序。下方为 Linux 示例，<strong>按现场端口和目录替换</strong>。右腕是 right，左腕是 left。下面两条命令分开执行。</p>
+<pre>python field_data.py photos --console /lab/robot_console --kind calibration --station rig01 --condition nominal --front /dev/video4 --right /dev/video0 --out runs/field-cal01
+
+python field_data.py photos --console /lab/robot_console --kind flow --station rig01 --condition side-light --front /dev/video4 --left /dev/video2 --right /dev/video0 --out runs/field-flow01</pre>
+<p>待画面稳定，在终端输入本组备注，回车采一组。直接按回车也可拍摄。输入 <code>/q</code> 后回车退出，程序释放相机并生成复核页。先查看输出目录第一组照片，确认角色、色彩、清晰度。每组要求 640×480 RGB，默认帧龄上限 250 ms、视角间主机接收时间差上限 50 ms。超时会提示重拍。</p>
+<ul>
+<li><b>calibration</b>　同一平面上覆盖工作区的已知坐标，点位保留编号。另拍未参与拟合的检查点。<b>empty</b>　空桌、无阴影中性底色和有阴影的对照。</li>
+<li><b>lift / stack / sort</b>　红绿方块分别放在区域中心、边缘和不同光照下。记录方块中心实测位置和遮挡情况。Sort 需要三视角。</li>
+<li><b>flow</b>　需要三视角。固定朝向拍同一积木两面，尤其是 6、9 和 Z。记积木编号、正反面、旋转方向和光照，同一堆重复拍摄保持同一组。背面映射只交给评测人员。<a href="workflow/index.html#flow">查看自定义任务与旧版采集说明</a>。</li></ul>
+<p>更换类别或机位新开目录。只改变光照也可以逐条修正复核页的条件。照片不含实测腕位姿，不能凭照片还原整段双臂动作。</p>
+</div></section>
+<section id="fit"><aside>03<small>可选标定</small></aside><div><h2>从前视照片生成相机外参拟合输入</h2>
+<p>已有同一机位的有效标定可以直接核验。需重新测量时，打开 <code>runs/field-cal01/index.html</code>，展开“标记桌面点”。右基座为原点，x 向桌内，y 向左，z 向上。以米为单位填入一个桌面点的 x、y，再点击该点的原图位置。重复至少六个不同且不共线的位置。确保前视相机全程固定。</p>
+<p>在页面把参与拟合的图选为“保留”，填写场景编号，划分为“标定”。真值栏自动生成原图坐标数组。单独的检查场景用其他组号，划分为“独立测试”。下载标注，将下面的路径换成实际文件名。</p>
+<pre>python field_data.py review runs/field-cal01 --labels ~/Downloads/labels-CAL.json
+python field_data.py measurements runs/field-cal01 --intrinsics runs/rig/intrinsics.json --out runs/rig/measurements.json
+PYTHONPATH=. python worklog/stack-v2/fit_camera.py runs/rig/measurements.json runs/rig/camera.json</pre>
+<p><code>intrinsics.json</code> 需来自同机位 640×480 原图。提供 3×3 的 <code>front_K</code>、<code>wrist_K</code>，前视五个 OpenCV 畸变系数 <code>front_dist</code>，腕图存在畸变时同时提供 <code>wrist_dist</code>。只有确认输入已经校正，才可用对应新内参和零畸变。导出程序将前视点击像素按同一 K 去畸变，并写入 <code>table_points</code>。</p>
+<p>拟合工具检查最大残差 2 px。再用留出的点核对桌面、3 cm 高平面和抓取中心的实际毫米误差。移动相机后重新标定。这个步骤不能得到关节映射或双臂基座布局。</p></div></section>
+<section id="run"><aside>04<small>实机运行</small></aside><div><h2>实测配置通过后，再打开官方控制台</h2>
+<details><summary>第一次上机如何准备 setup</summary>
+<p>先按<a href="worklog/2026-12-15-v2-workflow.md">V2 交接记录第 4 节</a>备好左右臂对应的从臂标定文件、独立实测姿态 fit/check、URDF、相机文件和布局。以下命令为 Linux 示例。只有右臂时只拟合右臂，setup 去掉左臂与 layout 参数，加 <code>--tasks lift stack</code>。</p>
+<pre>python v2_lab.py fit-arm --console /lab/robot_console --side right --calibration /lab/RIGHT_ID.json --samples runs/rig/right-poses.json --out runs/rig/right-map.json
+python v2_lab.py fit-arm --console /lab/robot_console --side left --calibration /lab/LEFT_ID.json --samples runs/rig/left-poses.json --out runs/rig/left-map.json
+python v2_lab.py setup --console /lab/robot_console --urdf /lab/so101.urdf --camera runs/rig/camera.json --right-cal /lab/RIGHT_ID.json --right-map runs/rig/right-map.json --left-cal /lab/LEFT_ID.json --left-map runs/rig/left-map.json --layout runs/rig/layout.json</pre>
+<p>配置存到 <code>runs/v2-lab/</code>。更换机位、设备 ID、标定、URDF 或控制台时重新核对并 setup。归一化仍需确认实际从臂的量程与方向。</p>
+</details>
+<pre>python v2_lab.py ready --video
+python field_data.py collect --station rig01 --condition nominal --video --out runs/field-day01</pre>
+<p>先执行第一条。它检查策略、配置与依赖，不访问设备。<strong>获得上机和录像许可后才执行第二条。</strong> 只允许记录数值时，两条命令都去掉 <code>--video</code>，控制台仍需实时图像供策略使用。collect 会打开官方 GUI，无法自动完成试验。</p>
+<ol><li>按现场流程核对任务、相机角色、从臂 ID 和 <code>policy_v2.py</code>，保持 Normalized。Reset 会移动设备，须由现场人员核实路径、夹爪与间隙。依照助教流程操作 Reset、Check readiness 和 Run。</li>
+<li>每按一次 Run 单独建一个 episode。旁观者记录场景编号、开始时刻、实测结果和失败原因。用 <code>live.html</code> 查看诊断。Check 和 Reset 不作为尝试计数。限制时间内保留失败、超时和中断。</li>
+<li>正常关闭控制台，等写盘、解码核查结束后再拷贝。打开该目录的 <code>index.html</code>。若意外退出，保存整个目录，使用下节的 review 重建索引，留意漏记的 Run 和视频错误。</li></ol>
+<p class="call">若只获准保存数值，不能生成图像和动作配对数据。现场参数或运行条件不具备时，使用第 02 节单独采图。Flow 不在官方三任务 Run 列表内。</p></div></section>
+<section id="review"><aside>05<small>标注复核</small></aside><div><h2>逐次判定结果，保留全部尝试</h2>
+<p>正常退出会自动生成页面。需要重建时执行下方第一条。打开 <code>runs/field-day01/index.html</code>，看前视和腕图，结合现场记录选择结果，再点击顶部“下载本次标注 JSON”。编辑尚未下载时不要刷新。用第二条导入实际下载的文件。</p>
+<pre>python field_data.py review runs/field-day01
+python field_data.py review runs/field-day01 --labels ~/Downloads/labels-RUN.json</pre>
+<p>导入后目录内的 <code>labels.json</code> 会供下次复核和打包读取。重导入会替换上一次生效的标注，保留下载文件作历史记录。各批次独立复核。原始 <code>result.json</code> 与旧 <code>summary.csv</code> 保持采集时的状态，本流程以 <code>manifest.json</code> 为准。</p>
+<ul><li><b>成功或失败</b>　按课程判据人工判定。Lift 记录方块底面相对桌面的净空是否达到 5 cm。Stack 记录红块在绿块上方居中且稳定。Sort 记录绿左红右且稳定。只拍到夹爪闭合、程序正常结束都不能作为成功证据。无法确认时先留待复核。</li>
+<li><b>作废</b>　仅用于有明确原因的无效轮次，如选错任务。失败和作废都需原因。正式评测保留所有尝试及排除依据。照片只用保留、作废、待复核。</li>
+<li><b>分组</b>　相同场景的反复拍摄、同堆积木正反面用同一编号，如 <code>rig01-pile03</code>。跨目录保持一致。同一组限用一种划分。标定拟合、开发调参和独立测试分离。真值栏只供离线评估。</li></ul>
+</div></section>
+<section id="zip"><aside>06<small>离场前</small></aside><div><h2>先备份，再汇总</h2>
+<pre>python field_data.py pack runs/field-day01 --out runs/field-day01.zip
+python field_data.py audit runs/field-day01.zip
+python field_data.py catalog runs/field-cal01 runs/field-flow01 runs/field-day01 --out runs/field-catalog.csv</pre>
+<p>每个批次分别 pack 和 audit，ZIP 放在批次外，输出文件名不能重复。可以给 pack 加 <code>--labels</code> 一次导入。允许先打包待审数据，补完标注后另取新文件名重打包。ZIP 包括采集数据、标注、复核页和 SHA-256 文件清单。校验只证明包内文件与清单一致。原始现场文件可能包含设备标识、路径及画面，按许可保存和转移。</p>
+<p>catalog 只填实际存在的目录，按轮次或照片组各写一行。它要求复核完成，检查批次重复及跨目录分组冲突。CSV 里的路径指向当前机器，迁机后用解压目录重新汇总。另存实测输入、内参、拟合结果及运行代码。</p>
+<p class="call">出现异常时先保留原目录。缺日志、缺视角、时间戳不符的记录会在复核页标红。可以为排查打包原始记录，若返回非零请先排查。文件校验通过也不能补回丢失的数据。</p></div></section>
+<section id="read"><aside>07<small>读数据</small></aside><div><h2>每一行动作能说明什么</h2>
+<p><code>episode_*/aligned.jsonl</code> 每行对应一次策略采样。<code>state</code> 是策略前的关节反馈。<code>raw</code> 来自策略目标，<code>limited</code> 来自控制台限幅，<code>action</code> 采用控制台记录的完整发送值。实际到达位置要看后续反馈。单臂 6 维，双臂 12 维、先左后右，归一化绝对关节位置，夹爪用百分比。</p>
+<p>任一侧缺失时 <code>action=null</code>，仍保留 <code>sent_by_arm</code> 和 <code>sent_time</code>。<code>paired=true</code> 表示有完整发送记录和全视角视频帧。<code>video_index</code> 从 0 起，<code>video_ms</code> 相对首个编码帧。不要按固定 30 Hz 猜位置。<code>camera_age_s</code> 为主机记录的图像年龄，不能证明硬件曝光同步。单臂录像用 wrist，单臂照片用 right_wrist。</p>
+<p>在 <code>manifest.json</code> 查看 <code>by_condition</code>、待审、异常及各任务已判定成功数和失败数。真机已审成功率为成功数除以成功与失败总数。simulation 和 camera_only 不计真机成绩。分别比较不同光照的成功率、漏检、推理耗时和掉帧，现场数据可用于设置后续扰动范围。</p>
+<p><code>candidate</code> 仅标记已划分且复核保留的现场照片，或成功、正常结束、全步配对的真机轨迹。选用时还需按任务和 split 筛选，独立测试集不能拿去调参。输出为项目的原始记录与对齐索引，尚未转换为 LeRobot v3 训练集。</p></div></section>
+<footer><a href="#before">返回准备步骤</a>　·　<a href="field_data.py">采集程序</a>　·　<a href="track1/field_dataset.py">逐步对齐与归档</a>　·　<a href="sim2real_v2.html">三任务迁移说明</a></footer></main></body></html>

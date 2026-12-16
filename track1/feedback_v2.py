@@ -6,7 +6,7 @@ import numpy as np
 from track1.arm_spec import JOINT_NAMES
 from track1.feedback_policy import CameraStack, FrontCubeLocator
 from track1.stack_mount import origin
-from track1.stack_v2 import intrinsics, extrinsics, Rectifier, ConsoleLocator
+from track1.stack_v2 import intrinsics, extrinsics, Rectifier, ConsoleLocator, calibrated_limits
 
 
 class ExteriorLocator(ConsoleLocator):
@@ -47,10 +47,7 @@ class ConsoleStack(CameraStack):
             self.frames.append(origin(joint))
             bounds.append([float(joint.find("limit").get(k)) for k in ("lower", "upper")])
         self.tip_frame = origin(joints["gripper_frame_joint"])
-        bound = np.deg2rad(100 * scale[:5])
-        lo, hi = np.deg2rad(limits[:5]).T
-        self.lower = np.maximum.reduce([np.array(bounds)[:, 0], lo, -bound])
-        self.upper = np.minimum.reduce([np.array(bounds)[:, 1], hi, bound])
+        self.zero, self.sign, self.lower, self.upper = calibrated_limits(calibration, scale, limits, bounds)
         locator = ExteriorLocator if calibration.get("outer_contours") is True else ConsoleLocator
         self.locator = locator(intrinsics(calibration["front_K"]),
                                extrinsics(calibration["front_from_base"]))

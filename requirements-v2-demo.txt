@@ -1,0 +1,8 @@
+# Offline benchmark and team demo environment, Windows x64, Python 3.12.10.
+gymnasium==1.2.3
+numpy==2.5.5
+Pillow==11.0.0
+sapien==3.0.3
+scipy==1.17.0
+av==19.1.0
+opencv-python==4.13.0.92

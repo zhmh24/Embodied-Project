@@ -10,7 +10,7 @@ from track1.stack_tracking import (
     green_pose, reproject_center, retry_wrist, rotated_support, seating_shift,
     silhouette_overlap, temporary_resistance, transfer_target, visible_pose, wrist_center,
 )
-from track1.arm_spec import CUBE_HALF, HOME
+from track1.arm_spec import CUBE_HALF, HOME, SORT_TARGETS
 from track1.scripted_lift import ArmPlanner, Waypoint
 
 
@@ -27,8 +27,8 @@ def read_cameras(env, *views):
 
 
 class FrontPolicy(ArmPlanner):
-    def __init__(self, urdf, low, high, intrinsics, extrinsics):
-        super().__init__(urdf, low, high)
+    def __init__(self, urdf, low, high, intrinsics, extrinsics, *, kinematics=None):
+        super().__init__(urdf, low, high, kinematics=kinematics)
         self.locator = FrontCubeLocator(intrinsics, extrinsics)
 
     def _tip(self, joints, origin):
@@ -75,14 +75,17 @@ class CameraStack(FrontPolicy):
     # Drift in meters at 23 cm reach, radial slope and transverse drift.
     release_drift = (.001094, .010351, -.00025)
 
-    def __init__(self, urdf, low, high, intrinsics, extrinsics, wrist_intrinsics):
-        super().__init__(urdf, low, high, intrinsics, extrinsics)
+    def __init__(self, urdf, low, high, intrinsics, extrinsics, wrist_intrinsics, *, kinematics=None):
+        super().__init__(urdf, low, high, intrinsics, extrinsics, kinematics=kinematics)
         self.wrist_intrinsics = wrist_intrinsics
         # URDF camera-link pose with the identity camera mount used by the
         # environment. Map SAPIEN's camera axes to the pinhole projection axes.
         tip = self._tip_transform(HOME[:5])
-        camera_link = next(link for link in self.model.links if link.name == "camera_link")
-        wrist = camera_link.entity_pose.to_transformation_matrix()
+        if kinematics is None:
+            camera_link = next(link for link in self.model.links if link.name == "camera_link")
+            wrist = camera_link.entity_pose.to_transformation_matrix()
+        else:
+            wrist = kinematics.transform(HOME[:5], link="camera_link")
         self.wrist_from_tip = wrist_from_tip(wrist, tip)
 
     @staticmethod
@@ -667,8 +670,8 @@ class CameraStack(FrontPolicy):
 
 
 class CameraSort(FrontPolicy):
-    def __init__(self, urdf, low, high, intrinsics, extrinsics, origins, centers):
-        super().__init__(urdf, low, high, intrinsics, extrinsics)
+    def __init__(self, urdf, low, high, intrinsics, extrinsics, origins, centers, *, kinematics=None):
+        super().__init__(urdf, low, high, intrinsics, extrinsics, kinematics=kinematics)
         self.origins = origins
         self.centers = centers
         self.slices = {"left": slice(0, 6), "right": slice(6, 12)}
@@ -729,7 +732,6 @@ class CameraSort(FrontPolicy):
         yield Waypoint("retreat", np.r_[carry, 0.65], 45)
 
     def phases(self, observe):
-        from track1.sort import SORT_TARGETS
         for color in ("red", "green"):
             side = SORT_TARGETS[color]
             xy = self.locator.locate(observe()["image"]["front"], color)

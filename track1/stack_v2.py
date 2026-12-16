@@ -62,6 +62,25 @@ class PrintedStackLocator(ConsoleLocator):
         return LetterLocator._colored_pixels(rgb, color)
 
 
+def calibrated_limits(calibration, scale, limits, bounds):
+    # Optional measured offsets for the combined V2 workflow. Standalone
+    # Stack configurations retain the original identity mapping.
+    arm = calibration.get("arms", {}).get("right", {})
+    zero = matrix(arm.get("joint_zero_deg", np.zeros(5)), (5,))
+    sign = matrix(arm.get("joint_sign", np.ones(5)), (5,))
+    if not np.isin(sign, [-1, 1]).all():
+        raise ValueError("Invalid right joint direction")
+    bound = 100 * scale[:5]
+    lo, hi = limits[:5].T
+    ends = np.stack([np.maximum(lo,-bound), np.minimum(hi,bound)])
+    lo, hi = np.sort(np.deg2rad((ends-zero)*sign),axis=0)
+    lower = np.maximum(np.array(bounds)[:, 0], lo)
+    upper = np.minimum(np.array(bounds)[:, 1], hi)
+    if np.any(lower >= upper):
+        raise ValueError("Stack has no calibrated joint range")
+    return zero, sign, lower, upper
+
+
 class ConsoleStack(CameraStack):
     """Same waypoint generator as CameraStack, with FK from the course URDF."""
 
@@ -79,10 +98,7 @@ class ConsoleStack(CameraStack):
             self.frames.append(origin(joint))
             bounds.append([float(joint.find("limit").get(k)) for k in ("lower", "upper")])
         self.tip_frame = origin(joints["gripper_frame_joint"])
-        bound = np.deg2rad(100 * scale[:5])
-        lo, hi = np.deg2rad(limits[:5]).T
-        self.lower = np.maximum.reduce([np.array(bounds)[:, 0], lo, -bound])
-        self.upper = np.minimum.reduce([np.array(bounds)[:, 1], hi, bound])
+        self.zero, self.sign, self.lower, self.upper = calibrated_limits(calibration, scale, limits, bounds)
         from track1.real_front import TableLocator
         locator = TableLocator if calibration.get("recorded_view") in ("sort","sort_late") else ConsoleLocator
         self.recorded_stack = calibration.get("recorded_view") == "stack"
@@ -185,7 +201,8 @@ class ConsoleStack(CameraStack):
         if self.encoder_contact:
             spans = self._arm_spans
             ticks = np.floor((native[:5].astype(float) + 100.) * spans / 200.)
-            self._sent_arm_rad = (ticks - spans / 2) * (2 * np.pi / 4095)
+            degrees = (ticks - spans / 2) * (360. / 4095)
+            self._sent_arm_rad = np.deg2rad((degrees - self.zero) * self.sign)
 
     def _support_height(self, angles):
         if not self.encoder_contact:

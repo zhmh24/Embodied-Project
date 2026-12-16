@@ -47,7 +47,7 @@ class DummyPolicy:
     def enable_normalized(self):
         self.normalized = True
 
-    def set_normalized_scales(self, scales):
+    def set_normalized_scales(self, scales, *, calibration=None, urdf=None):
         if not self.normalized or self.plan is not None:
             raise RuntimeError("Reset in Normalized mode before configuring Stack")
         scale = matrix(scales["right_arm"], (6,)).copy()
@@ -56,9 +56,9 @@ class DummyPolicy:
                 or not np.allclose(spans, np.rint(spans), atol=.001)):
             raise ValueError("Invalid V2 right arm encoder calibration")
         path = os.environ.get("STACK_V2_CALIBRATION")
-        if not path:
+        if calibration is None and not path:
             raise RuntimeError("Set STACK_V2_CALIBRATION to the measured camera JSON")
-        cfg = json.loads(Path(path).read_text())
+        cfg = calibration if calibration is not None else json.loads(Path(path).read_text())
         profile = json.loads((ROOT/"track1/stack_v2_profile.json").read_text())
         if "jaw_profile" in cfg:
             profile = cfg["jaw_profile"]
@@ -101,7 +101,7 @@ class DummyPolicy:
             raise ValueError("async_feedback and outer_contours require feedback mode")
         elif mode == "geometry" and cfg.get("placement_feedback"):
             raise ValueError("Select fusion for geometry with placement feedback")
-        self.controller = backend(os.getenv("STACK_V2_URDF") or stack_urdf(),
+        self.controller = backend(urdf or os.getenv("STACK_V2_URDF") or stack_urdf(),
                                   cfg, scale, SINGLE_LIMITS_DEG)
         self.controller.placement_feedback = mode == "fusion" or (
             mode == "feedback" and cfg.get("placement_feedback") is True)
@@ -181,7 +181,7 @@ class DummyPolicy:
         return waypoint
 
     def _encode_command(self):
-        degrees = np.r_[np.rad2deg(self.command[:5]), self.command[5]]
+        degrees = np.r_[np.rad2deg(self.command[:5])*self.controller.sign+self.controller.zero, self.command[5]]
         native = degrees_to_normalized(degrees, self.scale)
         if self.stack_mode != "feedback":
             self.controller.record_command(native)
@@ -201,7 +201,7 @@ class DummyPolicy:
             if frame.dtype != np.uint8 or frame.shape != (480, 640, 3):
                 raise ValueError("Expected 640x480 RGB uint8 for both cameras")
         q = normalized_to_degrees(native, self.scale).astype(float)
-        q[:5] = np.deg2rad(q[:5])
+        q[:5] = np.deg2rad((q[:5]-self.controller.zero)*self.controller.sign)
         if self.pending is None:
             self.joints, self.images, self.reading = q, images, None
         self.controller.record_width(q[5])

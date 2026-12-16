@@ -1,0 +1,139 @@
+{
+  "policy_adapter_sha256": "19c574a5f87db48bb97a48d2a3b46de0ac085e79b09d2925f3bc84a83db8dc56",
+  "synthetic": {
+    "lift": {
+      "blank_image_hold": true,
+      "reset_repeat": true,
+      "output_width": 6,
+      "first_active_phase": "approach",
+      "right_first_max_angle_change_deg": 2.8648,
+      "first_phase_ticks": {
+        "approach": 1,
+        "descend": 33,
+        "close": 40,
+        "lift": 63,
+        "hold": 74
+      },
+      "phase_frames": {
+        "approach": 32,
+        "descend": 7,
+        "close": 23,
+        "lift": 11,
+        "hold": 1
+      },
+      "terminal_reason": "planner returned after lift",
+      "feedback": "ideal instantaneous joints, 20 percent jaw stop, static RGB"
+    },
+    "stack": {
+      "blank_image_hold": true,
+      "reset_repeat": true,
+      "output_width": 6,
+      "first_active_phase": "approach",
+      "right_first_max_angle_change_deg": 2.8648,
+      "first_phase_ticks": {
+        "approach": 1,
+        "descend": 31,
+        "close": 69,
+        "lift": 95,
+        "carry": 127,
+        "align_above": 135,
+        "seat": 219,
+        "hold": 291
+      },
+      "phase_frames": {
+        "approach": 30,
+        "descend": 38,
+        "close": 26,
+        "lift": 32,
+        "carry": 8,
+        "align_above": 84,
+        "seat": 72,
+        "hold": 1
+      },
+      "terminal_reason": "planner returned after seat",
+      "feedback": "ideal instantaneous joints, 20 percent jaw stop, static RGB"
+    },
+    "sort": {
+      "blank_image_hold": true,
+      "reset_repeat": true,
+      "output_width": 12,
+      "first_active_phase": "right_approach",
+      "right_first_max_angle_change_deg": 2.8648,
+      "first_phase_ticks": {
+        "right_approach": 1,
+        "right_descend": 39,
+        "right_close": 46,
+        "right_lift": 67,
+        "right_carry": 75,
+        "right_lower": 118,
+        "right_release": 129,
+        "right_retreat": 149,
+        "left_approach": 160,
+        "left_descend": 202,
+        "left_close": 210,
+        "left_lift": 231,
+        "left_carry": 240,
+        "left_lower": 284,
+        "left_release": 295,
+        "left_retreat": 315,
+        "hold": 326
+      },
+      "phase_frames": {
+        "right_approach": 38,
+        "right_descend": 7,
+        "right_close": 21,
+        "right_lift": 8,
+        "right_carry": 43,
+        "right_lower": 11,
+        "right_release": 20,
+        "right_retreat": 11,
+        "left_approach": 42,
+        "left_descend": 8,
+        "left_close": 21,
+        "left_lift": 9,
+        "left_carry": 44,
+        "left_lower": 11,
+        "left_release": 20,
+        "left_retreat": 11,
+        "hold": 1
+      },
+      "terminal_reason": "planner returned after left_retreat",
+      "feedback": "ideal instantaneous joints, 20 percent jaw stop, static RGB"
+    }
+  },
+  "landmarks_error_px": {
+    "fit": [
+      1.2224770035366441,
+      1.0199098721550415,
+      1.6375376551033727,
+      1.1011396839621086,
+      2.854893139329647,
+      0.9061668793047308,
+      2.4170139851563874,
+      1.4198907312969244
+    ],
+    "check": [
+      1.8379563393643132,
+      1.27417154244174,
+      3.4817857012159017,
+      2.508324511655115,
+      1.6757263904718174,
+      2.9605957235798166,
+      3.0705189092828267
+    ]
+  },
+  "recorded_lift": {
+    "frames": 191,
+    "non_hold_changes": 54,
+    "phase_frames": {
+      "approach": 31,
+      "descend": 7,
+      "close": 23,
+      "hold": 130
+    },
+    "last_reason": "closed jaw without grasp aperture",
+    "state_source": "console Lift home then previous output; unresponsive recorded images",
+    "profile_source": "recording-specific landmarks, synthetic arm map (offline only)"
+  },
+  "official_virtual_lift_readiness": true
+}
