@@ -134,7 +134,16 @@ class DummyPolicy:
         elif task == "stack":
             policy = StackPolicy(self.config)
             policy.enable_normalized()
+            if cfg.get("rigid_tracking") and "wrist_from_tip" not in cfg:
+                # V2 allows a verified corrected mount or an explicit measurement.
+                # Keep the persisted profile unchanged when deriving this matrix.
+                from track1.v2_rig import inspect_mount
+                mount = inspect_mount(urdf)
+                if not mount["corrected"]:
+                    raise ValueError("Stack geometry requires a corrected URDF or measured wrist_from_tip")
+                cfg = dict(cfg, wrist_from_tip=mount["wrist_from_tip"], wrist_source="urdf")
             policy.set_normalized_scales(self.scales, calibration=cfg, urdf=urdf)
+            self.calibration = policy.calibration
         else:
             profile = geometry_profile(cfg, self.scales)
             policy = GeometryPolicy(self.config, profile=profile, urdf=urdf)

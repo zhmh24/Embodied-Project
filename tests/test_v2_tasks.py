@@ -81,6 +81,30 @@ class V2Tasks(unittest.TestCase):
                                                angles, atol=360/4095)
                 p.reset()
 
+    def test_stack_robust_routes_and_mount(self):
+        from track1.stack_selfcal import SelfCalStack
+        from track1.stack_recovery import RecoveryStack
+        cfg = base_profile(URDF, "stack", self.source)
+        cfg.pop("wrist_from_tip")
+        cfg["arms"]["right"].update(joint_zero_deg=[0., 1., 0., 0., 0.],
+                                    joint_sign=[1., 1., -1., 1., 1.])
+        v2_lab.stack_settings(cfg, {}, True)
+        for opts, expected in [({}, SelfCalStack), ({"auto_base_height": True}, RecoveryStack)]:
+            p = reset_adapter(self.console, "stack", dict(cfg, **opts), self.path).policy.policy
+            p.configure("stack")
+            self.assertIs(type(p.controller), expected)
+            self.assertEqual(p.controller.zero[1], 1.)
+            self.assertEqual(p.controller.sign[2], -1.)
+            self.assertEqual(p.controller.auto_height, bool(opts))
+            self.assertEqual(p.calibration["wrist_source"], "urdf")
+            np.testing.assert_allclose(p.controller.wrist_from_tip, inspect_mount(URDF)["wrist_from_tip"])
+            p.reset()
+        self.assertNotIn("wrist_from_tip", cfg)
+        with self.assertRaisesRegex(ValueError, "Conflicting"):
+            v2_lab.stack_settings(dict(cfg, placement_feedback=True), {}, True)
+        with self.assertRaisesRegex(ValueError, "requires the stack"):
+            v2_lab.stack_settings(dict(tasks=["lift"]), {}, True)
+
     def test_stack_flags_and_exclusion(self):
         cfg=base_profile(URDF,"stack",self.source)
         cfg.pop("wrist_from_tip")

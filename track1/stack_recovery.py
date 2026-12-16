@@ -58,7 +58,7 @@ class RecoveryStack(ConsoleStack):
         self.seat_confirmation = opts.get("seat_confirmation", False)
         self.recovery_log = []
         self.base_z = 0.
-        self.auto_height = calibration.get("auto_base_height", calibration.get("auto_table", False))
+        self.auto_height = calibration.get("auto_base_height", False)
         if type(self.auto_height) is not bool:
             raise ValueError("auto_base_height must be boolean")
         self.samples = deque(maxlen=300)
@@ -76,18 +76,21 @@ class RecoveryStack(ConsoleStack):
             if (task != "stack" or not self.active_view or cfg.get("recorded_view") not in (None, "stack")
                     or not cfg.get("auto_table") or np.any(cfg.get("correction_mm", [0, 0]))):
                 raise
-            from track1.real_front import _match
-            from track1.table_alignment import align_table
-            if self.recorded_stack:
-                name, delta = _match(rgb, task)
-                if name != "stack" or delta > 29:
-                    raise
-            loc, report = align_table(self.locator, self.rectify["front"](rgb), wide=True)
-            if not report["applied"]:
-                raise
-            self.locator = loc
-            self._log("wide_table", **report)
-            return report
+            return self._refit_front(rgb, task)
+
+    def _refit_front(self, rgb, task):
+        from track1.real_front import _match
+        from track1.table_alignment import align_table
+        if self.recorded_stack:
+            name, delta = _match(rgb, task)
+            if name != "stack" or delta > 29:
+                raise ValueError("Unexpected Stack view during wide alignment")
+        loc, report = align_table(self.locator, self.rectify["front"](rgb), wide=True)
+        if not report["applied"]:
+            raise ValueError("Wide Stack alignment did not confirm an update")
+        self.locator = loc
+        self._log("wide_table", **report)
+        return report
 
     def _log(self, kind, **fields):
         self.recovery_log.append(dict(kind=kind, phase=self.phase, step=self.clock-1, **fields))
@@ -272,11 +275,12 @@ class RecoveryStack(ConsoleStack):
         return (len(w) == 6 and np.ptp(w) <= .5 and np.max(abs(w-center)) <= radius
                 and w.min() > self.profile["close"] + 5)
 
-    def _held_evidence(self, offset):
+    def _held_evidence(self, offset, *, robust_retry=False):
         if self.reading is None:
             return None
         return wrist_center(self.locator, self.reading["image"]["wrist"],
-                            self.wrist_intrinsics, self.wrist_from_tip, offset, fine=True)
+                            self.wrist_intrinsics, self.wrist_from_tip, offset, fine=True,
+                            robust_retry=robust_retry)
 
     def _has_grip(self, joints):
         normal = super()._has_grip(joints)

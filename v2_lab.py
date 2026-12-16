@@ -69,6 +69,29 @@ def settings_path(args):
     return LAB/"swap"/"local.json" if getattr(args,"approved_swap",False) else CONFIG
 
 
+def stack_settings(cfg, camera, robust):
+    """Copy Stack-only settings without changing the other tasks' camera models."""
+    if "stack" not in cfg["tasks"]:
+        if robust:
+            raise ValueError("--stack-robust requires the stack task")
+        return
+    for key in ("stack_mode", "rigid_tracking", "encoder_contact", "auto_table",
+                "auto_base_height", "geometry_recovery", "geometry_calibration",
+                "correction_mm", "recorded_view", "rectified_K"):
+        if key in camera:
+            cfg[key] = camera[key]
+    if robust:
+        if (cfg.get("stack_mode", "geometry") != "geometry"
+                or any(cfg.get(k) for k in ("placement_feedback", "async_feedback", "outer_contours"))
+                or any(cfg.get(k) is False for k in ("cross_view", "visual_feedback",
+                                                       "rigid_tracking", "auto_table", "encoder_contact"))):
+            raise ValueError("Conflicting settings for --stack-robust")
+        cfg.update(stack_mode="geometry", rigid_tracking=True, cross_view=True,
+                   auto_table=True, visual_feedback=True)
+    if cfg.get("rigid_tracking") and cfg.get("recorded_view") not in (None, "stack"):
+        raise ValueError("Stack geometry requires a Stack front camera")
+
+
 def build_profile(args):
     camera = read(args.camera)
     if camera.get("domain","measured") != "measured" or args.camera.name=="synthetic-only.json":
@@ -83,10 +106,12 @@ def build_profile(args):
     cfg.update(getattr(args,"feedback",{}))
     if getattr(args,"cross_view",None) is not None:
         cfg["cross_view"] = args.cross_view
+    stack_settings(cfg, camera, getattr(args, "stack_robust", False))
     for flag in ("cross_view",*FEEDBACK):
         if flag in cfg and type(cfg[flag]) is not bool:
             raise ValueError(f"{flag} must be a JSON boolean")
-    if cfg.get("visual_feedback") and cfg.get("cross_view"):
+    geometry = cfg.get("stack_mode", "geometry") == "geometry" and cfg.get("rigid_tracking")
+    if cfg.get("visual_feedback") and cfg.get("cross_view") and not geometry:
         raise ValueError("Disable cross_view before using visual_feedback")
     if cfg.get("async_feedback") and not cfg.get("visual_feedback"):
         raise ValueError("async_feedback requires visual_feedback")
@@ -153,6 +178,11 @@ def prepare(console, profile_path):
             if expected.shape!=(2,6) or np.any(abs(homes-expected)>5):
                 raise ValueError("Swap reset must match this console's dual-arm home")
         adapter.policy.configure(task)
+        if task == "stack":
+            backend = adapter.policy.backend
+            print("Stack", backend.stack_mode, type(backend.controller).__name__,
+                  "geometry_calibration", backend.calibration.get("geometry_calibration"),
+                  "auto_base_height", getattr(backend.controller, "auto_height", False))
         adapter.policy.reset()
     print("Loaded",cfg["tasks"],"without hardware. Independently check camera alignment, clearances and jaw readings.")
     return cfg
@@ -301,6 +331,8 @@ def main():
             sub.add_argument("--cross-view",action="store_true",help="Enable the team's wrist-based Stack correction")
         if name=="setup":
             sub.add_argument("--swap-config",type=Path)
+            sub.add_argument("--stack-robust", action="store_true",
+                             help="Enable Stack rigid tracking, cross-view recovery and table alignment")
             sub.add_argument("--cross-view", action=argparse.BooleanOptionalAction,default=None)
             for flag in ("camera","right-cal","right-map","left-cal","left-map","layout"):
                 sub.add_argument("--"+flag,type=Path,required=flag in ("camera","right-cal","right-map"))

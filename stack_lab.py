@@ -72,6 +72,8 @@ def preflight(cfg, video):
     active = adapter.policy.controller
     report_mount(cfg["urdf"], camera)
     print("Stack settings", dict(mode=adapter.policy.stack_mode, cross_view=active.cross_view_calibration,
+                                 controller=type(active).__name__,
+                                 geometry_calibration=adapter.policy.calibration.get("geometry_calibration"),
                                  rigid_tracking=getattr(active, "rigid_tracking", False),
                                  encoder_contact=getattr(active, "encoder_contact", False),
                                  geometry_recovery=adapter.policy.calibration.get("geometry_recovery"),

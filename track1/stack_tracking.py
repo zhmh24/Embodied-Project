@@ -105,7 +105,7 @@ def retry_wrist(locator, rgb, intrinsics, extrinsics, prior, yaw):
     return prior + fit.x[:2] / 1000
 
 
-def wrist_center(locator, image, intrinsics, wrist_from_tip, prior, *, fine=False):
+def wrist_center(locator, image, intrinsics, wrist_from_tip, prior, *, fine=False, robust_retry=False):
     """Measure the cube in tip coordinates, normally updating translation only.
 
     The table fixes the initial up vector. Unconstrained rotation from a
@@ -182,6 +182,12 @@ def wrist_center(locator, image, intrinsics, wrist_from_tip, prior, *, fine=Fals
         start = np.r_[fit.x[:3], adjustment]
         refined = least_squares(residual, start, bounds=(-bounds, bounds),
                                 loss="soft_l1", f_scale=1.5, max_nfev=25)
+        if (robust_retry and refined.success
+                and np.percentile(abs(refined.fun[:-6]), 90) > 1.):
+            # Isolated occluded edges can pull the fit away from the contour.
+            # Re-score every original edge with the same acceptance limits.
+            refined = least_squares(residual, refined.x, bounds=(-bounds, bounds),
+                                    loss="cauchy", f_scale=1., max_nfev=25)
         shift = refined.x[:3]
         adjustment = refined.x[3:]
         if (not refined.success or abs(adjustment[1] - fit.x[3]) > .015

@@ -159,6 +159,7 @@ class Checks(unittest.TestCase):
             align_table(loc, moved, wide=True)
 
     def test_geometry_defaults_and_reset(self):
+        from track1.stack_selfcal import SelfCalStack
         cfg = dict(profile("stack"), stack_mode="geometry", rigid_tracking=True, cross_view=True,
                    auto_table=True, visual_feedback=True, recorded_view="stack", offline_only=True,
                    wrist_K=[[514.68,0,320],[0,514.68,240],[0,0,1]],
@@ -175,9 +176,10 @@ class Checks(unittest.TestCase):
                     policy.set_normalized_scales(bus.scales)
             load()
             ctrl = policy.controller
-            self.assertIs(type(ctrl), RecoveryStack)
+            self.assertIs(type(ctrl), SelfCalStack)
             self.assertTrue(ctrl.active_view and ctrl.grip_evidence and ctrl.seat_confirmation)
-            self.assertTrue(ctrl.auto_height)
+            self.assertFalse(ctrl.auto_height)
+            self.assertTrue(ctrl.front_fit and ctrl.multi_view and ctrl.table_height)
             ctrl.base_z = .004
             load()
             self.assertEqual(policy.controller.base_z, 0.)
@@ -193,7 +195,7 @@ class Checks(unittest.TestCase):
             cfg["geometry_recovery"] = {"active_view": True, "grip_evidence": True,
                                         "seat_confirmation": True}
             load()
-            self.assertIs(type(policy.controller), RecoveryStack)
+            self.assertIs(type(policy.controller), SelfCalStack)
             policy.controller.width_anchor = 32.7
             load()
             self.assertIsNone(policy.controller.width_anchor)

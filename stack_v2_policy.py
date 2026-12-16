@@ -58,7 +58,7 @@ class DummyPolicy:
         path = os.environ.get("STACK_V2_CALIBRATION")
         if calibration is None and not path:
             raise RuntimeError("Set STACK_V2_CALIBRATION to the measured camera JSON")
-        cfg = calibration if calibration is not None else json.loads(Path(path).read_text())
+        cfg = dict(calibration) if calibration is not None else json.loads(Path(path).read_text())
         profile = json.loads((ROOT/"track1/stack_v2_profile.json").read_text())
         if "jaw_profile" in cfg:
             profile = cfg["jaw_profile"]
@@ -71,7 +71,7 @@ class DummyPolicy:
         # Both historical configs use visual_feedback with different semantics.
         # Robust geometry also specifies rigid_tracking or auto_table.
         for key in ("visual_feedback", "placement_feedback", "async_feedback", "outer_contours",
-                    "cross_view", "rigid_tracking", "auto_table"):
+                    "cross_view", "rigid_tracking", "auto_table", "auto_base_height"):
             if type(cfg.get(key, False)) is not bool:
                 raise ValueError(f"{key} must be a boolean")
         legacy = any(cfg.get(k) for k in ("placement_feedback", "async_feedback", "outer_contours"))
@@ -90,6 +90,19 @@ class DummyPolicy:
                 raise ValueError("geometry_recovery is available only with stack_mode=geometry")
             from track1.stack_recovery import RecoveryStack
             backend = RecoveryStack
+            # Robust tracking uses one height estimator. The original two-view
+            # estimator remains available via explicit auto_base_height=true.
+            if (cfg.get("auto_table") and not cfg.get("auto_base_height")
+                    and isinstance(cfg["geometry_recovery"], dict)
+                    and cfg["geometry_recovery"].get("active_view")):
+                cfg.setdefault("geometry_calibration",
+                               dict(front=True, multi_view=True, table_height=True))
+        if "geometry_calibration" in cfg:
+            if mode != "geometry" or "geometry_recovery" not in cfg:
+                raise ValueError("Self-calibration requires calibrated Stack geometry")
+            if cfg["geometry_calibration"] != {}:
+                from track1.stack_selfcal import SelfCalStack
+                backend = SelfCalStack
         if mode == "feedback":
             from track1.feedback_v2 import ConsoleStack as backend
             if cfg.get("auto_table") or cfg.get("rigid_tracking"):
