@@ -21,6 +21,7 @@ import v2_lab
 from track1 import stack_record as rec
 from track1.field_dataset import audit, join_episode, load, pack, require, sha, write_rows
 from track1.stack_v2 import intrinsics
+from track1.front_checks import rectify_clicks
 
 ROOT = Path(__file__).resolve().parent
 SCHEMA = "so101-field-1"
@@ -213,7 +214,7 @@ def measurements(root, intrinsics_path, dest):
     require(np.max(np.abs(xy))<=1 and len(np.unique(xy,axis=0))>=6 and
             np.linalg.matrix_rank(xy-xy.mean(axis=0))==2,"Need six distinct non-collinear table points in metres")
     require((pixels>=0).all() and (pixels<[640,480]).all(),"Point outside original frame")
-    rect=cv2.undistortPoints(pixels.copy().reshape(-1,1,2),k,dist,P=k).reshape(-1,2)
+    rect=rectify_clicks(pixels,k,dist)
     cfg["table_points"]=np.hstack([xy,rect]).tolist()
     dest.parent.mkdir(parents=True,exist_ok=True)
     with dest.open("x",encoding="utf8") as out:
@@ -367,6 +368,8 @@ def main():
             sub.add_argument("--max-skew-ms",type=float,default=50)
         if name=="practice":
             sub.add_argument("--urdf",type=Path,default=v2_lab.COURSE_URDF)
+            sub.add_argument("--course-view",action="store_true")
+            sub.add_argument("--auto-table",action=argparse.BooleanOptionalAction,default=False)
             sub.set_defaults(video=True)
     for name in ("review","pack"):
         sub=commands.add_parser(name)

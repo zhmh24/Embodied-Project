@@ -221,9 +221,15 @@ class DummyPolicy:
         if "geometry_recovery" in self.calibration:
             self.controller.record_state(q, self.phase)
         if self.plan is None:
+            if self.table_fit and self.table_fit.get("rejected"):
+                raise RuntimeError(self.table_fit["rejected"])
             self.table_fit = None
             if self.stack_mode != "feedback":
-                self.table_fit = self.controller.align_front(self.calibration, images["front"], "stack")
+                try:
+                    self.table_fit = self.controller.align_front(self.calibration, images["front"], "stack")
+                except (ValueError, RuntimeError) as exc:
+                    self.table_fit = dict(applied=False, rejected=str(exc))
+                    raise
             self.command = q.copy()
             self.plan = self.controller.phases(self._observe)
         limit = np.r_[TARGET_DELTA_LIMIT[:5], 1.5]

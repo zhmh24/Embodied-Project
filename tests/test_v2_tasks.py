@@ -105,6 +105,27 @@ class V2Tasks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "requires the stack"):
             v2_lab.stack_settings(dict(tasks=["lift"]), {}, True)
 
+    def test_stack_robust_owns_registration(self):
+        cfg = base_profile(URDF, "stack", self.source)
+        v2_lab.stack_settings(cfg, {}, True)
+        p = reset_adapter(self.console, "stack", cfg, self.path).policy.policy
+        p.configure("stack")
+        frame = np.full((480,640,3), 200, np.uint8)
+        obs = dict(prompt="stack the red cube on the green cube", images=dict(front=frame, wrist=frame),
+                   state=dict(right_arm=np.zeros(6)))
+        with patch("track1.table_alignment.align_rig") as shared, patch.object(
+                p.controller, "align_front", side_effect=ValueError("missing tape")) as native:
+            with self.assertRaisesRegex(ValueError, "missing tape"):
+                p.get_action(obs)
+            self.assertEqual(rec.registration_status(p.table_fit), "rejected")
+            with self.assertRaisesRegex(RuntimeError, "missing tape"):
+                p.get_action(obs)
+            shared.assert_not_called()
+            native.assert_called_once()
+            self.assertEqual(p.steps, 0)
+        with self.assertRaisesRegex(ValueError, "Conflicting"):
+            v2_lab.stack_settings(dict(tasks=["stack"],auto_table=False), {}, True)
+
     def test_stack_flags_and_exclusion(self):
         cfg=base_profile(URDF,"stack",self.source)
         cfg.pop("wrist_from_tip")
@@ -118,6 +139,68 @@ class V2Tasks(unittest.TestCase):
         cfg["cross_view"]=True
         with self.assertRaisesRegex(ValueError,"cross_view"):
             reset_adapter(self.console,"stack",cfg,self.path).policy.policy.configure("stack")
+
+    def test_auto_table_all_backends(self):
+        for task in ("lift","stack","sort","swap"):
+            with self.subTest(task=task):
+                cfg = self.cfg if task=="swap" else base_profile(URDF,task,self.source)
+                cfg.update(auto_table=True,visual_feedback=True,placement_feedback=True)
+                p = reset_adapter(self.console,task,cfg,self.path).policy.policy
+                p.configure(task)
+                original = np.array(cfg["front_from_base"])
+                active = original.copy()
+                active[:,3] += .003*active[:,0]
+                with patch("track1.table_alignment.align_rig",return_value=(active,{"applied":True})) as fit:
+                    p._align_once(None)
+                    p._align_once(None)
+                    fit.assert_called_once()
+                np.testing.assert_allclose(p.calibration["front_from_base"],original)
+                np.testing.assert_allclose(p.controller.locator.world_to_camera,active)
+                if task=="stack":
+                    self.assertEqual(p.backend.stack_mode,"feedback")
+                    self.assertTrue(p.controller.placement_feedback)
+                if task=="swap":
+                    np.testing.assert_allclose(p.controller.ex,active)
+                    for side, arm in p.controller.arms.items():
+                        np.testing.assert_allclose(arm.model.locator.world_to_camera,active@p.controller.transforms[side])
+                p.reset()
+                self.assertIsNone(p.table_fit)
+
+    def test_auto_table_failure_before_motion(self):
+        self.cfg["auto_table"] = True
+        c = reset_adapter(self.console,"swap",self.cfg,self.path)
+        obs = observation("sort",np.full((480,640,3),200,np.uint8))
+        obs["state"] = {s:np.array(q)/c.scales[s] for s,q in self.console.TASKS["sort"].homes.items()}
+        with self.assertRaisesRegex(RuntimeError,"Insufficient tape"):
+            c.action(obs,2)
+        p = c.policy.policy
+        self.assertEqual(p.steps,0)
+        self.assertIsNone(p.backend.plan)
+        with self.assertRaisesRegex(RuntimeError,"rejected"):
+            p._align_once(None)
+
+    def test_shifted_tape_and_invalid_flag(self):
+        from track1.table_alignment import align_rig
+        cfg = dict(front_K=[[330,0,320],[0,330,240],[0,0,1]],
+                   front_from_base=[[0,1,0,-.18],[1,0,0,-.23],[0,0,-1,.33]])
+        rgb = np.full((480,640,3),210,np.uint8)
+        for row in (151,333):
+            rgb[row-9:row+9] = 32
+        for col in (232,406):
+            rgb[:,col-9:col+9] = 32
+        ex, fit = align_rig(cfg,rgb)
+        self.assertFalse(fit["applied"])
+        np.testing.assert_allclose(ex,cfg["front_from_base"])
+        # A one-axis shift leaves the median tape error unchanged. The existing
+        # guard rejects this ambiguous case instead of authorizing a correction.
+        with self.assertRaisesRegex(ValueError,"Unconfirmed"):
+            align_rig(cfg,np.roll(rgb,4,axis=1))
+        _, fit = align_rig(cfg,np.roll(rgb,(-3,4),axis=(0,1)))
+        self.assertTrue(fit["applied"])
+        self.assertAlmostEqual(fit["max_mm"],5,delta=.4)
+        self.cfg["auto_table"]="false"
+        with self.assertRaisesRegex(ValueError,"boolean"):
+            reset_adapter(self.console,"swap",self.cfg,self.path).policy.policy.configure("swap")
 
     def test_swap_isolation_and_fault(self):
         self.assertNotEqual(v2_lab.settings_path(SimpleNamespace(approved_swap=True)),v2_lab.CONFIG)
@@ -167,6 +250,8 @@ class V2Tasks(unittest.TestCase):
         self.assertTrue(rows[0]["paired"])
         self.assertEqual(len(rows[0]["action"]),12)
         self.assertTrue((ep.path/"planner.json").is_file())
+        rec.summary(self.root)
+        self.assertTrue((self.root/"summary.csv").read_text().strip().endswith(",off"))
 
     def test_setup_swap_is_separate(self):
         save(self.root/"camera.json",dict(front_K=self.cfg["front_K"],front_from_base=self.cfg["front_from_base"]))
@@ -181,7 +266,9 @@ class V2Tasks(unittest.TestCase):
             setattr(args,side+"_map",self.root/"map.json")
         save(self.root/"map.json",dict(arms=self.cfg["arms"]))
         with patch.object(v2_lab,"LAB",self.root/"lab"):
+            args.auto_table=True
             v2_lab.setup(args)
+            self.assertTrue(v2_lab.read(self.root/"lab/swap/rig.json")["auto_table"])
             self.assertTrue(v2_lab.settings_path(args).exists())
             self.assertFalse((v2_lab.LAB/"local.json").exists())
             args.tasks=["sort","swap"]

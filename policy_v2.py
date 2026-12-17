@@ -74,6 +74,7 @@ class DummyPolicy:
         self.phase, self.reason, self.finished = "ready", "", False
         self.steps = 0
         self.fk = None
+        self.table_fit = None
 
     def enable_normalized(self):
         self.normalized = True
@@ -122,7 +123,14 @@ class DummyPolicy:
             saved = cfg.get("encoder_spans", {}).get(key.removesuffix("_arm"))
             if saved is not None and not np.allclose(scale_from_spans(saved), self.scales[key], atol=1e-7):
                 raise ValueError(f"{key} live encoder spans differ from the rig profile")
+        if type(cfg.get("auto_table", False)) is not bool:
+            raise ValueError("auto_table must be a JSON boolean")
         self.calibration = cfg
+        self.urdf = urdf
+        self._load_backend(task, cfg)
+
+    def _load_backend(self, task, cfg):
+        urdf = self.urdf
         if task == "swap":
             policy = SwapPolicy(self.config)
             policy.enable_normalized()
@@ -142,8 +150,13 @@ class DummyPolicy:
                 if not mount["corrected"]:
                     raise ValueError("Stack geometry requires a corrected URDF or measured wrist_from_tip")
                 cfg = dict(cfg, wrist_from_tip=mount["wrist_from_tip"], wrist_source="urdf")
-            policy.set_normalized_scales(self.scales, calibration=cfg, urdf=urdf)
-            self.calibration = policy.calibration
+            # Rigid Stack owns its guarded wide search and multi-view calibration.
+            # Other modes share the unified first-frame check, including feedback.
+            native = cfg.get("rigid_tracking", False)
+            policy.set_normalized_scales(self.scales, calibration=cfg if native else dict(cfg, auto_table=False),
+                                         urdf=urdf)
+            if native:
+                self.calibration = policy.calibration
         else:
             profile = geometry_profile(cfg, self.scales)
             policy = GeometryPolicy(self.config, profile=profile, urdf=urdf)
@@ -151,6 +164,24 @@ class DummyPolicy:
         self.backend = policy
         self.controller = policy.controller
         self.task = task
+
+    def _align_once(self, rgb):
+        from track1.table_alignment import align_rig
+        if self.table_fit is not None:
+            if "rejected" in self.table_fit:
+                raise RuntimeError(self.table_fit["rejected"])
+            return
+        try:
+            ex, report = align_rig(self.calibration, rgb)
+            if report["applied"]:
+                # Rebuild from one common transform, including Swap's two arm frames.
+                self.backend.reset()
+                self._load_backend(self.task, dict(self.calibration, front_from_base=ex.tolist()))
+            self.table_fit = report
+        except (ValueError, RuntimeError) as exc:
+            self.reason = "Table registration rejected: " + str(exc)
+            self.table_fit = dict(applied=False, rejected=self.reason)
+            raise RuntimeError(self.reason) from exc
 
     def _predict(self, inputs):
         task = TASKS[inputs["prompt"].strip().lower()]
@@ -170,13 +201,20 @@ class DummyPolicy:
                 from track1.console_policy import ArmMap
                 arm = ArmMap(self.calibration["arms"][side.removesuffix("_arm")])
                 check_start(self.fk, arm.to_model(state[side]))
+        native_stack = task == "stack" and self.calibration.get("rigid_tracking")
+        if self.calibration.get("auto_table") and not self.steps and not native_stack:
+            self._align_once(inputs["images"]["front"])
         p = self.backend
         if task == "swap":
             target = p.get_action(dict(inputs, prompt=SWAP_PROMPT))
             self.phase, self.finished, self.reason = p.phase, p.finished, p.controller.status
         elif task == "stack":
             # Use the teammate's native percent jaw logic and record only once.
-            target = p._predict(inputs)
+            try:
+                target = p._predict(inputs)
+            finally:
+                if native_stack:
+                    self.table_fit = p.table_fit
             self.phase, self.finished = p.phase, p.finished
             if p.finished:
                 self.reason = ("stopped after " if p.hold is not None else "completed ") + p.phase

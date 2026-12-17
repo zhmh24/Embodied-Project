@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>框里的一半，桌上有多远？ · SO-101</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:980px;padding:4vw;color:#182d44;background:#faf8f1;font:16px/1.8 system-ui,"Microsoft Yahei",sans-serif}h1,h2{line-height:1.35}h1{font-size:clamp(30px,5vw,50px);margin:.3em 0}h2{margin-top:2em}a{color:#006855}small{letter-spacing:.08em}section{background:#142d40;color:#f4f7f9;padding:clamp(18px,4vw,38px);margin:2em 0}section h2{margin-top:0}label{display:block;margin:.8em 0}output{float:right;color:#ffcb85}input,select{display:block;width:100%;accent-color:#ffb758;margin:.6em 0}select,button{font:inherit;padding:.35em;border:0;border-radius:4px}button{cursor:pointer;background:#d3f2ec;color:#142d40}svg{width:100%;display:block}article{border-top:1px solid #54707a;padding:.7em 0}strong{color:#00705c}section strong{color:#ffcb85}code{overflow-wrap:anywhere}li{margin:.6em 0}p{margin:.65em 0}footer{margin:2em 0;font-size:14px}
+</style>
+<small>SO-101　 /　 前相机定位　 /　 <a href="index.html#cal">返回现场标定步骤</a></small>
+<h1>框里的一半，桌上有多远？</h1>
+<p>可以把胶带框当作一把尺。先把透视和镜头畸变校正好，再把这把尺的原点、方向和尺寸对应到机械臂基座。只算图像里占了百分之几，通常会把抓取点算偏。</p>
+<section>
+<h2>试一试　固定方块，只挪相机</h2>
+<p>沿桌面从近到远取 200 mm 的一段。方块一直放在正中间，镜头始终对准这段的桌面中点。改变倾角时，相机同时前后移动。试试正上方和斜拍。</p>
+<label>光轴偏离竖直方向 <output id="tiltVal"></output><input type="range" id="tilt" min="0" max="60" value="45"></label>
+<label>相机离桌面高度 <output id="heightVal"></output><input type="range" id="height" min="300" max="850" value="400" step="10"></label>
+<label>用哪一个点定位<select id="z"><option value="0">底面中心 · 桌面上的点</option><option value="15">方块几何中心 · 高 15 mm</option><option value="30">顶面中心 · 高 30 mm</option></select></label>
+<button id="top">正上方</button>　<button id="reset">恢复斜拍示例</button>
+<svg viewBox="0 0 420 155" role="img" aria-label="真实桌面位置和图像线性比例推算位置对比">
+<g stroke="#9ab0bd" stroke-width="2"><path d="M34 50H386M34 116H386"/><path stroke-dasharray="3 5" d="M210 40V132"/></g>
+<g fill="white" font-size="13"><text x="34" y="29">真实桌面位置　100 mm</text><text x="34" y="94" id="ratio"></text><text x="34" y="144">近端</text><text x="386" y="144" text-anchor="end">远端</text></g>
+<circle cx="210" cy="50" r="7" fill="#71e2c2"/><circle id="mark" cx="232" cy="116" r="7" fill="#ffb758"/>
+</svg>
+<div aria-live="polite">
+<article>直接按框内百分比换算　<strong id="simple"></strong></article>
+<article>做了桌面透视校正，仍把所选点当成桌面点　<strong id="plane"></strong></article>
+<article>相机位姿和点的高度都已知　<strong>100.0 mm</strong></article></div>
+<p>这是无畸变针孔模型的理想计算，假设能精确获得所选点的投影。它只展示误差来源，不能预测现场成功率。</p>
+</section>
+<details><summary>为什么校正完桌面，还会有误差？</summary>
+<p>设相机高度为 H，相机垂直投影到桌面后离中点的水平距离为 D，所选点离桌高度为 z。从镜头穿过这个点的视线再延长到桌面，落点比真实底面中心远 D × z / (H − z)。例如 H 和 D 都为 400 mm，误把顶面中心当桌面点，误差就有 32.4 mm。实际检测框的中心也未必等于方块几何中心的投影。</p>
+<p>一维示意中，取桌面中点为 x = 0，远端方向为正，倾角为 θ，D = H tan θ。沿画面的投影坐标正比于 ((D+x) cos θ − (H−z) sin θ) / ((D+x) sin θ + (H−z) cos θ)。以近、远两个端点的投影作线性刻度，就得到了图中的橙点。</p></details>
+<h2>代码里已经做了哪些补偿？</h2>
+<article><strong>从图像到基座</strong>　<a href="../track1/front_cube.py">方块定位器</a>用颜色找轮廓，先从检测框中心反投影到高 15 mm 的平面，再用 30 mm 方块模型的投影与观测轮廓拟合。只有先建立像素与基座的对应关系，才能把位置变成抓取动作。</article>
+<article><strong>从胶带线到机位微调</strong>　<a href="../track1/table_alignment.py">桌面配准</a>使用四条已知胶带中心线。独立 V2 的 robust 配置可开启 auto_table。校验残差的第 90 百分位超过 1.8 px，或拟合引起的工作区最大位移超过 12 mm，都会拒绝该修正。这些是算法的检查条件，不能当成真机可容忍的误差。</article>
+<article><strong>先看自己用的入口</strong>　当前<a href="../v2_lab.py">统一配置生成器</a>没有传递 auto_table。<a href="../stack_v2_policy.py">Stack 的 feedback 模式</a>跳过桌面配准。腕图能在方块进入视野后辅助纠偏，初始定位仍依赖前相机。Normalized 只处理关节量的表示。</article>
+<h2>到现场先测哪几件事？</h2>
+<ol>
+<li>确认分辨率、裁剪、镜头、畸变参数与标定一致。只挪相机通常要更新外参。更换镜头、变焦或改变图像几何后，还要核对内参。</li>
+<li>以右臂基座为参考，测量胶带交点等已知点。检查胶带相对基座是否移位。按<a href="walkthrough.html#cal">手册第 3 节</a>采集至少六个覆盖工作区、不全共线的点，用 <a href="../worklog/stack-v2/fit_camera.py">fit_camera.py</a> 重算外参。拟合最大残差要求不超过 2 px。</li>
+<li>另外留出近、中、远和边缘位置，核对实测桌面点、方块底面中心以及 30 mm 高的顶面。按各任务分别记录预测与实测 XY 的毫米误差。若有位置相关的偏差，先复查透视、畸变和高度，避免用单个固定平移量补全场。</li>
+<li>用新配置重新执行 setup，复核腕图和双臂基座关系。机位再次移动就重新验证。仅凭图像拟合残差无法判断实际抓取精度。</li>
+</ol>
+<footer>依据仓库 f05ee94　·　<a href="../worklog/2026-12-16-robust.md">扰动范围与结果</a>　·　<a href="../worklog/2026-12-16-stack-modes.md">Stack 三模式对比</a></footer>
+<script>
+const el=id=>document.getElementById(id);
+function refresh(){
+  const h=Number(el("height").value),angle=Number(el("tilt").value),z=Number(el("z").value);
+  const t=angle*Math.PI/180,s=Math.sin(t),c=Math.cos(t),d=h*Math.tan(t);
+  const p=(x,y)=>((d+x)*c-(h-y)*s)/((d+x)*s+(h-y)*c);
+  const r=(p(0,z)-p(-100,0))/(p(100,0)-p(-100,0));
+  const result=x=>x.toFixed(1)+" mm　误差 "+Math.abs(x-100).toFixed(1)+" mm";
+  el("heightVal").textContent=h+" mm";
+  el("tiltVal").textContent=angle+"°";
+  el("ratio").textContent="画面中从近端算起　"+(100*r).toFixed(2)+"%";
+  el("mark").setAttribute("cx",34+352*r);
+  el("simple").textContent=result(200*r);
+  el("plane").textContent=result(100+d*z/(h-z));
+}
+for(const id of ["height","tilt","z"]) el(id).oninput=refresh;
+el("top").onclick=()=>{el("tilt").value=0;refresh()};
+el("reset").onclick=()=>{el("tilt").value=45;el("height").value=400;el("z").value=0;refresh()};
+refresh();
+</script>
+</html>

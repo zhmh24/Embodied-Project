@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>重新标定能应对机位变化吗？ | SO-101</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;color:#202521;background:#fcfcf9;font:16px/1.78 system-ui,"Microsoft YaHei",sans-serif;max-width:990px;padding:4vw}nav,footer{display:flex;gap:16px;flex-wrap:wrap;border-top:2px solid;padding:12px 0;font-size:14px}a{color:#065e50}h1{font-size:clamp(28px,4vw,42px);line-height:1.25}h2{margin-top:2em;border-top:1px solid #b5bfbb;padding-top:16px}p{margin:.8em 0}b,strong{color:#085949}.lead{font-size:19px}section{padding:16px 22px;background:#e9f3ef;margin:1em 0}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:8px;text-align:right;border-bottom:1px solid #c9d0c9}th:first-child,td:first-child{text-align:left}td[data-n]{background:linear-gradient(to right,#c0ead8 var(--v),transparent var(--v));background-size:100% 5px;background-repeat:no-repeat;background-position:bottom}small{font-size:14px;color:#535d54}summary{cursor:pointer;color:#125b50}details{padding:.8em 0}pre{white-space:pre-wrap;background:#202b29;padding:14px;color:white;font-size:14px}code,pre{overflow-wrap:anywhere}input,button{font:inherit;padding:.38em;max-width:100%}input[type=number]{width:7.4em}button{border:0;border-radius:4px;color:white;background:#106654;cursor:pointer}button:disabled{opacity:.45}canvas{background:#cbd7cf;display:block;margin:14px 0;width:100%;height:auto;cursor:crosshair}#points{white-space:pre-wrap;font:14px/1.6 monospace}label{display:inline-block;margin:6px 8px 6px 0}#msg{color:#853807}li{margin-bottom:.6em}
+@media(max-width:540px){th,td{font-size:14px;padding:6px 3px}section{padding:12px}}
+</style>
+<nav><b>SO-101　/　2026.12.17</b><a href="#site">现场点选工具 ↓</a><a href="camera-results.csv">结果 CSV</a><a href="index.html#cal">手册第 3 节</a></nav>
+<h1>相机换了位置，重新标定够用吗？</h1>
+<p class="lead">固定相机、核实桌面坐标、重新标定，再用独立点检验。只要机位保持不动，这批测试中每轮再做胶带配准没有额外收益。机位发生漂移时，结果完全不同。</p>
+<section><b>先判断现场情况</b>
+<p>相机固定且检查通过 → 沿用本次标定。<br>相机碰动或画面裁剪改变 → 停下复核，必要时重新标定、生成配置并重查。<br>四条胶带都清楚且位置可信 → 支持 auto_table 的策略可额外修正小幅漂移。看不清时，先恢复视野并核对标定。</p>
+<small>四任务现已接入 auto_table，见<a href="index.html#table">现场预检和开关</a>。下文保留原定位试验与未启用自动配准的旧三任务仿真。新增的<a href="auto-table.png">四任务对照表</a>使用独立种子和标定后的二次漂移。</small></section>
+<h2>四任务完整仿真　/　换机位后再发生漂移</h2>
+<a href="auto-table.png"><img style="width:100%;height:auto" src="auto-table.png" width="1800" height="660" alt="四任务在旧标定、重新标定和附加胶带配准下的任务成功次数与比率"></a>
+<p>每组 20 次，相差一轮即相差 5 个百分点。Sort 两组同为 19/20，其中一轮由失败变成功，另一轮由成功变失败。Stack 的放置误差也会影响判分。小样本无法保证单次上机效果。</p>
+<p><a href="auto-table.csv">下载 240 次结果</a>　<a href="../worklog/2026-12-17-auto-table.md">查看任务判分与复跑命令</a></p>
+<h2>01　定位单项测试　/　同一批机位，两种办法</h2>
+<p>每行复用 100 个新种子，数字是通过次数。每次先模拟换机位，再模拟人工标记。所有拟合失败、胶带校验拒绝和定位超差均计为失败。沿用换机位前的旧标定，以下各行都为 0/100。</p>
+<table><thead><tr><th>条件</th><th>重新标定</th><th>再加自动配准</th></tr></thead><tbody>
+<tr><td>理想点击，机位固定</td><td data-n>100</td><td data-n>100</td></tr>
+<tr><td>常规点击，机位固定</td><td data-n>74</td><td data-n>74</td></tr>
+<tr><td>减少边缘点，机位固定</td><td data-n>99</td><td data-n>99</td></tr>
+<tr><td>标定后再次小幅移动</td><td data-n>6</td><td data-n>74</td></tr>
+<tr><td>固定，但缺一条胶带</td><td data-n>74</td><td data-n>0</td></tr>
+<tr><td>标记误差增大</td><td data-n>0</td><td data-n>0</td></tr>
+<tr><td>参考点整体偏移 6 mm</td><td data-n>0</td><td data-n>74</td></tr>
+</tbody></table>
+<p><b>74 次通过，另外 26 次发生了什么？</b> 常规点击下有 26 次拟合被拒绝。剩余 74 次在固定时均满足定位要求。相机再移动后，其中 68 次定位超差。胶带完整时自动配准恢复了这 68 次。缺线时，配准拒绝了其余全部 74 次，未发出动作。</p>
+<p><b>99 次通过也有代价。</b> 忽略部分镜头边缘点后，拟合更容易通过，但通过拟合的样本中，独立点最大误差的第 95 百分位从 0.75 mm 增至 1.61 mm。两组通过拟合的样本不同。现场应让参考点覆盖抓取范围，并单独检查边缘。不要把所有点集中在图像中心。</p>
+<details><summary>展开试验条件、判分与适用范围</summary>
+<p>种子 182100–182199，四组课程相机参数各 25 次。相机 XYZ 平移分量范围 ±25、±25、±60 mm，旋转向量分量 ±4°。二次漂移为各轴 ±4 mm、±0.55°。常规与较大点击噪声为每轴独立高斯标准差 0.45 和 1.2 px。按新位姿投影 21 个候选标记，保留画面内点。减少边缘点时仅保留距主点小于 0.425 倍水平焦距的点。整体偏移只改变测量表中 X 值，胶带仍在正确位置。</p>
+<p>用原图畸变模型生成点击，逆畸变后拟合外参，最大拟合残差须 ≤2 px。使用理想校正图上的四条 18 mm 胶带和一个 30 mm 红块轮廓。独立评价 6 处 XY 在 0、30 mm 高度的 12 个理想投影以及红块定位，每个 XY 误差均 ≤3 mm 才计通过。这个 3 mm 是工程筛查值。理想投影可以检查数学映射，未模拟所有点在真实照片中的可见性。未覆盖镜头参数错误、反光、手臂遮挡或错误匹配。</p>
+<p>旧版默认去畸变在理想点击和常规点击下分别通过 73、52 次。改用迭代反解并检查反向投影后分别为 100、74 次。拟合阈值未放宽。自动配准使用 align_table，不包括独立策略可能额外执行的录像机位识别。</p></details>
+<h2>02　机械臂能否完成任务？</h2>
+<table><thead><tr><th>V2 仿真任务</th><th>沿用原位姿</th><th>重新标定</th></tr></thead>
+<tbody><tr><td>Lift</td><td>3/3</td><td>3/3</td></tr><tr><td>Stack</td><td>0/3</td><td>3/3</td></tr><tr><td>Sort</td><td>0/3</td><td>3/3</td></tr></tbody></table>
+<p>在 SAPIEN 中实际移动渲染相机，使用官方 V2 离线适配器。种子 181100–181102，各任务每个种子测试两次。相机升高 25–60 mm，水平分量 ±20 mm，旋转分量 ±4°。标记为合成针孔投影，加 0.45 px 点击噪声。每轮最多 1350 步，按最终状态和双臂接触判分。没有开启胶带校正。</p>
+<p>旧标定的 Stack 有一轮没生成抓取计划，Sort 有一轮在右臂下降时超时。重新标定后 9/9 成功。样本很小，仿真使用已知内参、虚拟夹爪和理想参考点，未验证真机成功率。</p>
+<section><b>课程录像的真实限制</b>
+<p>复查现有 Lift 真机录像首帧的 8 个标记时，使用随标注保存的镜头参数，最大拟合残差为 3.74 px。减少边缘点后仍有 2.89 px，两者都超过 2 px，程序拒绝输出该次标定。这些点来自桌面名义尺寸，缺少机位现场实测。不能据此推断所有机位的通过率。现场请重新测量并留出复测时间。</p></section>
+<h2 id="site">03　现场用独立点检查毫米误差</h2>
+<ol>
+<li>按<a href="walkthrough.html#cal">手册第 3 节</a>生成 measurements.json 和 camera.json。尽量固定机架，核对右臂基座到标记的距离。单独拍一张同机位的前视原图，选择没有参加拟合的实测点。</li>
+<li>载入原始 640 × 480 照片。按右臂基座坐标填写<strong>毫米</strong>，x 向桌内，y 向左，z 向上。桌面点填 0，方块顶面中心填实际高度。先填坐标，再点照片中对应的点。选至少三个不共线位置，建议覆盖近、远、左右边缘与目标区域。</li>
+<li>导出文件到 runs/rig/checks.json。选新图会清空本次点选，所有处理都在当前浏览器内完成。</li>
+</ol>
+<section>
+<label>前视原图 <input id="file" type="file" accept="image/png,image/jpeg"></label><br>
+<label>X <input id="x" type="number" step="any"></label>
+<label>Y <input id="y" type="number" step="any"></label>
+<label>Z <input id="z" type="number" value="0" step="any"></label> mm
+<canvas id="photo" width="640" height="480" hidden style="display:none"></canvas>
+<div id="msg" role="status">等待前视照片</div>
+<div id="points"></div>
+<button id="undo" disabled>撤销上一点</button> <button id="save" disabled>下载 checks.json</button>
+</section>
+<p>从仓库根目录运行，文件路径按本机实际位置调整。</p>
+<pre>python -B -m track1.front_checks runs/rig/camera.json runs/rig/measurements.json runs/rig/checks.json --limit-mm 3</pre>
+<p>命令会核对原拟合点和标定文件，逐点显示 XY 误差并统计通过个数。任一点超过阈值就返回失败。复查单位、原图、畸变、基座原点、机位和点选后重新测量。测量坐标本身要独立核实，否则相同的基座偏差可能同时污染拟合和检查。</p>
+<p><b>通过仅代表采样点的前视投影符合本次阈值。</b> 继续按手册检查夹爪、腕相机、关节映射、双臂布局和现场预检。实际抓取需要多少余量取决于机位和控制误差。</p>
+<footer><a href="camera-results.csv">下载分组结果</a><a href="index.html#setup">继续第 4 节</a><a href="../worklog/2026-12-17-camera.md">复跑命令与记录</a></footer>
+<script>
+const $=id=>document.getElementById(id),canvas=$("photo"),ctx=canvas.getContext("2d");
+document.querySelectorAll("[data-n]").forEach(e=>e.style.setProperty("--v",e.textContent+"%"));
+let image=null,rows=[],serial=0;
+function paint(){
+  if(image)ctx.drawImage(image,0,0);
+  ctx.strokeStyle="#ffed00";ctx.lineWidth=2;
+  rows.forEach(([,,,u,v])=>{ctx.beginPath();ctx.arc(u+.5,v+.5,5,0,Math.PI*2);ctx.stroke()});
+  $("points").textContent=rows.map(([x,y,z,u,v],i)=>[i+1,"·",...[x,y,z].map(n=>(n*1000).toFixed(2)),"mm →",u,v,"px"].join(" ")).join("\n");
+  $("undo").disabled=!rows.length;$("save").disabled=rows.length<3;
+  $("msg").textContent="已标记 "+rows.length+" 个独立点";
+}
+$("file").onchange=async()=>{
+  let n=++serial;rows=[];image=null;canvas.style.display="none";paint();
+  const file=$("file").files[0];if(!file)return;
+  const url=URL.createObjectURL(file),im=new Image();
+  try{
+    im.src=url;await im.decode();if(n!==serial)return;
+    if(im.naturalWidth!==640||im.naturalHeight!==480)throw Error();
+    image=im;canvas.hidden=false;canvas.style.display="block";paint();
+  }catch{if(n===serial)$("msg").textContent="请使用 640 × 480 的原始前视图。"}
+  finally{URL.revokeObjectURL(url)}
+};
+canvas.onclick=e=>{
+  if(!image)return;
+  const coords=["x","y","z"].map(id=>$(id).valueAsNumber/1000);
+  if(!coords.every(v=>Number.isFinite(v)&&Math.abs(v)<=1)||coords[2]<0){
+    $("msg").textContent="请核对 XYZ 毫米坐标。";return;
+  }
+  const box=canvas.getBoundingClientRect();
+  rows.push([...coords,Math.floor((e.clientX-box.left)*640/box.width),Math.floor((e.clientY-box.top)*480/box.height)]);
+  $("x").value=$("y").value="";paint();$("x").focus({preventScroll:true});
+};
+$("undo").onclick=()=>{rows.pop();paint()};
+$("save").onclick=()=>{
+  const a=document.createElement("a");a.download="checks.json";
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(rows,null,2)],{type:"application/json"}));
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+</script>
+</html>

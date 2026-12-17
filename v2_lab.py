@@ -75,7 +75,7 @@ def stack_settings(cfg, camera, robust):
         if robust:
             raise ValueError("--stack-robust requires the stack task")
         return
-    for key in ("stack_mode", "rigid_tracking", "encoder_contact", "auto_table",
+    for key in ("stack_mode", "rigid_tracking", "encoder_contact",
                 "auto_base_height", "geometry_recovery", "geometry_calibration",
                 "correction_mm", "recorded_view", "rectified_K"):
         if key in camera:
@@ -88,26 +88,31 @@ def stack_settings(cfg, camera, robust):
             raise ValueError("Conflicting settings for --stack-robust")
         cfg.update(stack_mode="geometry", rigid_tracking=True, cross_view=True,
                    auto_table=True, visual_feedback=True)
+        # Match the tape detector's pixel grid unless the rig supplies its own.
+        cfg.setdefault("rectified_K", [[330.,0.,320.],[0.,330.,240.],[0.,0.,1.]])
     if cfg.get("rigid_tracking") and cfg.get("recorded_view") not in (None, "stack"):
         raise ValueError("Stack geometry requires a Stack front camera")
 
 
 def build_profile(args):
+    from track1.real_front import offline_camera
     camera = read(args.camera)
-    if camera.get("domain","measured") != "measured" or args.camera.name=="synthetic-only.json":
+    if camera.get("domain","measured") != "measured" or offline_camera(args.camera,camera):
         raise ValueError("Use camera measurements from this rig")
     urdf = args.urdf.resolve(strict=True)
     cfg = dict(domain="measured", tasks=args.tasks, urdf=str(urdf), urdf_sha256=sha(urdf),
                arms={}, encoder_spans={}, calibration_ids={})
     for key in ("front_K","front_from_base","front_dist","wrist_K","wrist_dist",
-                "wrist_from_tip","wrist_source","jaw_profile","cross_view",*FEEDBACK):
+                "wrist_from_tip","wrist_source","jaw_profile","cross_view","auto_table",*FEEDBACK):
         if key in camera:
             cfg[key] = camera[key]
     cfg.update(getattr(args,"feedback",{}))
+    if getattr(args,"auto_table",None) is not None:
+        cfg["auto_table"] = args.auto_table
     if getattr(args,"cross_view",None) is not None:
         cfg["cross_view"] = args.cross_view
     stack_settings(cfg, camera, getattr(args, "stack_robust", False))
-    for flag in ("cross_view",*FEEDBACK):
+    for flag in ("cross_view","auto_table",*FEEDBACK):
         if flag in cfg and type(cfg[flag]) is not bool:
             raise ValueError(f"{flag} must be a JSON boolean")
     geometry = cfg.get("stack_mode", "geometry") == "geometry" and cfg.get("rigid_tracking")
@@ -184,6 +189,7 @@ def prepare(console, profile_path):
                   "geometry_calibration", backend.calibration.get("geometry_calibration"),
                   "auto_base_height", getattr(backend.controller, "auto_height", False))
         adapter.policy.reset()
+    print("Auto-table:", cfg.get("auto_table",False), "(checked on first RGB frame of each run)")
     print("Loaded",cfg["tasks"],"without hardware. Independently check camera alignment, clearances and jaw readings.")
     return cfg
 
@@ -303,6 +309,9 @@ def report(root):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     commands = p.add_subparsers(dest="cmd",required=True)
+    check = commands.add_parser("table-check",help="Check the four tape lines on a saved raw RGB image")
+    check.add_argument("--camera",type=Path,required=True)
+    check.add_argument("--front",type=Path,required=True)
     commands.add_parser("mount").add_argument("--urdf",type=Path,required=True)
     sub = commands.add_parser("wrist-check")
     sub.add_argument("--side", choices=("left","right"), required=True)
@@ -321,6 +330,9 @@ def main():
         if name!="setup":
             sub.add_argument("--out",type=Path,required=True)
             sub.add_argument("--video",action=argparse.BooleanOptionalAction,default=True)
+            sub.add_argument("--course-view",action="store_true",help="Use course camera profiles for simulation and recording replay")
+        sub.add_argument("--auto-table",action=argparse.BooleanOptionalAction,default=None,
+                         help="Check four tape lines before motion and reject unreliable registration")
         if name not in ("replay","practice"):
             sub.add_argument("--tasks",choices=ALL_TASKS,nargs="+",default=list(TASKS))
             for key in FEEDBACK:
@@ -359,7 +371,17 @@ def main():
         p.error("Do not repeat tasks")
     if hasattr(args,"out") and args.out.exists():
         p.error("Choose a new --out path")
-    if args.cmd=="mount":
+    if args.cmd=="table-check":
+        from PIL import Image
+        from track1.table_alignment import align_rig
+        with Image.open(args.front) as picture:
+            rgb = np.asarray(picture.convert("RGB"))
+        try:
+            ex, fit = align_rig(read(args.camera), rgb)
+        except (KeyError, ValueError) as exc:
+            p.error(f"Table registration rejected: {exc}")
+        print(json.dumps(dict(table_fit=fit, active_front_from_base=ex.tolist()),indent=2))
+    elif args.cmd=="mount":
         print(json.dumps(inspect_mount(args.urdf),indent=2))
     elif args.cmd=="wrist-check":
         from track1.v2_rig import wrist_errors

@@ -1,0 +1,241 @@
+task,seed,mode,passed,steps,registration,max_mm,contact,reason
+lift,183100,old,0,1350,off,,0,tracking timeout at descend
+lift,183100,refit,1,1350,off,,0,planner returned after lift
+lift,183100,auto,1,1350,applied,7.216834841605974,0,planner returned after lift
+stack,183100,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183100,refit,0,1350,off,,0,stopped after settle
+stack,183100,auto,0,1350,applied,7.339670677893734,0,stopped after settle
+sort,183100,old,0,1350,off,,0,tracking timeout at right_descend
+sort,183100,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183100,auto,1,1350,applied,7.136118259188855,0,planner returned after left_retreat
+swap,183100,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183100,refit,1,1350,off,,0,complete
+swap,183100,auto,1,1350,applied,7.136118259188855,0,complete
+lift,183101,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183101,refit,1,1350,off,,0,planner returned after lift
+lift,183101,auto,1,1350,applied,8.839773492874173,0,planner returned after lift
+stack,183101,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183101,refit,0,1350,off,,0,stopped after settle
+stack,183101,auto,1,1350,applied,8.633797897879647,0,completed retreat
+sort,183101,old,0,1350,off,,0,tracking timeout at left_descend
+sort,183101,refit,0,1350,off,,0,tracking timeout at right_descend
+sort,183101,auto,1,1350,applied,8.387003087690601,0,planner returned after left_retreat
+swap,183101,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183101,refit,1,1350,off,,0,complete
+swap,183101,auto,1,1350,applied,8.387003087690601,0,complete
+lift,183102,old,1,1350,off,,0,planner returned after lift
+lift,183102,refit,1,1350,off,,0,planner returned after lift
+lift,183102,auto,1,1350,applied,6.102506296543822,0,planner returned after lift
+stack,183102,old,0,1350,off,,0,stopped after visual_correct
+stack,183102,refit,0,1350,off,,0,stopped after settle
+stack,183102,auto,0,1350,applied,6.07037071796227,0,completed retreat
+sort,183102,old,0,1350,off,,0,planner returned after left_park
+sort,183102,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183102,auto,1,1350,applied,6.079540719291294,0,planner returned after left_retreat
+swap,183102,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183102,refit,1,1350,off,,0,complete
+swap,183102,auto,1,1350,applied,6.225390399691941,0,complete
+lift,183103,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183103,refit,1,1350,off,,0,planner returned after lift
+lift,183103,auto,1,1350,applied,4.500735427558351,0,planner returned after lift
+stack,183103,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183103,refit,1,1350,off,,0,completed retreat
+stack,183103,auto,1,1350,applied,4.659788551694152,0,completed retreat
+sort,183103,old,0,1350,off,,0,tracking timeout at right_descend
+sort,183103,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183103,auto,1,1350,applied,4.635387593157616,0,planner returned after left_retreat
+swap,183103,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183103,refit,1,1350,off,,0,complete
+swap,183103,auto,1,1350,applied,4.635387593157616,0,complete
+lift,183104,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183104,refit,0,1350,off,,0,tracking timeout at descend
+lift,183104,auto,1,1350,applied,8.236492655070174,0,planner returned after lift
+stack,183104,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183104,refit,0,1350,off,,0,completed retreat
+stack,183104,auto,0,1350,applied,8.20374578183873,0,completed retreat
+sort,183104,old,0,1350,off,,0,planner returned after left_retreat
+sort,183104,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183104,auto,1,1350,applied,8.448697301139482,0,planner returned after left_retreat
+swap,183104,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183104,refit,1,1350,off,,0,complete
+swap,183104,auto,1,1350,applied,8.424579531756063,0,complete
+lift,183105,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183105,refit,1,1350,off,,0,planner returned after lift
+lift,183105,auto,1,1350,applied,7.30552543259218,0,planner returned after lift
+stack,183105,old,0,1350,off,,0,stopped after descend
+stack,183105,refit,0,1350,off,,0,stopped after settle
+stack,183105,auto,0,1350,applied,7.121464243591234,0,completed retreat
+sort,183105,old,0,1350,off,,0,tracking timeout at right_descend
+sort,183105,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183105,auto,1,1350,applied,6.835532393846987,0,planner returned after left_retreat
+swap,183105,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183105,refit,1,1350,off,,0,complete
+swap,183105,auto,1,1350,applied,6.835532393846987,0,complete
+lift,183106,old,0,0,off,,0,red cube not localized
+lift,183106,refit,0,0,off,,0,red cube not localized
+lift,183106,auto,0,0,applied,2.911016462950872,0,red cube not localized
+stack,183106,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183106,refit,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183106,auto,0,0,applied,2.7876649836387255,0,No Stack pickup plan. Check RGB and calibration
+sort,183106,old,0,1350,off,,0,planner returned after left_park
+sort,183106,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183106,auto,1,1350,applied,2.479964213483109,0,planner returned after left_retreat
+swap,183106,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183106,refit,1,1350,off,,0,complete
+swap,183106,auto,1,1350,applied,2.479964213483109,0,complete
+lift,183107,old,0,1350,off,,0,tracking timeout at descend
+lift,183107,refit,1,1350,off,,0,planner returned after lift
+lift,183107,auto,1,1350,applied,9.635556068141183,0,planner returned after lift
+stack,183107,old,0,1350,off,,0,stopped after descend
+stack,183107,refit,1,1350,off,,0,completed retreat
+stack,183107,auto,1,1350,applied,9.729781706675261,0,completed retreat
+sort,183107,old,1,1350,off,,0,planner returned after left_retreat
+sort,183107,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183107,auto,1,1350,applied,9.414363366546288,0,planner returned after left_retreat
+swap,183107,old,0,765,off,,0,Swap stopped at view_disagreement
+swap,183107,refit,1,1350,off,,0,complete
+swap,183107,auto,1,1350,applied,9.464415725453332,0,complete
+lift,183108,old,1,1350,off,,0,planner returned after lift
+lift,183108,refit,1,1350,off,,0,planner returned after lift
+lift,183108,auto,1,1350,applied,10.487553654257626,0,planner returned after lift
+stack,183108,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183108,refit,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183108,auto,0,0,applied,10.556544298973103,0,No Stack pickup plan. Check RGB and calibration
+sort,183108,old,0,1350,off,,0,planner returned after left_park
+sort,183108,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183108,auto,1,1350,applied,10.228537396154389,0,planner returned after left_retreat
+swap,183108,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183108,refit,1,1350,off,,0,complete
+swap,183108,auto,1,1350,applied,10.254754020129432,0,complete
+lift,183109,old,0,1350,off,,0,tracking timeout at descend
+lift,183109,refit,1,1350,off,,0,planner returned after lift
+lift,183109,auto,1,1350,applied,4.973868518788685,0,planner returned after lift
+stack,183109,old,0,1350,off,,0,stopped after descend
+stack,183109,refit,1,1350,off,,0,completed retreat
+stack,183109,auto,1,1350,applied,4.978634048088656,0,completed retreat
+sort,183109,old,0,1350,off,,0,tracking timeout at right_descend
+sort,183109,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183109,auto,1,1350,applied,5.268489040089169,0,planner returned after left_retreat
+swap,183109,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183109,refit,1,1350,off,,0,complete
+swap,183109,auto,1,1350,applied,5.268489040089169,0,complete
+lift,183110,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183110,refit,1,1350,off,,0,planner returned after lift
+lift,183110,auto,1,1350,unchanged,,0,planner returned after lift
+stack,183110,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183110,refit,1,1350,off,,0,completed retreat
+stack,183110,auto,1,1350,unchanged,,0,completed retreat
+sort,183110,old,0,1350,off,,0,tracking timeout at right_descend
+sort,183110,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183110,auto,1,1350,unchanged,,0,planner returned after left_retreat
+swap,183110,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183110,refit,1,1350,off,,0,complete
+swap,183110,auto,1,1350,unchanged,,0,complete
+lift,183111,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183111,refit,1,1350,off,,0,planner returned after lift
+lift,183111,auto,1,1350,applied,1.8402528546304127,0,planner returned after lift
+stack,183111,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183111,refit,1,1350,off,,0,completed retreat
+stack,183111,auto,1,1350,unchanged,,0,completed retreat
+sort,183111,old,1,1350,off,,0,planner returned after left_retreat
+sort,183111,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183111,auto,1,1350,unchanged,,0,planner returned after left_retreat
+swap,183111,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183111,refit,1,1350,off,,0,complete
+swap,183111,auto,1,1350,unchanged,,0,complete
+lift,183112,old,0,1350,off,,0,tracking timeout at descend
+lift,183112,refit,1,1350,off,,0,planner returned after lift
+lift,183112,auto,1,1350,applied,10.589626547347038,0,planner returned after lift
+stack,183112,old,0,1350,off,,0,stopped after descend
+stack,183112,refit,1,1350,off,,0,completed retreat
+stack,183112,auto,1,1350,applied,10.98185581267444,0,completed retreat
+sort,183112,old,0,1350,off,,0,tracking timeout at right_descend
+sort,183112,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183112,auto,0,1350,applied,10.185317537291077,0,planner returned after right_retreat
+swap,183112,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183112,refit,1,1350,off,,0,complete
+swap,183112,auto,1,1350,applied,10.190167333162174,0,complete
+lift,183113,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183113,refit,1,1350,off,,0,planner returned after lift
+lift,183113,auto,1,1350,applied,7.690344844169186,0,planner returned after lift
+stack,183113,old,0,1350,off,,0,stopped after descend
+stack,183113,refit,1,1350,off,,0,completed reseat_retreat
+stack,183113,auto,1,1350,applied,7.844847261166022,0,completed reseat_retreat
+sort,183113,old,0,1350,off,,0,tracking timeout at left_descend
+sort,183113,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183113,auto,1,1350,applied,7.963838802305145,0,planner returned after left_retreat
+swap,183113,old,0,164,off,,0,Swap stopped at close
+swap,183113,refit,1,1350,off,,0,complete
+swap,183113,auto,1,1350,applied,7.963838802305145,0,complete
+lift,183114,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183114,refit,1,1350,off,,0,planner returned after lift
+lift,183114,auto,1,1350,applied,5.622771174167418,0,planner returned after lift
+stack,183114,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183114,refit,0,1350,off,,0,stopped after settle
+stack,183114,auto,0,1350,applied,5.475930719462489,0,stopped after settle
+sort,183114,old,1,1350,off,,0,planner returned after left_retreat
+sort,183114,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183114,auto,1,1350,applied,5.903560036588998,0,planner returned after left_retreat
+swap,183114,old,0,97,off,,0,Swap stopped at view_disagreement
+swap,183114,refit,1,1350,off,,0,complete
+swap,183114,auto,1,1350,applied,5.903560036588998,0,complete
+lift,183115,old,0,1350,off,,0,tracking timeout at descend
+lift,183115,refit,1,1350,off,,0,planner returned after lift
+lift,183115,auto,1,1350,unchanged,,0,planner returned after lift
+stack,183115,old,0,1350,off,,0,stopped after descend
+stack,183115,refit,1,1350,off,,0,completed retreat
+stack,183115,auto,1,1350,applied,4.532173206603508,0,completed retreat
+sort,183115,old,0,1350,off,,0,tracking timeout at right_descend
+sort,183115,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183115,auto,1,1350,applied,4.092447043614419,0,planner returned after left_retreat
+swap,183115,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183115,refit,1,1350,off,,0,complete
+swap,183115,auto,1,1350,unchanged,,0,complete
+lift,183116,old,1,1350,off,,0,planner returned after lift
+lift,183116,refit,1,1350,off,,0,planner returned after lift
+lift,183116,auto,1,1350,applied,6.096166964613332,0,planner returned after lift
+stack,183116,old,0,1350,off,,0,stopped after visual_correct
+stack,183116,refit,1,1350,off,,0,completed retreat
+stack,183116,auto,1,1350,applied,6.256326187735193,0,completed retreat
+sort,183116,old,0,1350,off,,0,planner returned after left_park
+sort,183116,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183116,auto,1,1350,applied,6.3944403490418065,0,planner returned after left_retreat
+swap,183116,old,0,164,off,,0,Swap stopped at close
+swap,183116,refit,1,1350,off,,0,complete
+swap,183116,auto,1,1350,applied,6.3944403490418065,0,complete
+lift,183117,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183117,refit,0,1350,off,,0,tracking timeout at descend
+lift,183117,auto,1,1350,applied,5.74961810740457,0,planner returned after lift
+stack,183117,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183117,refit,1,1350,off,,0,completed retreat
+stack,183117,auto,1,1350,applied,5.818721991609747,0,completed retreat
+sort,183117,old,0,1350,off,,0,planner returned after left_park
+sort,183117,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183117,auto,1,1350,applied,5.84404504888881,0,planner returned after left_retreat
+swap,183117,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183117,refit,1,1350,off,,0,complete
+swap,183117,auto,1,1350,applied,5.76705580360953,0,complete
+lift,183118,old,0,1350,off,,0,closed jaw without grasp aperture
+lift,183118,refit,1,1350,off,,0,planner returned after lift
+lift,183118,auto,1,1350,applied,4.082454979996835,0,planner returned after lift
+stack,183118,old,0,0,off,,0,No Stack pickup plan. Check RGB and calibration
+stack,183118,refit,1,1350,off,,0,completed retreat
+stack,183118,auto,1,1350,applied,4.124912064903467,0,completed retreat
+sort,183118,old,0,1350,off,,0,tracking timeout at right_close
+sort,183118,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183118,auto,1,1350,applied,4.262413543418159,0,planner returned after left_retreat
+swap,183118,old,0,64,off,,0,Swap stopped at initial_detection
+swap,183118,refit,1,1350,off,,0,complete
+swap,183118,auto,1,1350,applied,4.262413543418159,0,complete
+lift,183119,old,1,1350,off,,0,planner returned after lift
+lift,183119,refit,1,1350,off,,0,planner returned after lift
+lift,183119,auto,1,1350,applied,8.846939532887715,0,planner returned after lift
+stack,183119,old,0,1350,off,,0,stopped after descend
+stack,183119,refit,0,1350,off,,0,stopped after place_confirm
+stack,183119,auto,1,1350,applied,9.110613950037584,0,completed retreat
+sort,183119,old,0,1350,off,,0,planner returned after left_park
+sort,183119,refit,1,1350,off,,0,planner returned after left_retreat
+sort,183119,auto,1,1350,applied,8.688239789563852,0,planner returned after left_retreat
+swap,183119,old,0,764,off,,0,Swap stopped at view_disagreement
+swap,183119,refit,1,1350,off,,0,complete
+swap,183119,auto,1,1350,applied,8.688239789563852,0,complete

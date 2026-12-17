@@ -21,6 +21,10 @@ Stack 推荐先用 `stack_mode="geometry"` 和实测标定生成的 robust 配�
 
 ## 统一部署与数据采集
 
+[四任务相机漂移对照图](workflow/auto-table.png) · [逐轮结果](workflow/auto-table.csv) · [复现命令](worklog/2026-12-17-auto-table.md)
+
+统一 V2 的 Lift、Stack、Sort、Swap 均支持每轮首帧胶带配准。先按[现场手册](workflow/index.html#table)用已保存的原图执行 `v2_lab.py table-check`，核对四条胶带和独立检查点。基准和 Swap 分别在 setup 时选择 --auto-table 或 --no-auto-table。此功能只调整当轮前视外参，默认关闭。
+
 **[最新现场手册 · Lift / Stack 双反馈 / Sort / Swap](workflow/index.html)** · [逐步讲解](workflow/walkthrough.html) · [实测配置模板](workflow/templates/) · [离线验证记录](worklog/2026-12-16-v2-integration.md) · [逐轮结果](workflow/results.csv)
 
 Course files and generated videos stay local. Extract Console V2 to `runs/course-v2/robot_console/`, place the corrected URDF in `runs/ta-v2/` alongside a copy of the original SO101 `assets/` directory, and keep the original course model under `track1_details/`. See the integration record for the URDF checksums and the demo command that produces the video used by `workflow/build_kit.py`.

@@ -61,15 +61,27 @@ def save(path, value):
     write(path, json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False)+"\n")
 
 
+def registration_status(report):
+    if report is None:
+        return "off"
+    if report.get("rejected"):
+        return "rejected"
+    return "applied" if report["applied"] else "unchanged"
+
+
 def summary(root):
     buf = io.StringIO()
     fields = ["episode", "task", "domain", "operation", "status", "frames", "dropped", "last_phase",
               "sent_by_arm", "limited_steps", "max_camera_age_ms", "p95_inference_ms",
-              "duration_s", "visual", "result", "reason"]
+              "duration_s", "visual", "result", "reason", "registration"]
     table = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
     table.writeheader()
     for path in sorted(root.glob("episode_*/result.json")):
-        table.writerow(json.loads(path.read_text()))
+        row = json.loads(path.read_text())
+        config = path.with_name("config.json")
+        if config.is_file():
+            row["registration"] = registration_status(json.loads(config.read_text(encoding="utf8")).get("table_fit"))
+        table.writerow(row)
     write(root/"summary.csv", buf.getvalue())
 
 
@@ -154,7 +166,7 @@ class Episode:
             self.items.put(("settings", dict(scale=scale, jaw_profile=getattr(c,"profile",None),
                 pickup_height_m=getattr(c,"pickup_height_m",None),
                 cross_view=getattr(c,"cross_view_calibration",False),
-                table_fit=getattr(backend, "table_fit", None),
+                table_fit=getattr(policy,"table_fit",None) or getattr(backend, "table_fit", None),
                 stack_mode=getattr(backend, "stack_mode", None),
                 active_front_from_base=active_front.tolist() if active_front is not None else None,
                 task=self.task, domain=self.domain, views=self.views, units="normalized",

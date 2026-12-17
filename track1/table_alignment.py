@@ -119,3 +119,21 @@ def align_view(locator, rectify, rgb, task, view):
     if delta > 6 and not report["applied"]:
         raise ValueError("Unexpected table alignment without a verified correction")
     return corrected, report
+
+
+def align_rig(cfg, rgb):
+    """Fit the first V2 frame on the course tape detector's rectified grid."""
+    import cv2
+    from track1.front_cube import FrontCubeLocator
+    from track1.stack_v2 import intrinsics, extrinsics, matrix
+
+    if not isinstance(rgb,np.ndarray) or rgb.shape != (480,640,3) or rgb.dtype != np.uint8:
+        raise ValueError("Auto-table needs the original 640x480 RGB frame")
+    raw = intrinsics(cfg["front_K"])
+    dist = matrix(cfg.get("front_dist", [0.]*5), (5,))
+    k = np.array([[330.,0,320.],[0,330.,240.],[0,0,1.]])
+    if np.any(dist) or not np.allclose(k,raw):
+        rgb = cv2.undistort(rgb, raw, dist, None, k)
+    locator = FrontCubeLocator(k,extrinsics(cfg["front_from_base"]))
+    active, report = align_table(locator,rgb)
+    return active.world_to_camera, report

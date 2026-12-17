@@ -21,7 +21,7 @@ section{border-top:1px solid #c1c2b5;padding:18px 0;display:grid;grid-template-c
 </div>
 <section id="before"><aside>01<small>出发前</small></aside><div><h2>先在当前仓库跑一遍</h2>
 <p>在项目根目录使用 PowerShell。每次采集须选新目录。助教 V2 的解压目录默认是 <code>runs/course-v2/robot_console</code>，模型默认在 <code>track1_details/track1_reference_scripts/assets/SO101</code>。位置不同可给 practice 指定 <code>--console</code> 和 <code>--urdf</code>。详见<a href="worklog/2026-12-15-v2-workflow.md">环境准备与实测文件说明</a>。</p>
-<pre>&amp; .\.venv\Scripts\python.exe -B field_data.py practice --out runs/field-test</pre>
+<pre>&amp; .\.venv\Scripts\python.exe -B field_data.py practice --course-view --auto-table --out runs/field-test</pre>
 <p>打开 <code>runs/field-test/index.html</code>。已有演练的 1,135 步均有双路图像和发送记录。视频来自助教录制，虚拟从臂没有真实抓取反馈，页面中的失败仅用于练习标注。</p>
 <h3>如果只有约 30 分钟机时</h3>
 <p>建议到场前备好软件和已有实测文件。前 5 分钟核对机位、权限、光照和相机角色，再用 5 分钟拍参考图并检查标定。如具备上机条件，优先留 15 分钟给三项基准，最后 5 分钟检查数据并备份。标定不足时先补测，未获准的项目跳过。可以在机时结束后完成精细标注。</p>
@@ -54,7 +54,8 @@ PYTHONPATH=. python worklog/stack-v2/fit_camera.py runs/rig/measurements.json ru
 <p>先按<a href="worklog/2026-12-15-v2-workflow.md">V2 交接记录第 4 节</a>备好左右臂对应的从臂标定文件、独立实测姿态 fit/check、URDF、相机文件和布局。以下命令为 Linux 示例。只有右臂时只拟合右臂，setup 去掉左臂与 layout 参数，加 <code>--tasks lift stack</code>。</p>
 <pre>python v2_lab.py fit-arm --console /lab/robot_console --side right --calibration /lab/RIGHT_ID.json --samples runs/rig/right-poses.json --out runs/rig/right-map.json
 python v2_lab.py fit-arm --console /lab/robot_console --side left --calibration /lab/LEFT_ID.json --samples runs/rig/left-poses.json --out runs/rig/left-map.json
-python v2_lab.py setup --console /lab/robot_console --urdf /lab/so101.urdf --camera runs/rig/camera.json --right-cal /lab/RIGHT_ID.json --right-map runs/rig/right-map.json --left-cal /lab/LEFT_ID.json --left-map runs/rig/left-map.json --layout runs/rig/layout.json</pre>
+python v2_lab.py setup --auto-table --visual-feedback --placement-feedback --no-cross-view --console /lab/robot_console --urdf /lab/so101.urdf --camera runs/rig/camera.json --right-cal /lab/RIGHT_ID.json --right-map runs/rig/right-map.json --left-cal /lab/LEFT_ID.json --left-map runs/rig/left-map.json --layout runs/rig/layout.json</pre>
+<p>示例启用每轮首帧胶带配准。请先按<a href="workflow/index.html#table">第 3 节</a>核对四条线的实测位置并用原始照片预检。若配准拒绝先复核机位。固定机位独立检查通过后，若胶带布局不适用，可以用 --no-auto-table 重新 setup。采集沿用配置，每轮结果见 config.json 中的 table_fit。</p>
 <p>配置存到 <code>runs/v2-lab/</code>。更换机位、设备 ID、标定、URDF 或控制台时重新核对并 setup。归一化仍需确认实际从臂的量程与方向。</p>
 </details>
 <pre>python v2_lab.py ready --video
