@@ -166,7 +166,8 @@ class DummyPolicy:
             if np.any(abs(q[:5]) > 100) or not 0 <= q[5] <= 100:
                 raise ValueError("Out-of-range normalized feedback")
             state[side] = normalized_to_degrees(q, self.scales[side])
-            if self.fk and self.steps == 0:
+            # StationStack calls the same check on the measured handoff pose.
+            if self.fk and self.steps == 0 and getattr(self.backend, "station_fk", None) is None:
                 from track1.console_policy import ArmMap
                 arm = ArmMap(self.calibration["arms"][side.removesuffix("_arm")])
                 check_start(self.fk, arm.to_model(state[side]))
@@ -176,8 +177,15 @@ class DummyPolicy:
             self.phase, self.finished, self.reason = p.phase, p.finished, p.controller.status
         elif task == "stack":
             # Use the teammate's native percent jaw logic and record only once.
-            target = p._predict(inputs)
+            monitor = getattr(sys.modules.get("track1.stack_record"), "ACTIVE", None)
+            operation = getattr(monitor, "operation", None) or {}
+            if p.station_fk is not None and operation.get("match_camera_views"):
+                target = p._wait_camera(np.asarray(inputs["state"]["right_arm"]), "need_raw_camera_views")
+            else:
+                target = p._predict(inputs)
             self.phase, self.finished = p.phase, p.finished
+            if p.station_fk is not None:
+                self.reason = p.controller.reason
             if p.finished:
                 self.reason = ("stopped after " if p.hold is not None else "completed ") + p.phase
         else:

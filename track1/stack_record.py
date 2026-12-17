@@ -174,12 +174,12 @@ class Episode:
                       red=getattr(c,"pickup_xy",None), green=getattr(c,"goal_xy",None),
                       shift=getattr(c,"front_shift_px",np.zeros(2)).tolist(),
                       local_shift=getattr(c, "local_shift_mm", None),
-                      base_height_mm=1000*getattr(c, "base_z", 0.),
+                      base_height_mm=1000*(getattr(c, "base_z", 0.)+getattr(c, "station_z", 0.)),
                       alignment=getattr(c,"last_alignment",None), visual=getattr(c,"inspection",None))
         # Freeze the latest compact planner evidence, including in-place updates.
         if self.task in ("stack","swap"):
             self.diagnostics = deepcopy({key:getattr(c,key) for key in
-                                         ("events","feedback_log","placement_log") if hasattr(c,key)})
+                                         ("events","feedback_log","placement_log","recovery_log") if hasattr(c,key)})
         self.items.put(("sample", (sample, state, None if target is None else target.tolist(), images)))
         self.count += 1
 
