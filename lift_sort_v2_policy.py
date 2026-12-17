@@ -6,13 +6,14 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from joint_units import SINGLE_LIMITS_DEG, degrees_to_normalized, normalized_to_degrees
 
 ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from track1.arm_spec import COURSE_URDF, JOINT_NAMES, TARGET_DELTA_LIMIT
+from track1.arm_spec import COURSE_URDF, TARGET_DELTA_LIMIT
+from track1.follower_units import (SINGLE_LIMITS_DEG, degrees_to_normalized,
+                                   follower_scales, normalized_to_degrees)
 from track1.front_policy import CameraSort
 from track1.scripted_lift import Waypoint
 from track1.stack_v2 import ConsoleStack, matrix
@@ -22,13 +23,6 @@ from track1.xy_calibration import corrected
 @dataclass
 class DummyPolicyConfig:
     policy_type: str = "single_arm"
-
-
-def read_scale(file):
-    # V2 does not call set_normalized_scales for Lift.
-    data = json.loads(Path(file).read_text())
-    spans = [data[j]["range_max"] - data[j]["range_min"] for j in JOINT_NAMES[:5]]
-    return np.r_[np.asarray(spans) * (360 / 4095 / 200), 1.]
 
 
 class Arm(ConsoleStack):
@@ -58,9 +52,7 @@ class DummyPolicy:
             raise RuntimeError(f"Set {key} to the measured camera JSON")
         self.cfg = corrected(json.loads(Path(os.environ[key]).read_text()))
         if not self.dual:
-            if not os.getenv("LIFT_V2_FOLLOWER"):
-                raise RuntimeError("Set LIFT_V2_FOLLOWER to the right follower calibration JSON")
-            self.set_normalized_scales({"right_arm": read_scale(os.environ["LIFT_V2_FOLLOWER"])})
+            self.set_normalized_scales(follower_scales(right_arm="LIFT_V2_FOLLOWER"))
 
     def set_normalized_scales(self, scales):
         if not self.normalized or self.plan is not None:
@@ -157,6 +149,10 @@ class DummyPolicy:
 
     def get_action(self, inputs):
         prompt = "sort the cubes by color" if self.dual else "lift the cube"
+        # Wait until the adapter has had its chance to supply live scales.
+        if self.dual and self.normalized and not self.arms:
+            self.set_normalized_scales(follower_scales(
+                left_arm="SORT_V2_LEFT_FOLLOWER", right_arm="SORT_V2_RIGHT_FOLLOWER"))
         if not self.normalized or set(self.arms) != set(self.sides) or inputs["prompt"].strip().lower() != prompt:
             raise RuntimeError("Select Lift or Sort with Normalized and calibrated scales")
         frame = inputs["images"]["front"]

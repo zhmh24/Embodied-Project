@@ -1,5 +1,7 @@
 # Stack V2 现场速查
 
+**12 月 17 日现场控制台** 只调用 `enable_normalized()`。在同一终端运行 setup、ready 或控制台之前，先将 `STACK_V2_FOLLOWER` 设为当前右臂的电机标定 JSON 绝对路径。旧版控制台若直接传入比例则优先使用。[配置及离线检查](../2026-12-17-lab-scales.md)
+
 12 月 16 日新增[三项现场检查与仿真记录](../robust/index.html)。使用已有实测标定时，在下方 `tracking` 命令末尾加 `--robust`，即可启用胶带定位和双相机目标移动判别。
 
 **只运行右臂 Stack，勾选 Normalized。** 使用课程 Linux 真机环境。策略无需 SAPIEN。先确认现场允许保存数据，允许录像时才加 `--video`。不改官方控制台。整个流程从本项目根目录运行。

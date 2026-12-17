@@ -8,13 +8,14 @@ import sys
 import time
 
 import numpy as np
-from joint_units import SINGLE_LIMITS_DEG, normalized_to_degrees, degrees_to_normalized
 
 ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from track1.arm_spec import TARGET_DELTA_LIMIT
+from track1.follower_units import (SINGLE_LIMITS_DEG, degrees_to_normalized,
+                                   follower_scales, normalized_to_degrees)
 from track1.stack_mount import stack_urdf
 from track1.stack_v2 import ConsoleStack, matrix
 
@@ -46,6 +47,12 @@ class DummyPolicy:
 
     def enable_normalized(self):
         self.normalized = True
+
+    def ensure_scales(self):
+        # The lab adapter only calls enable_normalized. Other V2 adapters
+        # supply their scales after reset, before the first observation.
+        if self.normalized and self.scale is None:
+            self.set_normalized_scales(follower_scales(right_arm="STACK_V2_FOLLOWER"))
 
     def set_normalized_scales(self, scales, *, calibration=None, urdf=None):
         if not self.normalized or self.plan is not None:
@@ -201,6 +208,7 @@ class DummyPolicy:
         return native
 
     def _predict(self, inputs):
+        self.ensure_scales()
         if self.scale is None:
             raise RuntimeError("Select Stack with Normalized enabled and supply V2 scales")
         if inputs["prompt"].strip().lower() != "stack the red cube on the green cube":

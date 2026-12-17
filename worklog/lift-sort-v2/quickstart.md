@@ -1,5 +1,7 @@
 # Lift / Sort · V2 现场速查
 
+**12 月 17 日现场控制台** 只调用 `enable_normalized()`。Sort 需在启动前指定 `SORT_V2_LEFT_FOLLOWER` 和 `SORT_V2_RIGHT_FOLLOWER`，分别指向当前左、右臂的电机标定文件。Lift 沿用 `LIFT_V2_FOLLOWER`。旧版控制台若直接传入 Sort 比例则优先使用。[配置及离线检查](../2026-12-17-lab-scales.md)
+
 12 月 16 日新增[三项现场检查与仿真记录](../robust/index.html)。需要首帧胶带标定和抓前复查时按该页开启 `--robust`。原配置可以保留。
 
 从仓库根目录启动，使用课程环境。先让助教确认机械臂、端口、相机方向、工作区和急停。只在允许保存图像时开启首帧记录。离线测试无需连接设备。

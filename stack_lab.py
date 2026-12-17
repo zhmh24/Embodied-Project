@@ -52,23 +52,24 @@ def tracking_copy(source, output, *, robust=False):
 
 def preflight(cfg, video):
     scripts = Path(cfg["console"])/"scripts"
-    for name in ("robot_console.py", "policy_adapter.py", "joint_units.py"):
+    for name in ("robot_console.py", "policy_adapter.py"):
         if not (scripts/name).is_file():
             raise SystemExit(f"Missing {scripts/name}. Specify the extracted robot_console directory.")
-    if "set_normalized_scales" not in (scripts/"policy_adapter.py").read_text():
-        raise SystemExit("Need Console V2")
     camera_path = Path(cfg["camera"])
     camera = json.loads(camera_path.read_text())
     if offline_camera(camera_path, camera):
         raise SystemExit("Offline test fixture. Supply measured camera calibration.")
-    sys.path.insert(0, str(scripts))
+    sys.path[:0] = [str(scripts.parent), str(scripts)]
     os.environ.update(STACK_V2_CALIBRATION=cfg["camera"], STACK_V2_URDF=cfg["urdf"])
     from policy_adapter import PolicyFileAdapter
     import numpy as np
     adapter = PolicyFileAdapter(ROOT/"stack_v2_policy.py")
     adapter.reset("stack", normalized=True)
-    # Only validate loading here. Live scales come from the official console.
-    adapter.set_normalized_scales({"right_arm":np.r_[np.full(5,2200*360/4095/200), 1.]})
+    if callable(getattr(adapter, "set_normalized_scales", None)):
+        # Loading check only. This adapter supplies live scales at runtime.
+        adapter.set_normalized_scales({"right_arm":np.r_[np.full(5,2200*360/4095/200), 1.]})
+    else:
+        adapter.policy.ensure_scales()
     active = adapter.policy.controller
     report_mount(cfg["urdf"], camera)
     print("Stack settings", dict(mode=adapter.policy.stack_mode, cross_view=active.cross_view_calibration,
