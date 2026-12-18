@@ -316,6 +316,8 @@ class DummyPolicy:
             update_front(self.impl,inputs)
         remember(self.impl,inputs)
         action=self.impl.get_action(inputs)
+        if ctx.get('trace') is not None:
+            bridge.observe(ctx['trace'].tick,self.impl)
         if self.impl.backend.phase!='ready':
             self.impl.controller.locator.startup_retry=None
         if ctx['mode']=='check':

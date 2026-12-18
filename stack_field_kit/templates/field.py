@@ -620,6 +620,7 @@ def main():
     require(meta.get('station')==arm.REF['station'] and meta.get('reference')==j.REFERENCE,'会话与本机标定不符，请开新会话')
     s=read(root/'state.json')
     if args.mode=='status':
+        print('Stack log',root/'events.jsonl')
         print('已关闭' if (root/'closed.json').exists() else '当前会话',meta['session'][:8])
         if (root/'check_report.json').is_file():
             b.print_report(read(root/'check_report.json'))
@@ -657,11 +658,17 @@ def main():
                 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 except BlockingIOError:raise ValueError('已有采集引导在运行')
             if args.mode=='fit':
-                fit_saved(root,meta)
+                try:
+                    version=fit_saved(root,meta)
+                except Exception as exc:
+                    b.emit(root,'fit',status='error',error=str(exc))
+                    raise
+                b.emit(root,'fit',status='candidate',version=version['id'])
                 return
             while True:
                 try:return guide(root,meta,args)
                 except ValueError as exc:
+                    b.emit(root,'survey',status='error',error=str(exc))
                     if ((root/'closed.json').exists() or not (root/'progress.json').exists()
                             or read(root/'state.json')['current'] or not sys.stdin.isatty()):raise
                     print('本轮尚未通过',exc,'。已保留进度和原始采样。')

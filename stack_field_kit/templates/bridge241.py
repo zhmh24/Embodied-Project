@@ -3,6 +3,7 @@ import hashlib, importlib.util, os, re, time, uuid
 from contextlib import contextmanager
 from pathlib import Path
 from station241 import HERE, COURSE_URDF, np, json, sys, j, arm, require
+from motion_feedback import Attempt, ConsoleCopy, emit, mirror, observe
 
 POLICY=HERE/'live241.py'
 CTX={}
@@ -36,6 +37,9 @@ def new_session(root,offline=False):
     require(meta['urdf']==arm.REF['urdf_hash'],'URDF 与指尖模型不符')
     atomic(root/'boot.json',meta)
     atomic(root/'state.json',dict(current=None,previous=None,token=key(),generation=0))
+    emit(root,'session',station=meta['station'],session=meta['session'],domain=meta['domain'],
+         arm_change_threshold_deg=.2,gap_order=['table','shoulder','cubes'])
+    print('Stack log',root/'events.jsonl',flush=True)
     return meta
 
 def verify(root,version,meta):
@@ -91,6 +95,7 @@ def switch(root,action,meta,expected=None):
             s['previous']=s['current']
         s.update(current=v,token=key())
         atomic(root/'state.json',s)
+        emit(root,'calibration',action=action,version=v['id'] if v else None,generation=s['generation'])
     return v
 
 def scale_check(scales):
@@ -301,6 +306,8 @@ def install(mod,root,meta):
             CTX['driver_attempted']=True
             driver(self,robots)
             CTX.update(scales=self.scales,raw=result['right_arm'].tolist())
+        if CTX.get('mode')=='run':
+            observe(CTX['trace'].capture,self,result['right_arm'])
         return result
     def guarded(self,operation,name,record):
         token=getattr(self,'field_ready',None)
@@ -324,12 +331,17 @@ def install(mod,root,meta):
             require(read(root/'boot.json')==meta,'无效现场会话')
             if v:require(v['binding']==dev,'端口变化，请重标')
             if operation=='run':
-                require(v and token and token[0]==s['token'] and time.monotonic()-token[1]<120,
+                age=time.monotonic()-token[1] if token else None
+                issue=('no_active_profile' if not v else 'check_required' if not token else
+                       'profile_changed' if token[0]!=s['token'] else 'check_expired' if age>=120 else '')
+                record['trace'].issue=issue
+                record['trace'].log('readiness',age_s=age,issue=issue,version=v['id'] if v else None)
+                require(v and token and token[0]==s['token'] and age<120,
                         '请先启用现场标定并重新 Check，未发送动作')
             path=verify(root,v,meta) if v else None
             collecting=not v and (root/'progress.json').is_file() and not (root/'candidate.json').exists()
             CTX.clear()
-            CTX.update(mode=operation,profile=path,meta=meta,binding=dev,started=time.time(),
+            CTX.update(mode=operation,profile=path,meta=meta,binding=dev,started=time.time(),trace=record['trace'],
                        generation=s['generation'],expected=token[2] if operation=='run' else None)
             try:
                 try: result=execute(self,operation,name)
@@ -342,6 +354,7 @@ def install(mod,root,meta):
                     CTX['home_ok']=True
                     if not v:
                         if not collecting:
+                            record['trace'].issue='activation_pending' if (root/'candidate.json').exists() else 'no_active_profile'
                             raise RuntimeError('No active Stack calibration. See Check report in terminal A. No motion.')
                         save_frame(root,meta,CTX,False)
                         raise RuntimeError('241 sample saved. Survey only. Run disabled.')
@@ -359,19 +372,28 @@ def install(mod,root,meta):
                         try:checkpoint(root,v,CTX)
                         except Exception as exc:print('Check 图未保存',exc,flush=True)
                 finally:
-                    if operation=='check':record.update(CTX)
+                    if operation=='run' and record['trace'].first is not None:
+                        observe(record['trace'].capture,self)
+                    record.update(CTX)
                     CTX.clear()
     def status(self,operation,name):
-        record={}
+        trace=Attempt(root,operation,name)
+        record={'trace':trace}
         error=''
-        try:return guarded(self,operation,name,record)
-        except Exception as e:
+        result=None
+        try:
+            result=guarded(self,operation,name,record)
+            return result
+        except (Exception,SystemExit) as e:
             error=str(e) or type(e).__name__
             if operation=='check' and not str(e).startswith('241 sample saved.'):
                 try:atomic(root/'last_error.json',dict(time=time.time(),message=str(e)))
                 except OSError:pass
             raise
         finally:
+            for handler in getattr(getattr(mod,'RUN_LOG',None),'handlers',()):
+                if isinstance(handler,ConsoleCopy):handler.flush()
+            observe(trace.finish,error,result,record)
             if operation=='check' and not error.startswith('241 sample saved.'):
                 try:check_report(root,meta,record,error,mod.ROOT)
                 except Exception as exc:print('Could not write Check report',exc,flush=True)
@@ -405,5 +427,10 @@ def console(root,project,extra):
     mod.Console.__init__=select
     sys.argv=[mod.__file__,*cli]
     print('241 Stack，请先点 Check readiness 查看诊断。需要标定时在另一终端运行 collect。',flush=True)
-    try:return mod.main()
+    try:
+        with mirror(mod,root,CTX):
+            return mod.main()
+    except (Exception,SystemExit) as exc:
+        emit(root,'console_error',error=repr(exc))
+        raise
     finally:atomic(root/'closed.json',dict(time=time.time()))

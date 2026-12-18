@@ -183,3 +183,33 @@ live-tape fixture the lowest sampled finger heights were 19.94 mm on 241
 during closing and 14.79 mm on 233 during unfolding. These figures describe
 the synthetic scene only. Both tests rejected an out-of-range start in the
 preview. The existing Check and Run authorization tests remained unchanged.
+
+## Codex session log
+
+Based on 4d4f7e1. Use the same build commands with output runs/feedback.
+The session launcher appends UTF-8 JSON Lines to
+`field_241/sessions/round1/events.jsonl` or its 233 equivalent. Substitute
+the actual session name. START_241.txt and START_233.txt include a PowerShell
+copy command. Substitute the lab host for STATION_233_HOST. The file stays
+on the lab PC until copied. No console script or original log is changed.
+
+Each operation has an id, start and end event. Read the last end event
+for a given op and follow its id. The original console payloads are under
+event=console, data. They are batched, so sort by ts for cross-source timing.
+The bridge also logs readiness, phase/reason changes, camera repetition,
+joint target and encoder changes, gaps and exceptions. An encoder change
+means a difference above 0.2 degrees on at least one of the first five
+axes. This is a reporting threshold only. Gripper percentages are separate.
+Driver returns do not prove movement. Logger errors cannot authorize motion.
+A process killed before flushing may lose its last batch. Failures before
+session creation and GUI clicks that never reach the controller are outside
+the session logger.
+
+For each station run the same check_lab.py test with `--station-prior`
+and `--log runs/feedback/mock241.jsonl` (substitute 233). Both packaged
+Linux 3.12 trials passed. Windows 3.13 full trials passed with the same
+arguments except omitting --station-prior and writing full241.jsonl and
+full233.jsonl. Parsed all four simulated logs independently. Observed
+no_active_profile, check_required, check_expired, seven returned targets
+with unchanged mock encoders, and the extra 233 frozen-image hold test.
+The harness interrupts the eighth send deliberately. No physical writes.

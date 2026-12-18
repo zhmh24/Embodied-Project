@@ -68,7 +68,7 @@ def check_live_tape(project,record):
     print('PASS | live tape over stale file, camera center mm',cfg['camera_center_mm'])
 
 
-def trial(kit, console, adapter, project, quick=False, station_prior=False, upgrade=False):
+def trial(kit, console, adapter, project, quick=False, station_prior=False, upgrade=False, log=None):
     sys.path.insert(0, str(kit))
     import field as f
     import field_units
@@ -258,26 +258,58 @@ def trial(kit, console, adapter, project, quick=False, station_prior=False, upgr
     print(c.execute('check','stack'))
     assert c.field_ready and (root/'last_check.png').is_file()
     assert b.read(root/'check_report.json')['rows'][-1]['status']=='PASS'
+    import json
+    events=root/'events.jsonl'
+    def logged():
+        return [json.loads(line) for line in events.read_text(encoding='utf8').splitlines()]
+    assert any(row.get('issue')=='no_active_profile' for row in logged())
+    assert any(row.get('issue')=='activation_pending' for row in logged())
+    assert any('标定' in row.get('error','') for row in logged())
+    c.field_ready=(c.field_ready[0],time.monotonic()-121,c.field_ready[2])
+    blocked()
+    assert logged()[-1]['issue']=='check_expired'
+    c.execute('check','stack')
     # Editing the informational report must not create or revoke a token.
     (root/'check_report.json').unlink()
     targets = []
     noise = np.random.default_rng(241)
     class EndTrial(Exception): pass
-    def collect(side,robot,target):
-        assert side=='right_arm' and target.shape==(6,) and np.isfinite(target).all()
+    def collect(robot,target):
+        assert target.shape==(6,) and np.isfinite(target).all()
         targets.append(target.copy())
         if len(targets)==8: raise EndTrial()
         # New virtual exposures after each control tick, with small sensor noise.
         for k,base in [('front',img), ('wrist',points[-1]['wrist'])]:
             frames[k] = (base + noise.integers(-1,2,base.shape,dtype=np.int16)).clip(0,255).astype('uint8')
+        return dict(zip((k+'.pos' for k in arm.ORDER),target))
     c.enable_hold = lambda *args: None
-    c.send_policy_target = collect
-    try:
-        c.execute('run','stack')
-    except EndTrial:
-        pass
+    c.send = collect
+    initial_handlers=list(mod.RUN_LOG.handlers)
+    with b.mirror(mod,root,b.CTX):
+        try:
+            c.execute('run','stack')
+        except EndTrial:
+            pass
+    assert mod.RUN_LOG.handlers==initial_handlers
     assert len(targets)==8 and np.max(abs(np.array(targets)-q/scale)) > 0.1
+    summary=logged()[-1]
+    assert summary['driver_returns']==7 and summary['post_send_reads']==7,summary
+    assert summary['motion']=='target_changed_no_encoder_change',summary
+    original=[r['data']['event'] for r in logged() if r['event']=='console' and r['id']==summary['id']]
+    assert original.count('command_sent')==7 and 'measured' in original and 'policy_targets' in original,original
     blocked()
+    assert logged()[-1]['issue']=='check_required'
+    if arm.REF['station']=='233':
+        # Frozen synthetic feed during a low start. Use a short mock deadline.
+        frames.update(front=img,wrist=points[-1]['wrist'])
+        c.execute('check','stack')
+        c.send=lambda robot,target:dict(zip((k+'.pos' for k in arm.ORDER),target))
+        with b.mirror(mod,root,b.CTX),patch.object(mod,'TASK_RUN_SECONDS',1.2):
+            c.execute('run','stack')
+        end=logged()[-1]
+        assert end['motion']=='hold' and end['reason']=='invalid_or_frozen_view',end
+    if log:shutil.copyfile(events,log)
+    print('PASS | parsed UTF-8 JSONL, expiry, driver feedback, unverified calibration')
     print('PASS | diagnostic Check,',len(data['samples']),'samples, activation, Check, eight offline Run targets, stale Run blocked.')
     print('Largest change from initial state (native units):',np.max(abs(np.array(targets)-q/scale)))
 
@@ -287,9 +319,10 @@ if __name__=='__main__':
     parser.add_argument('--quick',action='store_true')
     parser.add_argument('--station-prior',action='store_true')
     parser.add_argument('--upgrade',action='store_true')
+    parser.add_argument('--log',type=Path,help='Save simulated events for review')
     for key in ('kit','console','adapter'):
         parser.add_argument('--'+key,type=Path,required=True)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         trial(args.kit.resolve(),args.console,args.adapter,Path(folder),args.quick,
-              args.station_prior or args.upgrade,args.upgrade)
+              args.station_prior or args.upgrade,args.upgrade,args.log)

@@ -104,3 +104,12 @@ python field_241/field.py status round1
 Use the same session name in all commands. A saved report never authorizes motion.
 After closing the GUI, use a new name in both terminals and collect again.
 Keep logs in field_241/sessions. Do not reuse calibration across stations.
+
+Codex log, one UTF-8 JSON object per line, including the original console events
+field_241/sessions/round1/events.jsonl
+
+From Windows PowerShell in the local project directory, copy the session log back.
+Use the actual host, extraction folder and session name. Pick a new local filename
+if you want to retain an earlier copy.
+
+scp eai2026@183.173.132.241:/home/eai2026/2026eai_proj/student_env_files/emb/stack241/field_241/sessions/round1/events.jsonl .\stack241-round1.jsonl
