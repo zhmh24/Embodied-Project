@@ -112,6 +112,11 @@ def backend(path,meta,scales):
     from station241 import StationLocator
     loc=policy.controller.locator
     policy.controller.locator=StationLocator(loc.intrinsics,loc.world_to_camera)
+    policy.controller.adaptive_station=arm.REF['station']
+    policy.controller.simulation_retreat=(meta['domain']=='offline' and
+                                         os.environ.get('STACK_SIM_RETREAT')=='1')
+    if policy.controller.fold is not None:
+        policy.controller.fold.adaptive=arm.REF['station']
     return policy
 
 def binding(controller):
@@ -182,7 +187,7 @@ def checkpoint(root,v,ctx):
     cv2.putText(image,label,(5,18),0,.52,(255,255,255),1,cv2.LINE_AA)
     cv2.imencode('.png',image)[1].tofile(root/'last_check.png')
     atomic(root/'last_check.json',dict(version=v['id'],time=time.time(),**{
-        k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc')}))
+        k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc','route','path_review')}))
 
 def install(mod,root,meta):
     """No changes to the course bus, trajectory, Reset, Release or Stop methods."""

@@ -34,10 +34,6 @@ def specialize(name, text, station, ref):
             'SPANS = [2574, 2376, 2217, 2256, 4095]': f'SPANS = {spans}',
             'JAW = [1799, 3529, -396]': f'JAW = {jaw}',
             'The 233 archive has no verified grasp labels.': 'Historical widths alone cannot verify a new grasp.',
-            '            if not fold.plan(q, xy):': """            if getattr(self,'confirm_arc',None) and not self.confirm_arc(image,xy):
-                self.status("need_fresh_start")
-                return q
-            if not fold.plan(q, xy):""",
         }
         for old, new in changes.items():
             if text.count(old) != 1:

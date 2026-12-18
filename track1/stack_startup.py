@@ -111,6 +111,14 @@ class FoldedStart:
         self.wait = 0
         self.blocked = None
         self.minimum = np.full(3, np.inf)
+        self.route = None
+        self.plan_report = None
+        self.near = False
+        self.retreat_model = None
+        self.clear_index = 0
+        self.best_gap = 0.
+        self.full_clearance = False
+        self.adaptive = getattr(controller, "adaptive_station", None)
 
     def transforms(self, q):
         hand = self.policy._tip_transform(q[:5]) @ self.to_hand
@@ -175,6 +183,96 @@ class FoldedStart:
         return (np.all(q[:5] >= p.lower) and np.all(q[:5] <= observed_max)
                 and self.arm.minimum[5] <= q[5] <= self.arm.maximum[5])
 
+    def _routes(self, q, xy, near):
+        # First retreat away from the nearer cube. Return to exactly the same
+        # overhead endpoint, so subsequent grasp planning sees the usual pose.
+        # Pan directions are tried symmetrically. Shoulder and pitch change
+        # reach and elevation without changing jaw closure or wrist roll.
+        tip = self.policy._tip_transform(q[:5])[:2,3]
+        nearest = xy[np.argmin(np.linalg.norm(xy-tip,axis=1))]
+        lean = np.sign((nearest-tip) @ np.array([-np.sin(q[0]),np.cos(q[0])]))
+        sign = 1. if lean >= 0 else -1.
+        if near:
+            candidates = [(s*a,b,d) for a,b,d in [(3.,-.5,-.5),(4.5,-.25,-.4),(1.,-.9,-.7)]
+                          for s in (sign,-sign)]
+        elif self.adaptive == "233":
+            candidates = [(s*a,b,d) for a,b,d in [(3.,0.,-.35),(4.5,-.5,-.4),(2.,-.25,.25)]
+                          for s in (sign,-sign)]
+        else:
+            candidates = [(s*a,b,d) for a,b,d in [(1.25,-.55,-.45),(2.,0.,0.),(3.,-.4,-.6)]
+                          for s in (sign,-sign)]
+        for pan, shoulder, pitch in candidates:
+            # Progress along the elbow arc is strictly increasing. Near the
+            # start, additional axes reach their maximum displacement early.
+            n = 40 if near else 32
+            t = np.linspace(0., 1., n+1)
+            smooth = t*t*(3.-2.*t)
+            tail = np.linspace(0., 1., 81)
+            tail = tail*tail*(3.-2.*tail)
+            pivot = 4. if near else 2.
+            rise = np.r_[pivot*smooth, pivot+(16.-pivot)*tail[1:]]
+            offset = np.r_[smooth, 1.-tail[1:]]
+            path = np.tile(q, (len(offset),1))
+            path[:,2] -= np.deg2rad(rise)
+            path[:,[0,1,3]] += offset[:,None]*np.deg2rad([pan,shoulder,pitch])
+            yield path, (pan,shoulder,pitch), n+16
+
+    def _alternate(self, q, xy, initial):
+        if self.adaptive not in ('241','233') or not self.valid(q):
+            return False
+        if np.any(q[:5]>self.policy.upper) or not np.all(initial[:2]>=[.005,.0008]):
+            return False
+        near = initial[2] < .008
+        if near:
+            # The reduced-margin experiment is confined to offline analysis.
+            if (getattr(self.policy,'live',True) or self.retreat_model is None
+                    or initial[2]<=0 or self.retreat_model(q,xy)<.002):
+                return False
+        for path, bend, split in self._routes(q,xy,near):
+            if (not all(map(self.valid,path)) or np.any(path[:,:5]>self.policy.upper)
+                    or self.policy._tip_transform(path[-1,:5])[2,3]<.065):
+                continue
+            if np.max(abs(np.diff(path[::2,:5],axis=0)))>.012:
+                continue
+            gaps=[]
+            clear=not near
+            idx=0
+            for i,a in enumerate(path):
+                g=self.clearance(a,xy)
+                if not np.all(np.isfinite(g)) or g[0]<.005 or g[1]<.0008 or g[2]<=0:
+                    break
+                if i and g[0]<gaps[-1][0]-1.e-6:
+                    break
+                if not clear:
+                    # Never rely on a new inferred cube pose after moving.
+                    # Require a rising floor, then latch the full gate.
+                    refined=self.retreat_model(a,xy)
+                    if not np.isfinite(refined) or refined<.002:
+                        break
+                    if g[2]>=.008 and refined>=.008:
+                        clear=True
+                        idx=i
+                    elif i>=split or (i and refined < gaps[0][2]+.004*(i/split)**2):
+                        break
+                    else:
+                        g[2]=refined
+                if clear and g[2]<.008:
+                    break
+                gaps.append(g)
+            else:
+                if not clear:
+                    continue
+                self.minimum=np.min(gaps,axis=0)
+                self.start,self.path,self.xy=q.copy(),path[::2].copy(),xy.copy()
+                self.near=near
+                self.clear_index=(idx+1)//2
+                self.best_gap=gaps[0][2]
+                self.route='sim_retreat' if near else 'detour'
+                self.plan_report=dict(route=self.route,bend_deg=list(bend),samples=len(path),
+                                      clear_sample=idx,minimum_mm=(self.minimum*1000).tolist())
+                return True
+        return False
+
     def plan(self, q, xy):
         if self.start is not None or self.blocked:
             return False
@@ -193,7 +291,8 @@ class FoldedStart:
         distances = np.array([self.clearance(a, xy) for a in path])
         self.minimum = distances.min(axis=0)
         if not np.all(self.minimum >= [.005, .0008, .008]) or np.any(np.diff(distances[:, 0]) < -1e-6):
-            return False
+            return self._alternate(q,xy,distances[0])
+        self.route='elbow'
         self.start, self.path, self.xy = q.copy(), path[::2], xy.copy()
         # Send only bounded targets along the already checked rising arc.
         self.path[:, 2] = np.minimum(self.path[:, 2], self.policy.upper[2])
@@ -202,13 +301,36 @@ class FoldedStart:
     def advance(self, q):
         if self.blocked:
             return q
-        if (not self.valid(q) or not np.all(self.clearance(q, self.xy) >= [.005, .0008, .008])
+        gap=self.clearance(q,self.xy)
+        cube_ok=gap[2]>=.008
+        if self.near and not self.full_clearance:
+            if self.retreat_model is None or getattr(self.policy,'live',True):
+                self.blocked="unverified_retreat"
+                return q
+            measured=self.retreat_model(q,self.xy)
+            if (not np.isfinite(measured) or measured<max(.002,self.best_gap-.00055)
+                    or gap[2]<=0 or gap[0]<.005 or gap[1]<.0008):
+                self.blocked="retreat_clearance"
+                return q
+            self.best_gap=max(measured,self.best_gap)
+            # The command index leads the physical robot with transport delay.
+            # Use the measured separation for the transition, bounded by a
+            # short tracking window. Once full clearance is reached, latch it.
+            if cube_ok and measured>=.008:
+                self.full_clearance=True
+            elif self.index<=self.clear_index+4 and self.index<len(self.path)-1:
+                cube_ok=True
+            else:
+                cube_ok=False
+        if (not self.valid(q) or not np.all(gap[:2] >= [.005, .0008]) or not cube_ok
                 or np.max(abs(q[:5] - self.path[self.index, :5])) > .035
                 or abs(q[5]-self.start[5]) > 1.):
             self.blocked = "fold_tracking_or_clearance"
             return q
         last = self.index == len(self.path)-1
-        if abs(q[2]-self.path[self.index, 2]) > (.006 if last else .012):
+        moving = self.route in ('detour','sim_retreat')
+        lag = np.max(abs(q[:5]-self.path[self.index,:5])) if moving else abs(q[2]-self.path[self.index,2])
+        if lag > (.006 if last else .007 if moving else .012):
             self.wait += 1
             if self.wait > 12:
                 self.blocked = "fold_no_progress"

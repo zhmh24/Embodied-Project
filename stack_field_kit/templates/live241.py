@@ -147,6 +147,9 @@ def square_model(c,xy,front):
         disagreement.append(estimate[1])
         uncertainty.append(estimate[2])
     if min(uncertainty)==45:return None
+    return support_model(c,xy,yaw,uncertainty,disagreement)
+
+def support_model(c,xy,yaw,uncertainty,disagreement):
     # Closest separating plane for the two convex finger hulls and each cube.
     az=np.arange(96)*np.pi/48
     el=np.arange(33)*np.pi/64
@@ -173,6 +176,51 @@ def square_model(c,xy,front):
                 bound=min(bound,np.max(axes@np.r_[center*1000,15]-radii[i]-limit)-margin)
         return bound
     return separation
+
+def retreat_estimate(c,front,xy,calibration):
+    """Offline experiment only. Refuse uncertain, truncated and inconsistent contours."""
+    if c.live or calibration.get('domain')!='offline' or calibration.get('valid_for_hardware') is not False:
+        return None
+    from station241 import top,cv2,FrontFrame,review_camera
+    if max(calibration['stack_station']['check_mm'])>1.0:
+        return None
+    prep=top.Pose(c.locator.intrinsics)
+    prep.rot=c.locator.world_to_camera[:,:3]
+    prep.pos=c.locator.camera_origin*1000
+    cameras=[(front,review_camera(calibration)),(c.rectify['front'](front),prep)]
+    yaw=[];spread=[]
+    for color,center in zip(('red','green'),xy):
+        estimates=[]
+        for im,cam in cameras:
+            pts=c.locator._colored_pixels(im.view(FrontFrame),color)
+            if pts is None or len(pts)<180 or np.any(pts<4) or np.any(pts>[636,476]):return None
+            uv=cv2.convexHull(pts.astype('f'))[:,0]
+            if len(pts)<.88*cv2.contourArea(uv) or np.max(np.ptp(uv,axis=0))>105:return None
+            pose,err=cam.locate(uv)
+            peak=max(abs(top.support(cam.project(top.cube(pose)))-top.support(uv)))
+            if (not np.isfinite(pose).all() or err>1.6 or peak>4.5 or
+                    np.linalg.norm(center*1000-pose[:2])>1.25):return None
+            estimates.append(pose)
+        a,b=estimates
+        angle=(b[2]-a[2]+45)%90-45
+        if abs(angle)>2 or np.linalg.norm(a[:2]-b[:2])>.6:return None
+        yaw.append(a[2]+angle*.5)
+        spread.append(5.+abs(angle)*.5)
+    model=support_model(c,xy,yaw,spread,[0.,0.])
+    return lambda q,centers: .001*model(q,centers,True)
+
+def confirm_retreat(c,first,model,calibration,prior):
+    crc=zlib.crc32(np.ascontiguousarray(first))
+    def confirm(image,xy):
+        c.fold.retreat_model=None
+        if zlib.crc32(np.ascontiguousarray(image))==crc or bridge.CTX.get('partial'):
+            return False
+        if prior and not prior(image,xy):return False
+        newer=retreat_estimate(c,image,xy,calibration)
+        if newer is None:return False
+        c.fold.retreat_model=lambda q,centers:min(model(q,centers),newer(q,centers))
+        return True
+    return confirm
 
 def oriented_clearance(c,q,xy,front):
     model=square_model(c,xy,front)
@@ -217,9 +265,10 @@ def update_front(impl,inputs):
 def preflight(impl,inputs):
     c=impl.controller
     bridge.CTX.pop('partial',None)
-    for key in ('gap_mm','path_mm','limit_detail','checked','reason','edge_arc'):
+    for key in ('gap_mm','path_mm','limit_detail','checked','reason','edge_arc','route','path_review'):
         bridge.CTX.pop(key,None)
     c.confirm_arc=None
+    c.fold.retreat_model=None
     check_arc(c.fold,None)
     native=inputs['state']['right_arm']
     q=update_front(impl,inputs)
@@ -246,14 +295,25 @@ def preflight(impl,inputs):
         gap[2]=max(gap[2],oriented_clearance(c,q,xy,inputs['images']['front']))
     print('241 estimated clearance table,shoulder,cubes mm',np.round(gap,2),flush=True)
     bridge.CTX['gap_mm']=np.round(gap,2).tolist()
-    require(np.isfinite(gap).all() and gap[0]>=5 and gap[1]>0 and gap[2]>=3,
+    low=impl.backend.station_fk.transform(q[:5])[2,3]<=.030
+    experiment=bool(not c.live and low and not bridge.CTX.get('partial')
+                    and getattr(c,'simulation_retreat',False))
+    require(np.isfinite(gap).all() and gap[0]>=5 and gap[1]>0 and
+            (gap[2]>=3 or (experiment and gap[2]>0)),
             'Home 预测间隙不足，检查起姿、方块与机位 '+str(np.round(gap,2)))
-    if impl.backend.station_fk.transform(q[:5])[2,3]<=.030:
+    if low:
         from track1.stack_startup import FoldedStart
         probe=FoldedStart(c,impl.calibration['urdf'],c.arm)
         model=None if bridge.CTX.get('partial') else square_model(c,xy,inputs['images']['front'])
         check_arc(probe,model)
         planned=probe.plan(q,xy)
+        retreat=None
+        if not planned and experiment and gap[2]<8:
+            retreat=retreat_estimate(c,inputs['images']['front'],xy,impl.calibration)
+            if retreat:
+                probe.retreat_model=retreat
+                planned=probe.plan(q,xy)
+        bridge.CTX.update(route=probe.route,path_review=probe.plan_report)
         minimum=np.round(probe.minimum*1e3,2)
         if np.isfinite(minimum).all():bridge.CTX['path_mm']=minimum.tolist()
         if not planned:
@@ -268,6 +328,8 @@ def preflight(impl,inputs):
             bridge.CTX['edge_arc']=True
             c.confirm_arc=second_arc(c,model,inputs['images']['front'])
             print('方块预测间隙接近 8 mm。核对实物和布局，展开前用新画面再验整段轨迹。',flush=True)
+        if probe.near:
+            c.confirm_arc=confirm_retreat(c,inputs['images']['front'],retreat,impl.calibration,c.confirm_arc)
         # Observation may be a fraction above the V2 elbow command ceiling.
         # Use exactly the first bounded target of the already checked rising arc.
         deg=normalized_to_degrees(native,impl.scales['right_arm'])

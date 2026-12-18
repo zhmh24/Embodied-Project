@@ -207,6 +207,9 @@ class StationStack(FieldStack):
             if self.consecutive < 3:
                 self.status("confirm_cube_positions")
                 return q
+            if getattr(self,'confirm_arc',None) and not self.confirm_arc(image,xy):
+                self.status("need_fresh_start")
+                return q
             if not fold.plan(q, xy):
                 self.reobserve_fold = False
                 if self.reason != "unverified_swept_clearance" and np.isfinite(fold.minimum).all():
@@ -214,7 +217,7 @@ class StationStack(FieldStack):
                 self.status("unverified_swept_clearance")
                 self.next_arc_check = self.clock + 9
                 return q
-            self._log("fold_checked", minimum_mm=(fold.minimum*1000).tolist())
+            self._log("fold_checked", minimum_mm=(fold.minimum*1000).tolist(), route=fold.route)
             self.status("unfold")
             return fold.advance(q)
         try:
