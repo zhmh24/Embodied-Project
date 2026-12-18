@@ -218,6 +218,11 @@ Keep logs in field_241/sessions. Do not reuse calibration across stations.
 Codex log, one UTF-8 JSON object per line, including the original console events
 field_241/sessions/round1/events.jsonl
 
+For a rejected starting joint, search events.jsonl for joint_limit. The record
+includes the joint, console and model angles, allowed range and excess in degrees.
+The source field distinguishes a measured pose from a planned target.
+Stack gripper readings use percent. Keep the full file for on-site diagnosis.
+
 From Windows PowerShell in the local project directory, copy the session log back.
 Use the actual host, extraction folder and session name. Pick a new local filename
 if you want to retain an earlier copy.

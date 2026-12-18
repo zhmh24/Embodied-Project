@@ -66,6 +66,27 @@ def audit(kit,root,replay=False):
         p.command = {s:q.copy() for s,q in p.q.items()}
         g = guard.geometry['right']
         start = p.q['right']
+        if field.arm.REF['station']=='241':
+            from motion_feedback import Attempt
+            with patch.object(p,'trace',Attempt(root,'check',task)):
+                for raw in (archived[i] for i in (9,10,13,61)):
+                    p.q['right'] = convert('right',raw)
+                    try:
+                        guard.check_command(p.command)
+                    except ValueError as exc:
+                        assert 'Joint outside planner limits' in str(exc)
+                    else:
+                        raise AssertionError('Expected archived joint rejection')
+                    events = [json.loads(line) for line in (root/'events.jsonl').read_text(encoding='utf8').splitlines()]
+                    row = events[-2]
+                    assert row['event']=='joint_limit' and row['source']=='measured'
+                    assert row['arm']=='right_arm' and row['joint']=='shoulder_lift'
+                    np.testing.assert_allclose(row['console_deg'],raw[1])
+                    np.testing.assert_allclose(row['excess_deg'],-100-raw[1])
+                    assert events[-1]['event']=='no_clear_path'
+                    guard.blocked = None
+            p.q['right'] = start
+            print('PASS',task,'four archived shoulder rejections logged')
         guard.check_command(p.command)
         assert not guard.blocked
         idle = guard.idle_boxes(p.command)

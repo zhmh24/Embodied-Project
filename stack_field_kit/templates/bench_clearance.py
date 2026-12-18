@@ -6,6 +6,7 @@ import cv2
 import numpy as np
 
 from field_units import SINGLE_LIMITS_DEG
+from motion_feedback import log_joint_limit
 from first_run import station_prior
 from station241 import arm as station
 from bridge241 import atomic
@@ -30,6 +31,12 @@ def report(gaps, dual):
             if key!='other_arm' or dual}
 
 
+class JointLimit(ValueError):
+    def __init__(self,side,q):
+        self.side,self.q = side,q.copy()
+        super().__init__('Joint outside planner limits')
+
+
 class Obstruction(ValueError):
     def __init__(self, name, gap):
         self.name = name
@@ -47,6 +54,7 @@ def separation(a, b):
 
 class Geometry:
     def __init__(self, p, side, prior):
+        self.side = side
         a = self.arm = p.arms[side]
         self.origin = a.origins[side]
         spec = p.cfg.get('arms', {}).get(side)
@@ -108,7 +116,7 @@ class Geometry:
         if not np.isfinite(q).all():
             raise ValueError('Nonfinite joint segment')
         if np.any(q[:5]<self.arm.lower-1e-6) or np.any(q[:5]>self.arm.upper+1e-6):
-            raise ValueError('Joint outside planner limits')
+            raise JointLimit(self.side,q)
         pose = self.pose(q)
         gaps = self.fold.clearance(pose,centers)
         if not len(centers):
@@ -129,8 +137,12 @@ class MotionGuard:
         self.blocked = None
         self.checked = None
 
-    def stop(self,reason,phase):
-        self.blocked = f'{self.p.side} {phase}: {reason}'
+    def stop(self,reason,phase,prefix=''):
+        if isinstance(reason,JointLimit):
+            s = reason.side
+            source = 'measured' if np.array_equal(reason.q,self.p.q[s]) else 'planned'
+            log_joint_limit(self.p.trace,s,phase,source,self.p.arms[s],reason.q,tolerance=1e-6)
+        self.blocked = f'{self.p.side} {phase}: {prefix}{reason}'
         self.p.trace.log('no_clear_path',side=self.p.side,phase=phase,message=self.blocked)
         raise ValueError(self.blocked)
 
@@ -189,7 +201,7 @@ class MotionGuard:
         try:
             idle = self.idle_boxes(p.command)
         except ValueError as exc:
-            self.stop(f'idle arm: {exc}',phase)
+            self.stop(exc,phase,prefix='idle arm: ')
         try:
             self.geometry[side].check(p.q[side],centers,idle)
             self.geometry[side].check(goal,centers,idle)

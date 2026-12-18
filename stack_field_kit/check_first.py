@@ -298,6 +298,14 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
                 rejected('check',label)
             assert not c.field_ready and not b.read(root/'last_check.json')['placement_hint']
         print('PASS table and shoulder failures are distinguished from misplaced blocks')
+        if b.arm.REF['station']=='241':
+            q[:] = b.read(b.HERE/'reset_reference.json')['degrees'][9]
+            rejected('check','Home')
+            events = [json.loads(line) for line in (root/'events.jsonl').read_text(encoding='utf8').splitlines()]
+            row = next(r for r in reversed(events) if r['event']=='joint_limit')
+            assert row['joint']=='shoulder_lift' and row['source']=='measured'
+            assert row['arm']=='right_arm' and abs(row['excess_deg']-3.912)<.002
+            print('PASS archived Stack joint rejection logged without writes')
         trial()
         b.atomic(root/'progress.json',{'in_progress':True})
         rejected('run','Check')

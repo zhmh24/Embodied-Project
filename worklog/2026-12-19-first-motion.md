@@ -29,6 +29,24 @@ if the underlying task still fails. The measured routes are separate.
 | 10 | No feasible first pickup or joint command is found within reach and joint limits. | Try alternative grasp directions and approach poses within the measured limits. |
 | 11 | Stack Check is older than 120 seconds, has been consumed or the profile has changed. | Refresh the observation and perform a new Check. Current software requires the operator to recheck. |
 
+## On-site joint diagnosis
+
+The team will review starting joint discrepancies on site. Keep the session's
+events.jsonl and search for joint_limit. The arm, phase and source identify
+the reading or proposed target. Compare console_deg, model_deg, lower_deg,
+upper_deg and excess_deg. Stack jaw fields are in percent. Record the actual
+station and starting pose before changing calibration. A limit rejection
+does not identify the cause of the discrepancy.
+
+The local kits in runs/joint-log use c24525f plus this diagnostic change.
+Repeat the [three-task build](2026-12-19-three-task-clearance.md) with that
+output folder. For each unpacked kit run check_bench_clearance.py --kit KIT
+and check_lab.py --station-prior --first with the lab fixture arguments.
+On 241 the Lift and Sort tests replayed reset indices 9, 10, 13 and 61.
+Stack replayed index 9 through the mock console with zero writes on rejection.
+The recorded shoulder_lift exceeded the effective lower bound by 3.912
+degrees in that example. The bounds and motion decisions are unchanged.
+
 ## Other ways to get no motion
 
 These are dependencies or faults to address before the run. They are not

@@ -293,6 +293,9 @@ def preflight(impl,inputs):
     q=update_front(impl,inputs)
     if not c.fold.valid(q):
         from station241 import arm
+        from motion_feedback import log_joint_limit
+        log_joint_limit(bridge.CTX['trace'],'right','startup','measured',c,q,
+                        upper=c.fold.observed_max(),jaw_range=(c.arm.minimum[5],c.arm.maximum[5]))
         deg=normalized_to_degrees(native,impl.scales['right_arm'])
         limits=arm.LIMIT
         notes=[]

@@ -205,13 +205,16 @@ class FoldedStart:
             cubes = min(cubes, distance.min())
         return np.array([floor, gap, cubes])
 
-    def valid(self, q):
+    def observed_max(self):
         p = self.policy
         # An encoder observation under load can exceed the console's command
         # range by up to three ticks. The actual URDF limit remains mandatory.
         observed_max = p.upper.copy()
         observed_max[2] = min(self.elbow_limit, p.upper[2] + 3*(2*np.pi/4095))
-        return (np.all(q[:5] >= p.lower) and np.all(q[:5] <= observed_max)
+        return observed_max
+
+    def valid(self, q):
+        return (np.all(q[:5] >= self.policy.lower) and np.all(q[:5] <= self.observed_max())
                 and self.arm.minimum[5] <= q[5] <= self.arm.maximum[5])
 
     def _endpoints(self, q):

@@ -26,6 +26,29 @@ def emit(root,event,**data):
         except Exception:pass
 
 
+def log_joint_limit(trace, side, phase, source, model, q, *, upper=None,
+                    jaw_range=None, tolerance=0.):
+    """Record the bounds used by a rejected check. Never alter a decision."""
+    try:
+        from track1.arm_spec import JOINT_NAMES
+        hi = model.upper if upper is None else upper
+        for k,angle in enumerate(q[:5]):
+            if model.lower[k]-tolerance <= angle <= hi[k]+tolerance:
+                continue
+            value,low,high = np.rad2deg([angle, model.lower[k], hi[k]])
+            trace.log('joint_limit', arm=side+'_arm', phase=phase, source=source,
+                      joint=JOINT_NAMES[k], console_deg=value*model.sign[k]+model.zero[k],
+                      model_deg=value, lower_deg=low, upper_deg=high,
+                      excess_deg=max(low-value,value-high,0.))
+        if jaw_range is not None and not jaw_range[0] <= q[5] <= jaw_range[1]:
+            low,high = jaw_range
+            trace.log('joint_limit',arm=side+'_arm',phase=phase,source=source,
+                      joint=JOINT_NAMES[5],jaw_pct=q[5],lower_pct=low,upper_pct=high,
+                      excess_pct=max(low-q[5],q[5]-high,0.))
+    except Exception as exc:
+        trace.log('diagnostic_error',detail='joint_limit',error=repr(exc))
+
+
 def observe(callback,*args):
     try:callback(*args)
     except Exception as exc:
