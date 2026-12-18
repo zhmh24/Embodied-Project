@@ -6,6 +6,8 @@
 
 默认 field.py 入口仍运行 Stack。完成本机右臂采集并启用后，关掉原窗口，用 ls_console.py 切到 Lift。Sort 需要独立测量顶摄和左臂，启动其会话会撤销原顶摄激活状态。现场先做需要原顶摄的任务。
 
+Sort 默认双人 12 次 Check。优先使用四角拟合和两内点独立验收。位置拟合未通过时可用同一组六点估计，出现 Six-point estimate 时两内点已参与拟合，需要审核后再启用。单独重采一对需要两次 Check。见[对中误差实验](../worklog/2026-12-18-sort-centering.md)。
+
 从仓库根目录在 Python 3.10 以上运行。把教师修订版 so101.urdf 和对应 assets/ 放在同一个 SO101 目录，提供课程 V2 控制台中的 joint_units.py。请使用新的输出目录。
 
 ~~~bash

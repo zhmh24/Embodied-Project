@@ -3,6 +3,8 @@ from scenario import *
 import tempfile,types,time
 sid,folder,*opts=sys.argv[1:]
 mode=opts[0] if opts else 'paired'
+noisy='noisy' in opts
+if noisy and mode=='full':raise ValueError('recovery requires shared points')
 if mode=='full':
     os.environ['LS_FULL']='1'
 else:
@@ -95,6 +97,14 @@ def test(task,path):
     values={k:np.zeros(6) for k in side}
     if task=='sort':
         right,lft,jaws=sim_fit.samples
+        if noisy:
+            from center_trials import perturb
+            jitter=np.random.default_rng(135899).normal(size=(2,2,8,3))[-1]*[2.,2.,1.]
+            right=perturb(s,'right',right)(jitter[0])
+            lft=perturb(s,'left',lft)(jitter[1])
+            # Discard the simulator's left solution and extrinsics.
+            for key in ('arms','bases','tables','jaws'):cfg[key].pop('left',None)
+            cfg.pop('front_from_base',None)
         test_left=[dict(a) for a in lft]
         test_left[-1]['q']=test_left[-1]['q'].copy()
         test_left[-1]['q'][1]+=4.
@@ -161,14 +171,21 @@ def test(task,path):
                 assert session.retry_number==11
                 redo_last(False)
                 assert session.candidate
-        for s in ('right','left'):
-            assert np.allclose(session.candidate['arms'][s]['joint_zero_deg'],
-                               cfg['arms'][s]['joint_zero_deg'],atol=.001)
+        assert bool(session.recovered)==noisy
+        before=(session.sha,len(session.samples))
+        blocked(operate,session.hint())
+        assert (session.sha,len(session.samples))==before
+        if noisy:
+            assert 'Six-point' in session.hint()
+            assert 'recovery' in b.read(path/'candidate.json')['report']
+        for name in (['right'] if noisy else ['right','left']):
+            assert np.allclose(session.candidate['arms'][name]['joint_zero_deg'],
+                               cfg['arms'][name]['joint_zero_deg'],atol=.001)
         blocked(lambda:operate('run'),'repeat Check')
         b.atomic(path/'request.json',dict(operation='approve',value=session.sha))
         session.requests()
         assert session.cfg['verified']
-    cam=review_camera(cfg)
+    cam=review_camera(t if noisy and task=='sort' else cfg)
     if task=='sort':
         img=draw(cam.project(top.cube([210,144,5])))
         draw(cam.project(top.cube([251,208,-5])),(15,205,15),img)
@@ -187,6 +204,6 @@ def test(task,path):
     ctrl.camera_ports['front']='G'
     blocked(operate,'check right')
     assert not context
-    print('OK fake controller',sid,task,mode)
+    print('OK fake controller',sid,task,mode,'noisy' if noisy else 'clean')
 for task in ['lift','sort']:
     with tempfile.TemporaryDirectory() as p:test(task,Path(p))

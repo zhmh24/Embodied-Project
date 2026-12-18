@@ -4,6 +4,7 @@
 
 | 要查的内容 | 入口 |
 |---|---|
+| Sort 双机对中误差与定点补采 | [240 对回放](2026-12-18-sort-centering.md) · [现场操作卡](../stack_field_kit/tasks/LIFT_SORT.md) |
 | Stack 三种控制器，同场景对比 | [配置和结果](2026-12-16-stack-modes.md) · [逐场数据](robust/stack-modes.csv) |
 | Stack 远端抓取修正 | [修改前后](2026-12-16-stack-reach.md) |
 | V2 标定与鲁棒性 | [三任务](2026-12-16-robust.md) · [相机位姿](2026-12-16-camera.md) |

@@ -16,6 +16,12 @@ import scene,cv2
 from scipy.spatial.transform import Rotation
 cv2.setNumThreads(1)
 cfg,truth,physical=rig(sid,task)
+survey=os.getenv('LS_SURVEY_RUN')
+if survey:
+    assert survey.isidentifier() and task=='sort' and which=='new'
+    source=results/survey/sid
+    trials=read(source/'trials.json')
+    assert len(trials)>=1
 out=results/tag
 out.mkdir(exist_ok=True,parents=True)
 data=read(base/(sid+'_'+task+'.json'))
@@ -213,6 +219,22 @@ if __name__=='__main__':
             if target.exists():
                 raise FileExistsError('Use a fresh output tag for each run')
             t=time.time()
-            rec=trial(row,v)
+            if survey:
+                # Place the same independent survey draws on the same layouts
+                # for each variant. Keep the failed registrations in the total.
+                i=int(index)+(20 if 'unseen' in tag else 0)
+                item=trials[i]
+                assert item['index']==i and item['model']==os.environ['LEFT_MODEL']
+                assert (item.get('inner') or 'default')==(os.environ.get('LS_INNER') or 'default')
+                if item['mode']=='retry':
+                    rec=dict(sid=sid,task=task,seed=row['seed'],archive_deg=row['degrees'],
+                             success=False,stop='survey_retry',steps=0,phase='survey',events=[])
+                else:
+                    cfg=read(source/f'fit_{i}.json')['cfg']
+                    assert cfg['station']==sid and cfg['domain']=='offline' and cfg['task']=='sort'
+                    rec=trial(row,v)
+                rec.update(draw=i,survey=survey,fit_mode=item['mode'])
+            else:
+                rec=trial(row,v)
             save(target,rec)
             print(sid,task,index,v,int(rec['success']),rec['stop'],rec['steps'],rec['phase'],rec['events'],round(time.time()-t,2),flush=True)

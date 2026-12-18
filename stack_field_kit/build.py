@@ -53,7 +53,7 @@ def build(args, station):
         sources[n] = HERE / station / n
     for n in ['policy_v2.py', 'stack_v2_policy.py', 'swap_v2_policy.py']:
         sources['geometry/'+n] = ROOT / n
-    for n in ['ls_policy.py','ls_console.py','ls_fit.py','ls_session.py','LIFT_SORT.md']:
+    for n in ['ls_policy.py','ls_console.py','ls_fit.py','ls_noise.py','ls_session.py','LIFT_SORT.md']:
         sources[n] = HERE / 'tasks' / n
     for n in [m+'.py' for m in MODULES]+['pickup_feedback.py','stack_v2_profile.json', 'front_profiles.json']:
         sources['geometry/track1/'+n] = ROOT / 'track1' / n

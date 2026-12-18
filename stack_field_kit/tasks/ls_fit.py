@@ -60,11 +60,19 @@ def motion_bounds(x):
     return np.array([g['floor'][:len(floor)].min(),g['gap'][len(floor):].min()])
 
 
+class FitError(ValueError):
+    """Only failed precise estimates can trigger the six-point model."""
+
+
 class PointError(ValueError):
     """Largest observed residual is a retry suggestion, not a diagnosis."""
     def __init__(self, message, errors):
         self.point = int(np.argmax(errors))+1
         super().__init__(f'{message} {np.round(errors,2)}. Inspect point {self.point}.')
+
+
+class FitPointError(PointError,FitError):
+    """Recoverable point residual, unlike a failed height or contour check."""
 
 
 def register_left(q, xy, *, history=True, use_motion=True):
@@ -100,11 +108,11 @@ def register_left(q, xy, *, history=True, use_motion=True):
     jac=np.stack([((residual(x+v)[:n]-residual(x-v)[:n])/.002).ravel()
                   for v in np.eye(len(x))*.001],axis=1)
     singular = np.linalg.svd(jac,compute_uv=False)
-    require(fit.success and not fit.active_mask.any() and singular[-1]>.035,
-            f'left registration geometry weak, min singular {singular[-1]:.4f}, '
-            f'bound {bool(fit.active_mask.any())}. Vary wrist roll and pitch at the corners.')
+    if not (fit.success and not fit.active_mask.any() and singular[-1]>.035):
+        raise FitError(f'left registration geometry weak, min singular {singular[-1]:.4f}, '
+                       f'bound {bool(fit.active_mask.any())}. Vary wrist roll and pitch at the corners.')
     if max(errors)>3:
-        raise PointError(f'left registration (fit 1-{n}, validation {n+1}-{n+2}) mm',errors)
+        raise FitPointError(f'left registration (fit 1-{n}, validation {n+1}-{n+2}) mm',errors)
     return x, dict(errors_mm=errors.tolist(), min_singular=float(singular[-1]),
                    history=history and use_motion, motion_floor_plane_mm=motion_bounds(x).tolist())
 
@@ -124,9 +132,27 @@ def left_jaw(samples, span):
                          gripper_rad=np.deg2rad([-10,-10+(high-low)*slope]).tolist())
 
 
-def solve_sort(profile, right, left, jaws, left_span):
+def solve_sort(profile, right, left, jaws, left_span, *, recover=True):
+    """Prefer the exact four-point fit, including its two untouched test points."""
+    try:
+        return _solve(profile,right,left,jaws,left_span,False)
+    except ValueError as exc:
+        if not (recover and len(left)==6 and isinstance(exc,FitError)):
+            raise
+        try:
+            cfg,report=_solve(profile,right,left,jaws,left_span,True)
+        except (ValueError,np.linalg.LinAlgError) as why:
+            # Point suggestion comes from the failing fit. Keep the precise
+            # diagnostic for review, never present the rough fit as a pass.
+            why.args=(f'{why} Initial fit: {exc}',)
+            raise why from exc
+        report['first_failure']=str(exc)
+        return cfg,report
+
+
+def _solve(profile, right, left, jaws, left_span, noisy):
     """Rows consist of an encoder sample and an unoccluded red-block contour.
-    Last two placements per arm are strictly excluded from both fits.
+    Precise mode holds out the final two points. Recovery uses all six.
     """
     cfg = copy.deepcopy(profile)
     shared = len(left)==6
@@ -145,8 +171,13 @@ def solve_sort(profile, right, left, jaws, left_span):
     if abs(pts[:,2]-30.).max()>3:
         raise PointError('right contact Z error mm',abs(pts[:,2]-30.))
     refs = [top.Anchor(np.r_[p[:2],0.],r['uv']) for p,r in zip(pts[:4],right)]
-    model = top.MeasuredPose(cfg['front_K'],cfg['front_dist']).fit(refs)
-    require(model.ok,'Sort top fit failed')
+    if noisy:
+        from ls_noise import fit_camera
+        model,extra=fit_camera(cfg,right,pts)
+    else:
+        model = top.MeasuredPose(cfg['front_K'],cfg['front_dist']).fit(refs)
+    if not model.ok:
+        raise FitError('Sort top fit failed')
     def locate(rows):
         poses = [model.locate(r['uv']) for r in rows]
         if not all(err<2.5 for _,err in poses):
@@ -154,15 +185,22 @@ def solve_sort(profile, right, left, jaws, left_span):
         return np.array([p[:2] for p,_ in poses])
     centers = locate(right)
     err = np.linalg.norm(centers-pts[:,:2],axis=1)
-    if err.max()>3:
-        raise PointError('right fit/validation mm',err)
+    if noisy:
+        from ls_noise import check_error
+        check_error('right refined contact mm',err,7.,3.7)
+    elif err.max()>3:
+        raise FitPointError('right fit/validation mm',err)
     xy = centers if shared else locate(left)
     for points in [pts[:,:2],xy]:
         hull=cv2.convexHull(points[:-2].astype('f'))
         outside = [-cv2.pointPolygonTest(hull,tuple(p),True) for p in points[-2:]]
         if max(outside)>1.:
             raise PointError('validation outside fitted area mm',np.r_[np.zeros(len(points)-2),outside])
-    x, report = register_left([r['q'] for r in left],xy,history=shared)
+    if noisy:
+        from ls_noise import fit_left
+        x, report = fit_left(cfg,left,xy,extra)
+    else:
+        x, report = register_left([r['q'] for r in left],xy,history=shared)
     region = cv2.convexHull(np.vstack([pts[:4,:2],xy[:-2]]).astype('f'))[:,0]
     require(cv2.contourArea(region)>10500,'cover more of the middle region')
     jaw, mapping = left_jaw(jaws,left_span[-1])
@@ -174,4 +212,5 @@ def solve_sort(profile, right, left, jaws, left_span):
     cfg['front_from_base'] = np.c_[model.rot,-model.rot@model.pos/1000].tolist()
     cfg['region_mm'] = region.tolist()
     return cfg, dict(right_mm=err.tolist(),top_px=model.rmse,left=report,
-                     effective_left=x.tolist(),holdouts='last two per arm')
+                     effective_left=x.tolist(),holdouts='six point influence check' if noisy else 'last two per arm',
+                     **({'recovery':extra} if noisy else {}))

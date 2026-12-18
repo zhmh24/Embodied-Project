@@ -227,6 +227,8 @@ class Session:
 
     def hint(self):
         if self.candidate:
+            if getattr(self,'recovered',False):
+                return 'Six-point estimate. Review residuals and centering in terminal before approval.'
             return 'Review candidate.json. Approve in terminal, then Reset and Check.'
         if getattr(self,'review_error',None):
             return f'Use python ls_console.py redo {self.root.name} {self.out.name} {self.retry_number}'
@@ -257,11 +259,18 @@ class Session:
             print('Fit failed.',str(exc),self.hint(),flush=True)
             raise ValueError(str(exc)+' '+self.hint()) from exc
         self.candidate=result
+        self.recovered='recovery' in report
         path=self.out/'candidate.json'
         b.atomic(path,dict(report=report,session=self.id,signature=self.signatures,
                            profile=result,binding=self.binding))
         self.sha=b.digest(path)
         print('Review',path,report,flush=True)
+        if self.recovered:
+            r=report['recovery']
+            print('Six-point estimate. Both inner points used. No independent holdout.',
+                  'Peak camera/left spread (mm)',round(max(r['camera_spread_mm']),2),
+                  round(max(r['left_spread_mm']),2),
+                  'Shared centering bias is unobservable. If unsure, redo the affected pair.',flush=True)
         print('python ls_console.py approve',self.root.name,self.out.name,self.sha,flush=True)
 
     def requests(self):
@@ -352,6 +361,10 @@ def install(mod,session):
             session.requests()
             if getattr(session,'review_error',None):
                 raise ValueError(session.hint())
+            # An extra Check during review must not append a thirteenth
+            # measurement, invalidate the candidate or open a driver.
+            if operation=='check' and session.candidate and not session.cfg['verified']:
+                raise RuntimeError(session.hint())
         capture=not session.cfg['verified']
         if operation=='run':
             require(not capture and ready and time.monotonic()-ready[0]<120,'repeat Check before Run')

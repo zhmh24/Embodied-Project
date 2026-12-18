@@ -40,8 +40,12 @@ def simulated_sort(sid,cfg,sim,truth):
     else:
         points=[(150,98),(150,260),(307,256),(307,102),(278,212),(205,163)]
         right=contacts('right',[(*p,t) for p,t in zip(points,[-16,-20,-43,-22,-27,-21])])
-        left=contacts('left',[(*p,t,r) for p,t,r in zip(points,[-23,2,-32,-43,-16,-23],
-                              [-30,30,30,-30,0,0])])
+        # Optional measurement design experiment, never issued as joint targets.
+        tilt,roll=[-16,-23],[0,0]
+        if os.getenv('LS_INNER')=='spread':
+            tilt,roll=[-50,-7],[30,0]
+        left=contacts('left',[(*p,t,r) for p,t,r in zip(points,[-23,2,-32,-43,*tilt],
+                              [-30,30,30,-30,*roll])])
     n=cfg['spans']['left'][-1]
     e=9.1 if sid=='241' else 7.5
     w=e+26/(n*360/4095/100)
