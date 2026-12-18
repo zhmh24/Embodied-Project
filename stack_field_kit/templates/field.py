@@ -42,6 +42,8 @@ def checklist(data):
     seq=tasks(data['levels'],data['fast'],data.get('repeat'),data.get('compact'),data.get('paired'))
     result=[]
     for k,label in seq:
+        if data.get('auto_top') and k.startswith('t') and k[1:] not in data['extra_top']:
+            continue
         result.append((k,label))
         if k.startswith('w') and data.get('paired') and k[1:] in data.get('extra_top',[]):
             result.append(('t'+k[1:],'红块保持不动，手臂移开，只补顶图'))
@@ -201,7 +203,10 @@ def solve(root,meta,data):
     jaws=[records['a'+str(i)]['q'][5] for i in range(1,5)]
     points=[]
     for i in '123456':
-        p=dict(q=records['p'+i]['q'],front=image(root,records['t'+i if 't'+i in records else 'w'+i],'front'))
+        source=next(k+i for k in 'twp' if k+i in records)
+        if source.startswith('p'):
+            require(data.get('auto_top') and records[source].get('after_touch'),'缺少撤臂后顶图')
+        p=dict(q=records['p'+i]['q'],front=image(root,records[source],'front'))
         if data.get('repeat'):p['repeat']=[records[z+i]['q'] for z in 'bc']
         if not data['fast']:
             w=records['w'+i]
@@ -280,10 +285,22 @@ def preview(root,version,meta):
     if (path.parent/'review.png').is_file():print('请打开轮廓图确认',path.parent/'review.png')
 
 def wait(root,k,prompt):
-    print(f'[{k}] {prompt}。静止后点一次 Check，Ctrl+C 保存进度。',flush=True)
     now=time.time()
+    auto=read(root/'progress.json').get('auto_top',False)
+    waiting=root/'waiting.json'
+    generation=read(root/'state.json')['generation']
+    atomic(waiting,dict(key=k,auto_top=auto and k.startswith('p'),generation=generation,since=now))
+    try:
+        print(f'[{k}] {prompt}。静止后点一次 Check，Ctrl+C 保存进度。',flush=True)
+        return await_sample(root,now,generation)
+    finally:
+        waiting.unlink(missing_ok=True)
+
+def await_sample(root,now,generation):
     while True:
         require(not (root/'closed.json').exists(),'控制台已关闭')
+        state=read(root/'state.json')
+        require(not state['current'] and state['generation']==generation,'标定轮次已变，请核对 status')
         if (root/'last_error.json').is_file():
             error=read(root/'last_error.json')
             if error['time']>=now:
@@ -316,16 +333,17 @@ def guide(root,meta,args):
     if data.get('compact'):
         require(data['levels'][1]==30 and (not args.levels or args.levels[0]==30)
                 and (not args.repeat or args.top or data['fast'] or data.get('repeat')),'快速模式固定用 30 mm 方块，每点触碰一次')
-    if args.top and data.get('fast') and not s['current'] and not args.redo:
+    if args.top and data.get('fast') and not s['current'] and not args.redo and not s.get('arm_source'):
         print('继续尚未启用的顶摄标定。如镜头又有移动，使用 --redo top 重采六点。')
         args.top=False
     if args.top:
-        require(s['current'] and not args.redo,'只在同一台手臂和腕摄未变、已有成功启用版本时使用 --top')
-        src=s['current']
+        src=s['current'] or s.get('arm_source')
+        require(src and not args.redo,'只在同一台手臂和腕摄未变、已有成功启用版本时使用 --top')
         old=read(b.verify(root,src,meta).with_name('report.json'))
         require(not args.levels or old['levels']==[0,*args.levels],'仅重标顶摄时沿用原来的参考高度')
         data=dict(source=src,levels=old['levels'],fast=True,repeat=args.repeat,generation=s['generation']+1,
                   compact=old.get('compact',False),paired=False,extra_top=[],
+                  auto_top=bool(getattr(args,'auto_photo',False)),
                   binding=src['binding'],samples={k:read(root/'frames'/(v+'.json'))
                   for k,v in old['samples'].items() if k[0] in 'ja'})
         b.switch(root,'moved',meta)
@@ -355,7 +373,10 @@ def guide(root,meta,args):
             if data.get('paired'):
                 if target in ('top','all'):data['extra_top']=[]
                 if target[0] in 'ptw' and target[1:] in data['extra_top']:data['extra_top'].remove(target[1:])
-            if target in ('all','arm','jaw') or target[0] in 'ja':data.update(fast=False,source=None)
+            if target in ('all','arm','jaw') or target[0] in 'ja':
+                if data['fast']:
+                    data.update(auto_top=False,extra_top=[],paired=data.get('compact',False))
+                data.update(fast=False,source=None)
             for k in list(data['samples']):
                 if (target=='all' or target=='top' and k[0] in 'pbctw'
                         or target=='arm' and k[0]=='j' or target=='jaw' and k[0]=='a'
@@ -372,13 +393,17 @@ def guide(root,meta,args):
     seq=checklist(data)
     print('仅在现场允许的静态摆姿下操作，先支撑机械臂。采集时不用 Run 或 Reset。')
     print('采集时窗口提示 241 sample saved，以下方回执为准。')
+    if data['fast']:
+        seq[:]=[(k,label) for k,label in seq if k[0] not in 'ja']
+        data['delta']=read(b.verify(root,data['source'],meta).with_name('report.json'))['joints']['delta']
     print('参考高度 mm',data['levels'][:2] if data.get('compact') else data['levels'],'剩余',sum(k not in data['samples'] for k,_ in seq),'个 Check。')
     if data.get('compact') and not data['fast']:
         print('快速标定。前三次碰裸桌，第 4 次碰红块顶面。相机每点先触再拍，遇遮挡按提示补顶图。')
     elif not data['fast']:print('裸桌上近、远两处各自四次对准同一点。')
+    elif data.get('auto_top'):print('每个 p 点看到 Pose read 后立即撤手，红块不动。自动拍照失败时补一次 t。')
     for ix,(k,label) in enumerate(seq,1):
-        if k=='a1' and (data.get('compact') or data['fast']):
-            data['delta']=read(b.verify(root,data['source'],meta).with_name('report.json'))['joints']['delta'] if data['fast'] else [0.]*4
+        if k=='a1' and data.get('compact'):
+            data['delta']=[0.]*4
         elif k=='a1':
             try:
                 try:d,review=offsets(joint_rows(data),confirmations(data))
@@ -416,6 +441,12 @@ def guide(root,meta,args):
                 if k[0] in 'bctw':
                     print(f'红块动过或先前对中有误时，Ctrl+C 暂停，重跑 guide 加 --redo p{k[1:]}。')
                 continue
+            if k.startswith('p') and data.get('auto_top'):
+                if not r.get('after_touch'):
+                    if k[1:] not in data['extra_top']:data['extra_top'].append(k[1:])
+                    print('未取得撤臂后的清晰图，红块不动，单独补 t。')
+                elif k[1:] in data['extra_top']:data['extra_top'].remove(k[1:])
+                seq[:]=[(key,text) for key,text in checklist(data) if key[0] not in 'ja']
             atomic(file,data)
             if k.startswith('w') and data.get('paired'):seq[:]=checklist(data)
             print(f'{ix}/{len(seq)} 已保存',flush=True)
@@ -486,28 +517,38 @@ def rehearsal(root):
         try:fn()
         except ValueError:continue
         raise AssertionError('未拒绝异常输入')
-    print('PASS | 39 次静态采样、切换、回滚、顶摄移动后 12 次重标、Geometry 首帧、4 项反例。仅离线。')
+    print('PASS | 完整手动模式离线演练，39 次静态采样、切换、回滚、顶摄移动后 12 次重标、Geometry 首帧、4 项反例。')
+    print('现场优先使用 guide --quick 和顶摄重标 --top --auto-photo，详见 LIFT_SORT.md。')
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest='mode',required=True)
-    for k in ('console','guide','status','activate','rollback','pause','doctor','rehearse'):
+    for k in ('console','guide','sort','approve','redo','status','activate','rollback','pause','doctor','rehearse'):
         a=sub.add_parser(k)
         if k not in ('doctor','rehearse'):a.add_argument('name')
         if k in ('console','doctor'):
             a.add_argument('--project',type=Path,default=Path.home()/'2026eai_proj')
         if k=='console':
-            for opt in ('right-port','front-camera','right-camera','left-camera'):
+            for opt in ('right-port','front-camera','right-camera','left-camera','left-port','left-id'):
                 a.add_argument('--'+opt)
+            a.set_defaults(left_id='so101_lf')
+        if k=='sort':
+            a.add_argument('--moved',action='store_true')
+            a.add_argument('--survey',choices=['paired','solo','full'])
+            a.add_argument('--restart',action='store_true')
+        if k in ('approve','redo'):
+            a.add_argument('folder')
+            a.add_argument('value')
         if k=='guide':
             a.add_argument('--quick',action='store_true',help='20 次起，遇遮挡仅补该位置顶图')
             a.add_argument('--full',action='store_true',help='快速模式未通过时再补齐 13 次关节采样')
             a.add_argument('--levels',type=float,nargs=2)
             a.add_argument('--top',action='store_true')
+            a.add_argument('--auto-photo',action='store_true')
             a.add_argument('--repeat',action='store_true',help='每个位置独立触碰三次，合计多 12 次 Check')
             a.add_argument('--redo',nargs='+')
     args=p.parse_args()
-    if args.mode in ('doctor','console','guide','rehearse'):
+    if args.mode in ('doctor','console','guide','sort','approve','redo','rehearse'):
         manifest=HERE/'manifest.json'
         if manifest.is_file():
             for filename,checksum in read(manifest).items():
@@ -524,7 +565,10 @@ def main():
         m=b.load_console(args.project.resolve())
         require(list(m.JOINTS)==arm.ORDER and b.digest(COURSE_URDF)==arm.REF['urdf_hash'],'请核对课程版本')
         require(not getattr(m,'GUI_IMPORT_ERROR',None),'课程 GUI 缺少依赖 '+str(getattr(m,'GUI_IMPORT_ERROR',None)))
-        require(all(hasattr(m.Controller,k) for k in ('execute','camera_samples','images','read_state')),'控制台接口不同')
+        import ls_console, ls_policy
+        require(all(hasattr(m.Controller,k) for k in ('execute','camera_samples','images','read_state','action','set_submission'))
+                and all(hasattr(m.Console,k) for k in ('select_task','tick'))
+                and {'stack','lift','sort'}<=set(m.TASKS),'控制台接口不同')
         print('课程入口和 Geometry 可导入。未连接设备。',m.__file__)
         print('当前控制台', '支持量程传递' if hasattr(m.PolicyFileAdapter,'set_normalized_scales') else '需要采集桥接量程')
         if not os.environ.get('DISPLAY') and os.name=='posix':print('当前终端没有图形显示，请在现场桌面打开控制台。')
@@ -533,7 +577,7 @@ def main():
     root=HERE/'sessions'/args.name
     if args.mode=='console':
         extra=[]
-        for k in ('right_port','front_camera','right_camera','left_camera'):
+        for k in ('right_port','front_camera','right_camera','left_camera','left_port','left_id'):
             if getattr(args,k):extra.extend(['--'+k.replace('_','-'),getattr(args,k)])
         return b.console(root,args.project.resolve(),extra)
     require((root/'boot.json').exists(),'请先启动 console 同名会话')
@@ -542,7 +586,13 @@ def main():
     s=read(root/'state.json')
     if args.mode=='status':
         print('已关闭' if (root/'closed.json').exists() else '当前会话',meta['session'][:8])
-        print('生效版本',s['current']['id'][:8] if s['current'] else '未启用')
+        print('Stack / Lift 生效版本',s['current']['id'][:8] if s['current'] else '未启用')
+        if s.get('survey'):
+            print('Sort',s['survey'],'同机位复用' if s['current'] else '单臂区顶摄已失效')
+            log=root/'sort-status.json'
+            if log.exists():
+                rec=read(log)
+                if rec['token']==s['token']:print(rec['folder'],rec['checks'],'/',rec['total'],rec['hint'])
         if s['current']:preview(root,s['current'],meta)
         elif (root/'candidate.json').is_file():
             print('存在待审核候选，启用前先确认采集和机位。')
@@ -559,15 +609,45 @@ def main():
             error=read(root/'last_error.json')
             if error['time']>last_time and (not (root/'last.json').exists() or error['time']>read(root/'last.json')['started']):
                 print('最近 Check 异常',time.strftime('%H:%M:%S',time.localtime(error['time'])),error['message'])
-        if (root/'progress.json').exists():
+        if (root/'progress.json').exists() and not s.get('arm_source'):
             data=read(root/'progress.json')
             seq=checklist(data)
+            if data['fast']:seq=[(k,l) for k,l in seq if k[0] not in 'ja']
             todo=[(k,label) for k,label in seq if k not in data['samples']]
-            print('采样进度',len(seq)-len(todo),'/',len(seq),'已采集',list(data['samples']))
+            print('单臂区采样进度',len(seq)-len(todo),'/',len(seq),'已采集',list(data['samples']))
             if todo:print('下一项',*todo[0])
         return
     require(meta['domain']=='measured' and not (root/'closed.json').exists(),'请重新开现场会话')
+    if args.mode=='sort':
+        from ls_console import sequence
+        require(not args.survey or args.moved,'备用独立标定请显式使用 --moved，旧顶摄将停用')
+        mode=(args.survey or 'paired') if args.moved else 'fixed'
+        if not args.restart and s.get('survey')==mode and not args.moved:
+            print('保留本次 Sort 进度。查看 status，需重采可加 --restart。')
+            return
+        b.switch(root,'sort',meta,survey=mode)
+        print('旧顶摄已停用' if args.moved else '沿用顶摄，四角独立核对。若镜头动过，请先改用 --moved。')
+        print('选择 Sort，核对左右臂和三路相机，按现场规定托稳。共',len(sequence(mode)),'次。')
+        for i,item in enumerate(sequence(mode),1):print(i,item)
+        return
+    if args.mode in ('approve','redo'):
+        require(b.re.fullmatch('sort-[0-9a-f]{8}',args.folder),'核对 Sort 目录名')
+        with b.locked(root):
+            status=read(root/'sort-status.json')
+            require(status['token']==read(root/'state.json')['token'] and status['folder']==args.folder,
+                    '机位或采集轮次已变化，请核对 status')
+            target=root/args.folder
+            require(not (target/'request.json').exists(),'已有待处理请求，先在 Sort 窗口点 Check 读取。')
+            if args.mode=='approve':
+                require(b.digest(target/'candidate.json')==args.value,'核对候选校验码')
+            else:
+                require(args.value.isdigit() and 1<=int(args.value)<=status['total'],'核对采样序号')
+            atomic(target/'request.json',dict(operation=args.mode,value=args.value))
+        print('请求已保存，按下一次 Check 处理。批准也可在撤离人员和参照物后由 Reset 处理。')
+        return
     if args.mode=='guide':
+        require(not args.auto_photo or args.top,'--auto-photo 配合 --top 使用')
+        require(not s.get('arm_source') or args.top,'单臂区重标请使用 guide --top --auto-photo')
         import contextlib
         with contextlib.ExitStack() as stack:
             if os.name=='posix':
@@ -578,8 +658,9 @@ def main():
             while True:
                 try:return guide(root,meta,args)
                 except ValueError as exc:
+                    current=read(root/'state.json')
                     if ((root/'closed.json').exists() or not (root/'progress.json').exists()
-                            or read(root/'state.json')['current'] or not sys.stdin.isatty()):raise
+                            or current['current'] or current.get('arm_source') or not sys.stdin.isatty()):raise
                     print('本轮尚未通过',exc,'。已保留进度和原始采样。')
                     selected=input('输入重测编号如 p3 或 arm、jaw、top、all，快速模式可输入 full 补测，回车暂停 > ').split()
                     if not selected:return

@@ -15,7 +15,7 @@ def main(folder,workers='4'):
     if results.exists() and any(results.iterdir()):
         raise FileExistsError('use a fresh LS_OUT')
     env=os.environ.copy()
-    for k in ('LS_FULL','LS_SURVEY_RUN','LS_STRICT','LS_REDO','LS_INNER','LS_AUDIT_SUFFIX'):
+    for k in ('LS_FULL','LS_SURVEY_RUN','LS_STRICT','LS_REDO','LS_INNER','LS_AUDIT_SUFFIX','LS_REUSE','LS_WIDE'):
         env.pop(k,None)
     def call(name,*args,**overrides):
         subprocess.run([sys.executable,'-B',str(base/(name+'.py')),*map(str,args)],

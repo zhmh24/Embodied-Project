@@ -39,6 +39,7 @@ def test(task,path):
     session.root=path
     session.task=task
     session.cfg=cfg
+    session.source=cfg
     # In-memory fake equipment path. Never save or activate a station profile.
     cfg['domain']='measured'
     session.id=cfg['session']

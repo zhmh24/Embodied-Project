@@ -132,15 +132,15 @@ def left_jaw(samples, span):
                          gripper_rad=np.deg2rad([-10,-10+(high-low)*slope]).tolist())
 
 
-def solve_sort(profile, right, left, jaws, left_span, *, recover=True):
+def solve_sort(profile, right, left, jaws, left_span, *, recover=True, reuse=False):
     """Prefer the exact four-point fit, including its two untouched test points."""
     try:
-        return _solve(profile,right,left,jaws,left_span,False)
+        return _solve(profile,right,left,jaws,left_span,False,reuse)
     except ValueError as exc:
         if not (recover and len(left)==6 and isinstance(exc,FitError)):
             raise
         try:
-            cfg,report=_solve(profile,right,left,jaws,left_span,True)
+            cfg,report=_solve(profile,right,left,jaws,left_span,True,reuse)
         except (ValueError,np.linalg.LinAlgError) as why:
             # Point suggestion comes from the failing fit. Keep the precise
             # diagnostic for review, never present the rough fit as a pass.
@@ -150,13 +150,14 @@ def solve_sort(profile, right, left, jaws, left_span, *, recover=True):
         return cfg,report
 
 
-def _solve(profile, right, left, jaws, left_span, noisy):
+def _solve(profile, right, left, jaws, left_span, noisy, reuse):
     """Rows consist of an encoder sample and an unoccluded red-block contour.
     Precise mode holds out the final two points. Recovery uses all six.
     """
     cfg = copy.deepcopy(profile)
     shared = len(left)==6
-    require(cfg['task']=='sort' and len(right)==6 and len(left) in (6,8),'need 6 shared or 6 right + 8 left')
+    require(cfg['task']=='sort' and ((reuse and shared and len(right)==4) or
+            (not reuse and len(right)==6 and len(left) in (6,8))),'wrong contact count')
     if shared:
         require(all(np.array_equal(a['uv'],b['uv']) for a,b in zip(right,left)),
                 'shared contacts require one common photo per pair')
@@ -171,7 +172,14 @@ def _solve(profile, right, left, jaws, left_span, noisy):
     if abs(pts[:,2]-30.).max()>3:
         raise PointError('right contact Z error mm',abs(pts[:,2]-30.))
     refs = [top.Anchor(np.r_[p[:2],0.],r['uv']) for p,r in zip(pts[:4],right)]
-    if noisy:
+    if reuse:
+        from station241 import review_camera
+        model=review_camera(cfg)
+        model.ok=True
+        # The right checks are independent of the saved fit. Never let the
+        # left base or a new camera fit absorb a moved mount.
+        extra=dict(method='fixed-top',camera_folds=np.zeros((6,6,2)))
+    elif noisy:
         from ls_noise import fit_camera
         model,extra=fit_camera(cfg,right,pts)
     else:
@@ -183,25 +191,57 @@ def _solve(profile, right, left, jaws, left_span, noisy):
         if not all(err<2.5 for _,err in poses):
             raise PointError('cube shape residual px',[err for _,err in poses])
         return np.array([p[:2] for p,_ in poses])
-    centers = locate(right)
+    if reuse:
+        xy=locate(left)
+        centers=xy[:4]
+        model.rmse=float(np.sqrt(np.mean([model.locate(r['uv'])[1]**2 for r in left])))
+    else:
+        centers = locate(right)
+        xy = centers if shared else locate(left)
     err = np.linalg.norm(centers-pts[:,:2],axis=1)
-    if noisy:
+    if reuse:
+        residual=centers-pts[:,:2]
+        # Four noisy touches. Test the common translation separately so a
+        # coherent bias cannot hide behind the per-touch noise allowance.
+        if (err.max()>7 or np.mean(err**2)>3.7**2 or
+                np.linalg.norm(residual.mean(axis=0))>3.):
+            raise PointError('top disagreement mm, check mount or redo',err)
+        if not np.isfinite(residual).all():
+            raise ValueError('invalid right reference')
+    elif noisy:
         from ls_noise import check_error
         check_error('right refined contact mm',err,7.,3.7)
     elif err.max()>3:
         raise FitPointError('right fit/validation mm',err)
-    xy = centers if shared else locate(left)
-    for points in [pts[:,:2],xy]:
+    for points in ([xy] if reuse else [pts[:,:2],xy]):
         hull=cv2.convexHull(points[:-2].astype('f'))
         outside = [-cv2.pointPolygonTest(hull,tuple(p),True) for p in points[-2:]]
         if max(outside)>1.:
             raise PointError('validation outside fitted area mm',np.r_[np.zeros(len(points)-2),outside])
-    if noisy:
+    if reuse and not noisy:
+        precise,validation=register_left([r['q'] for r in left],xy,history=True)
+        # Keep the independent validation of the four-corner estimate.
+        # Only then pool the two interior measurements, with influence tests.
+        from ls_noise import fit_left
+        try:
+            refined,metrics=fit_left(cfg,left,xy,extra)
+        except (ValueError,np.linalg.LinAlgError):
+            refined,metrics=precise,validation
+        if max(metrics['errors_mm'])<=3:
+            x,report=refined,metrics
+        else:
+            x,report=precise,validation
+        if report is not validation:
+            report.update(four_corner_check=validation,refit='all six, no independent final holdout',
+                          spread_mm=extra['left_spread_mm'],omitted_mm=extra['left_omitted_mm'])
+    elif noisy:
         from ls_noise import fit_left
         x, report = fit_left(cfg,left,xy,extra)
     else:
         x, report = register_left([r['q'] for r in left],xy,history=shared)
-    region = cv2.convexHull(np.vstack([pts[:4,:2],xy[:-2]]).astype('f'))[:,0]
+    region = cv2.convexHull((xy[:4] if reuse else np.vstack([pts[:4,:2],xy[:-2]])).astype('f'))[:,0]
+    if reuse:
+        require(len(region)==4,'need four outer corners')
     require(cv2.contourArea(region)>10500,'cover more of the middle region')
     jaw, mapping = left_jaw(jaws,left_span[-1])
     cfg['bases']['left'] = x[4:7].tolist()
@@ -209,8 +249,11 @@ def _solve(profile, right, left, jaws, left_span, noisy):
     cfg['arms']['left'] = dict(mapping,joint_zero_deg=[0.,*x[:4].tolist()],joint_sign=[1]*5)
     cfg['jaws']['left'] = jaw
     cfg['spans']['left'] = list(left_span)
-    cfg['front_from_base'] = np.c_[model.rot,-model.rot@model.pos/1000].tolist()
+    if not reuse:
+        cfg['front_from_base'] = np.c_[model.rot,-model.rot@model.pos/1000].tolist()
     cfg['region_mm'] = region.tolist()
     return cfg, dict(right_mm=err.tolist(),top_px=model.rmse,left=report,
-                     effective_left=x.tolist(),holdouts='six point influence check' if noisy else 'last two per arm',
+                     effective_left=x.tolist(),holdouts='six point influence check' if noisy else
+                     ('before refit only' if 'refit' in report else 'last two left' if reuse else 'last two per arm'),
+                     **(dict(top_source='unchanged',mean_offset_mm=residual.mean(axis=0).tolist()) if reuse else {}),
                      **({'recovery':extra} if noisy else {}))

@@ -94,6 +94,11 @@ def fit_left(cfg,rows,xy,extra):
     # Nominal assembly spacing, effective yaw, and same-station deck model.
     prior=np.array([0.,5.,0.,0.,0.,358.,0.,arm.REF['table']])
     scale=[6.,6.,6.,2.,4.,4.,6.,2.5]
+    # With the overhead frame locked, 233 has just one archived motion
+    # constraint. Regularize the in-plane mounting translation to avoid
+    # absorbing a shared hand-centering error into the left base.
+    if station=='233' and extra.get('method')=='fixed-top':
+        scale[4:6]=[2.5,2.5]
     history_weight={'241':1.,'233':.5}[station]
     bounds=([-14,-12,-14,-10,-25,330,-14,-15],[14,18,14,10,25,386,14,15])
     def world(x):

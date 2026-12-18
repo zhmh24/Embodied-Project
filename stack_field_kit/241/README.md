@@ -1,5 +1,7 @@
 # 241 右臂 Stack 现场操作卡
 
+**三任务统一入口请先看 [现场清单](LIFT_SORT.md)。** 本页补充右臂标定细节。全程保留同一个窗口，切换任务时会自动切换策略。下文示例从压缩包解压目录的上一级启动，若已进入 field_241，命令中省略 field_241/。
+
 本包配合现场课程控制台使用。仅适配 241 的 so101_rf 右臂标定、640×480 双路原图、30 mm 方块和 Normalized 输入。顶摄固定在能覆盖整个工作区的位置，镜头尽量朝下。允许调高度，不需要胶带、电路板、标定板、测基座 XY 或修改老师的 JSON。
 
 本机使用 68 条历史起姿作为诊断参考。夹爪带宽围绕现场两次夹块中值设置，尚缺通电持物真值。
@@ -84,7 +86,7 @@ python field_241/field.py guide round1 --quick
 ## 补采和回滚
 
 - 采集暂停可在终端 B 按 Ctrl+C，保持终端 A 不动，重跑 guide round1 续采。出现重测提示时直接输入 p3、j4 j5、jaw、arm、top 或 all，也可用下面命令。方块滑动时，t、w、p 的任一编号都会重做该位置全套。关节拟合失败时看 contact_diagnostic.json 和提示的测量编号。height_only 或 baseline_confirmed_on_contacts 表示本轮没有更新肩肘腕零位。
-- 已经启用且只有顶摄位置变了，在移动前先在终端 B 跑 guide round1 --top，确认已进入采集模式再调顶摄。保持右臂、基座和腕摄不变，固定好后再采 12 次 Check。加 --repeat 共 24 次。以前机位不再允许回滚。若在初次采集中挪动了顶摄，改用 --redo top 重做六处。
+- 只有顶摄变动时，先在窗口选 Stack，终端 B 用 guide round1 --top --auto-photo，确认进入采集模式再调顶摄。保持右臂、基座和腕摄不变，固定后每点一次起，共 6 次起，自动拍照失败按提示补 t。去掉 --auto-photo 是手动拍照的 12 次流程。若只为 Sort 移动，按统一清单使用 sort round1 --moved。移动前的版本不能回滚。初采中移动了镜头用 --redo top 重做六处。
 - 若右腕、基座、机器、控制台进程或硬件标定变了，开新会话全量重测。工具不能自动察觉同一端口的物理移动。
 - 腕图 1–6 需在采集时完整可见，正式复位时无需腕图看全红块。过近或裁边时提高手腕，让红块居中，确认没有开缩放。若多个点测量超差，检查相机原图和接触位置，不要在同一验收点反复试到通过。
 - 如果复测关节或夹爪时之前使用了顶摄快速流程，工具会一并重新采集六组顶图、腕图和触点。
@@ -96,7 +98,7 @@ python field_241/field.py guide round1 --redo j4 j5
 python field_241/field.py guide round1 --redo jaw
 python field_241/field.py guide round1 --redo arm --levels 30 60
 python field_241/field.py guide round1 --redo top --repeat
-python field_241/field.py guide round1 --top
+python field_241/field.py guide round1 --top --auto-photo
 python field_241/field.py activate round1
 python field_241/field.py pause round1
 python field_241/field.py rollback round1

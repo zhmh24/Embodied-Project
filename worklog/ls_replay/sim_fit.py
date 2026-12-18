@@ -6,7 +6,8 @@ def simulated_sort(sid,cfg,sim,truth):
     from rehearse241 import draw
     from test_contacts import setup
     rot=Rotation.from_rotvec([1,-2,2],degrees=True).as_matrix()@top.AXES
-    truth['front_from_base']=np.c_[rot,-rot@np.array([.23,.179,.41])].tolist()
+    if not os.getenv('LS_WIDE'):
+        truth['front_from_base']=np.c_[rot,-rot@np.array([.23,.179,.41])].tolist()
     m=review_camera(truth)
     def contacts(s,v):
         params=sim[s]
@@ -49,7 +50,11 @@ def simulated_sort(sid,cfg,sim,truth):
     n=cfg['spans']['left'][-1]
     e=9.1 if sid=='241' else 7.5
     w=e+26/(n*360/4095/100)
-    result,r=solve_sort(cfg,right,left,[e,e+.09,w-.07,w+.07],cfg['spans']['left'])
+    reuse=bool(os.getenv('LS_REUSE'))
+    kwargs=dict(reuse=True) if reuse else {}
+    result,r=solve_sort(cfg,right[:4] if reuse else right,left,[e,e+.09,w-.07,w+.07],cfg['spans']['left'],**kwargs)
+    if reuse:
+        assert result['front_from_base']==cfg['front_from_base']
     if os.getenv('CHECK_GUI'):
         globals()['samples']=(right,left,[e,e+.09,w-.07,w+.07])
         globals()['report']=r

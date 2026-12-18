@@ -28,16 +28,16 @@ def sequence(mode):
         return STEPS
     steps=JAWS.copy() if mode=='solo' else []
     for i in range(6):
-        extra=' + '+JAWS[i] if mode=='paired' and i<4 else ''
+        extra=' + '+JAWS[i] if mode in ('paired','fixed') and i<4 else ''
         role=('near right','near left','far left','far right','inside test','inside test')[i]
         if i<4:
             role+=' L roll '+('-' if i in (0,3) else '+')
         steps.extend([f'{side} touch red {i+1} ({role})'+(extra if side=='right' else '')
                       for side in ('right','left')])
-    return steps
+    return steps[:8]+[steps[9],steps[11]] if mode=='fixed' else steps
 
 
-def stable_photo(controller, before, *, clock=time.monotonic, sleep=time.sleep):
+def stable_photo(controller, before, *, clock=time.monotonic, sleep=time.sleep, image=False):
     """Observe only the live display buffer after the official Check disconnected."""
     port=controller.camera_ports['front']
     start=last=clock()
@@ -74,20 +74,20 @@ def stable_photo(controller, before, *, clock=time.monotonic, sleep=time.sleep):
         if len(samples)>=4 and stamp-samples[0][0]>=.25:
             controller.gate.check()
             require(controller.camera_ports['front']==port,'front port changed')
-            return uv
+            return rgb.copy() if image else uv
     raise ValueError('No stable fresh red block after 12 s. Repeat the same touch and withdraw.')
 
 
-def verify_devices(controller, robots, task):
+def verify_devices(controller, robots, task, *, normalized=True):
     fields = ['id','range_min','range_max','homing_offset','drive_mode']
     result = {}
     names = ['left_arm','right_arm'] if task=='sort' else ['right_arm']
-    require(list(robots)==names and set(controller.scales)==set(names),'check arm order')
+    require(list(robots)==names and (not normalized or set(controller.scales)==set(names)),'check arm order')
     for name in names:
         cal = robots[name].calibration
         sig = [[int(getattr(cal[k],f)) for f in fields] for k in arm.ORDER]
         spans = [v[2]-v[1] for v in sig]
-        require(np.allclose(scales_for(spans),controller.scales[name],atol=2e-7,rtol=0),
+        require(not normalized or np.allclose(scales_for(spans),controller.scales[name],atol=2e-7,rtol=0),
                 'driver scale mismatch')
         if name=='right_arm':
             require(sig==arm.REF['signature'],'right calibration mismatch')
@@ -99,7 +99,8 @@ def verify_devices(controller, robots, task):
 
 
 class Session:
-    def __init__(self, root, task, left_id, mode='paired'):
+    def __init__(self, root, task, left_id, mode='paired', *, live=None):
+        self.unified=live is not None
         self.mode=mode
         self.steps=sequence(mode)
         self.root,self.task,self.left_id = root,task,left_id
@@ -107,15 +108,24 @@ class Session:
         current = b.read(root/'state.json')
         self.version,self.token = current['current'],current['token']
         previous=root/'sort-source.json'
-        if task=='sort' and self.version is None and previous.exists():
+        if self.unified:
+            require(self.meta==live and self.meta['domain']=='measured' and not
+                    (root/'closed.json').exists(),'use active station session')
+            if task=='sort' and mode!='fixed':
+                require(not self.version and current.get('survey')==mode,'select Sort survey first')
+                self.version=current.get('arm_source')
+            else:
+                require(self.version,'complete right survey first')
+        elif task=='sort' and self.version is None and previous.exists():
             saved=b.read(previous)
             require(self.token==saved['token'],'source calibration changed')
             self.version=saved['source']
-        require(self.meta['domain']=='measured' and (root/'closed.json').exists(),
+        require(self.unified or (self.meta['domain']=='measured' and (root/'closed.json').exists()),
                 'activate calibration in field.py and close its GUI first')
         path = b.verify(root,self.version,self.meta)
         self.id = b.key()
-        self.cfg = task_profile(b.read(path),task,self.id)
+        self.source = task_profile(b.read(path),task,self.id)
+        self.cfg = dict(self.source)
         self.out = root/(task+'-'+self.id[:8])
         self.out.mkdir()
         self.samples = []
@@ -126,11 +136,14 @@ class Session:
         else:
             require(bool(left_id),'use --left-id with the actual left calibration ID')
             # The overhead mount may move for Sort. Do not reuse the old extrinsic.
-            if current['current']:
+            if current['current'] and not self.unified:
                 b.switch(root,'moved',self.meta)
                 self.token = b.read(root/'state.json')['token']
                 b.atomic(previous,dict(token=self.token,source=self.version))
-            print('Sort camera registration required. Stack and Lift top view invalidated.',flush=True)
+            if mode=='fixed':
+                print('Sort: keeping top extrinsics. Four right checks + six left touches.',flush=True)
+            else:
+                print('Sort camera registration required. Stack and Lift top view invalidated.',flush=True)
         print('Task directory',self.out,flush=True)
 
     def devices(self,c):
@@ -153,7 +166,8 @@ class Session:
 
     def shared(self,c):
         n=len(self.samples)-(4 if self.mode=='solo' else 0)
-        side='right' if n%2==0 else 'left'
+        single=self.mode=='fixed' and n>=8
+        side='right' if not single and n%2==0 else 'left'
         def read(name):
             name+='_arm'
             q=normalized_to_degrees(context['raw'][name],context['scales'][name])
@@ -166,7 +180,7 @@ class Session:
             z=contact([q],self.cfg['arms']['right']['joint_zero_deg'],
                       self.cfg['tables']['right'],self.cfg['bases']['right'])[0,2]
             require(abs(z-30.)<=3,f'right height {z:.1f} mm, repeat touch')
-            if self.mode=='paired' and n<8:
+            if self.mode in ('paired','fixed') and n<8:
                 item['jaw']=float(read('left')[5])
                 if n==6:
                     left_jaw([s['jaw'] for s in self.samples[::2]]+[item['jaw']],
@@ -177,7 +191,18 @@ class Session:
         finally:
             self.withdraw=False
         self.devices(c)
-        if side=='right':
+        if self.mode=='fixed':
+            from station241 import cv2
+            mapped=cv2.undistortPoints(np.array(uv,float).reshape(-1,1,2),np.array(self.cfg['front_K']),
+                        np.array(self.cfg['front_dist']),P=np.array(self.cfg['rectified_K']))[:,0]
+            require(np.isfinite(mapped).all() and mapped.min()>3 and
+                    (mapped.max(0)<[636,476]).all(),
+                    'Cropped rectified view. Check the whole region or move the top camera and use sort --moved.')
+        if self.mode=='fixed' and (side=='right' or single):
+            saved=self.samples+self.pending
+            require(all(np.linalg.norm(top.center(uv)-top.center(p['uv']))>18
+                        for p in saved),'use a new position')
+        elif side=='right':
             offset=4 if self.mode=='solo' else 0
             require(all(np.linalg.norm(top.center(uv)-top.center(p['uv']))>18
                         for p in self.samples[offset::2]+self.pending[::2]),'use a new position and repeat right')
@@ -217,7 +242,8 @@ class Session:
         value=self.legacy() if legacy else self.shared(c)
         c.gate.check()
         self.samples.append(value)
-        if self.pending and (len(self.samples)%2==0 or self.mode=='solo' and len(self.samples)<=4):
+        if self.pending and (len(self.samples)%2==0 or self.mode=='solo' and len(self.samples)<=4
+                             or self.mode=='fixed' and len(self.samples)>8):
             self.samples.extend(self.pending)
             self.pending=[]
         if len(self.samples)==len(self.steps):
@@ -226,12 +252,15 @@ class Session:
         return self.hint()
 
     def hint(self):
+        if self.cfg.get('verified'):
+            return 'Registration active. Reset, place blocks, Check before Run.'
         if self.candidate:
             if getattr(self,'recovered',False):
                 return 'Six-point estimate. Review residuals and centering in terminal before approval.'
             return 'Review candidate.json. Approve in terminal, then Reset and Check.'
         if getattr(self,'review_error',None):
-            return f'Use python ls_console.py redo {self.root.name} {self.out.name} {self.retry_number}'
+            entry='field.py' if getattr(self,'unified',False) else 'ls_console.py'
+            return f'Use python {entry} redo {self.root.name} {self.out.name} {self.retry_number}'
         return f'{len(self.samples)+1}/{len(self.steps)} next Check = '+self.steps[len(self.samples)]
 
     def fit(self):
@@ -240,11 +269,17 @@ class Session:
         try:
             if self.mode=='full':
                 right,left,jaws=rows(4,6),rows(16,8),self.samples[:4]
+            elif self.mode=='fixed':
+                right=self.samples[:8:2]
+                left=[dict(q=l['q'],uv=r['uv']) for r,l in zip(right,self.samples[1:8:2])]
+                left.extend(self.samples[8:])
+                jaws=[v['jaw'] for v in right]
             else:
                 right=self.samples[-12::2]
                 left=[dict(q=l['q'],uv=r['uv']) for r,l in zip(right,self.samples[-11::2])]
                 jaws=self.samples[:4] if self.mode=='solo' else [v['jaw'] for v in right[:4]]
-            result,report=solve_sort(self.cfg,right,left,jaws,LEFT_SPANS[arm.REF['station']])
+            result,report=solve_sort(self.source,right,left,jaws,LEFT_SPANS[arm.REF['station']],
+                                     reuse=self.mode=='fixed')
             report['mode']=self.mode
         except (ValueError,np.linalg.LinAlgError) as exc:
             if self.mode=='full':
@@ -255,6 +290,8 @@ class Session:
                 offset=4 if self.mode=='solo' else 0
                 self.retry_number=(offset+2*exc.point-1 if isinstance(exc,PointError)
                                    else 'CHECK_NUMBER')
+                if self.mode=='fixed' and isinstance(exc,PointError) and exc.point>4:
+                    self.retry_number=exc.point+4
             self.persist()
             print('Fit failed.',str(exc),self.hint(),flush=True)
             raise ValueError(str(exc)+' '+self.hint()) from exc
@@ -265,13 +302,16 @@ class Session:
                            profile=result,binding=self.binding))
         self.sha=b.digest(path)
         print('Review',path,report,flush=True)
+        if 'refit' in report['left']:
+            print('Corners passed. Final fit uses six left points. No independent final holdout.',flush=True)
         if self.recovered:
             r=report['recovery']
-            print('Six-point estimate. Both inner points used. No independent holdout.',
-                  'Peak camera/left spread (mm)',round(max(r['camera_spread_mm']),2),
+            print('Six-point estimate. Both inner points used. No independent left holdout.',
+                  'Peak camera/left spread (mm)',round(max(r['camera_spread_mm']),2) if 'camera_spread_mm' in r else 'fixed',
                   round(max(r['left_spread_mm']),2),
                   'Shared centering bias is unobservable. If unsure, redo the affected pair.',flush=True)
-        print('python ls_console.py approve',self.root.name,self.out.name,self.sha,flush=True)
+        entry='field.py' if getattr(self,'unified',False) else 'ls_console.py'
+        print('python',entry,'approve',self.root.name,self.out.name,self.sha,flush=True)
 
     def requests(self):
         path=self.out/'request.json'
@@ -285,10 +325,11 @@ class Session:
             offset=4 if self.mode=='solo' else 0
             require(not self.pending and 1<=n<=min(len(self.samples)+1,len(self.steps)),
                     'finish the current pair first or check redo index')
-            if self.mode!='full' and len(self.samples)>offset and len(self.samples)%2:
+            if (self.mode!='full' and len(self.samples)>offset and len(self.samples)%2
+                    and not (self.mode=='fixed' and len(self.samples)>8)):
                 require(n>=len(self.samples),'complete or redo the unfinished pair first')
             if self.mode!='full':
-                count=1 if n<=offset else 2
+                count=1 if n<=offset or self.mode=='fixed' and n>8 else 2
                 start=(n-1)//count*count
                 self.pending=self.samples[start+count:]
                 self.samples=self.samples[:start]
@@ -301,11 +342,11 @@ class Session:
             raise RuntimeError(self.hint())
         require(req['operation']=='approve' and self.candidate and self.sha==req['value']==b.digest(self.out/'candidate.json'),
                 'candidate changed')
-        self.cfg=self.candidate
+        self.cfg=dict(self.candidate)
         self.cfg['verified']=True
 
 
-def install(mod,session):
+def install(mod,session,*,router=None):
     require(list(mod.JOINTS)==arm.ORDER and hasattr(mod.Controller,'action'),'unsupported console')
     cls=mod.Controller
     execute,images,samples,state,action=cls.execute,cls.images,cls.camera_samples,cls.read_state,cls.action
@@ -327,6 +368,9 @@ def install(mod,session):
 
     def reading(self,robots):
         result=state(self,robots)
+        if getattr(self,'ls_home',False):
+            sig=verify_devices(self,robots,session.task,normalized=False)
+            require(session.signatures in (None,sig),'motor calibration changed')
         if context.get('task') and 'raw' not in context:
             sig=verify_devices(self,robots,session.task)
             require(session.signatures in (None,sig),'motor calibration changed')
@@ -342,6 +386,28 @@ def install(mod,session):
             context['first']=True
         return result
 
+    def dispatch(self,operation,name):
+        nonlocal session
+        if router is None:
+            return guarded(self,operation,name)
+        if operation=='release':
+            router.clear(self)
+            return execute(self,operation,name)
+        require(name in ('stack','lift','sort'),'unsupported task')
+        if name=='stack':
+            router.reset_others(name)
+            return execute(self,operation,name)
+        self.field_ready=None
+        with b.locked(router.root):
+            router.reset_others(name)
+            session=router.get(name,self)
+            try:
+                return guarded(self,operation,name)
+            finally:
+                if name=='sort':
+                    try:router.record(session)
+                    except OSError as exc:print('Sort status write failed',exc,flush=True)
+
     def guarded(self,operation,name):
         ready,session.ready=session.ready,None
         if operation=='release':
@@ -352,7 +418,9 @@ def install(mod,session):
                 session.requests()
             require(session.cfg['verified'],'finish registration before Reset')
             session.devices(self)
-            return execute(self,operation,name)
+            self.ls_home=True
+            try:return execute(self,operation,name)
+            finally:self.ls_home=False
         require(operation in ('check','run'),'unsupported operation')
         session.devices(self)
         if session.task=='sort':
@@ -393,7 +461,77 @@ def install(mod,session):
         finally:
             context.clear()
 
-    cls.execute,cls.read_state,cls.images,cls.camera_samples,cls.action=guarded,reading,capture,frames,checked_action
+    cls.execute,cls.read_state,cls.images,cls.camera_samples,cls.action=dispatch,reading,capture,frames,checked_action
+
+
+class Router:
+    """One live GUI. Preserve surveys across task switches, never Run tickets."""
+    def __init__(self,root,meta):
+        self.root,self.meta=root,meta
+        self.sessions={}
+
+    def reset_others(self,name):
+        for task,s in self.sessions.items():
+            if task!=name:s.ready=None
+
+    def clear(self,controller):
+        controller.field_ready=None
+        self.reset_others(None)
+
+    def get(self,name,c):
+        state=b.read(self.root/'state.json')
+        s=self.sessions.get(name)
+        if s is None or s.token!=state['token']:
+            mode=state.get('survey')
+            if name=='sort':
+                require(mode,'In terminal B: python field.py sort '+self.root.name+'  (add --moved if moved)')
+            else:
+                require(state['current'],'need right view, use guide --top after moving the camera')
+            left=c.arms.get('left_arm',('',''))[1]
+            s=Session(self.root,name,left,mode or 'fixed',live=self.meta)
+            self.sessions[name]=s
+        return s
+
+    def record(self,s):
+        b.atomic(self.root/'sort-status.json',dict(token=s.token,folder=s.out.name,
+                 approved=s.cfg['verified'],hint=s.hint(),checks=len(s.samples),total=len(s.steps)))
+
+
+def install_unified(mod,root,meta):
+    router=Router(root,meta)
+    b.install(mod,root,meta,unified=True)
+    install(mod,None,router=router)
+    gui=mod.Console
+    init,select,tick=gui.__init__,gui.select_task,gui.tick
+    def switch(self,*a,**kw):
+        router.clear(self.controller)
+        task=self.task.get()
+        path=b.POLICY if task=='stack' else POLICY
+        if self.controller.submission!=path:
+            self.controller.set_submission(path)
+            self.policy_path.set(str(path))
+            self.update_title()
+        select(self,*a,**kw)
+        if task=='sort' and not self.controller.gate.latched.is_set():
+            state=b.read(root/'state.json')
+            s=router.sessions.get('sort')
+            mode=state.get('survey')
+            label=('In terminal B: python field.py sort '+root.name+' (add --moved if moved)')
+            if mode:label='1/'+str(len(sequence(mode)))+' next Check = '+sequence(mode)[0]
+            if s and s.token==state['token']:label=s.hint()
+            self.status.set(label)
+    def initial(self,*a,**kw):
+        init(self,*a,**kw)
+        self.task.set('stack')
+        self.select_task()
+    def guide(self):
+        tick(self)
+        s=router.sessions.get('sort')
+        if (not self.closing and self.busy and not self.controller.gate.latched.is_set()
+                and (getattr(s,'withdraw',False) or getattr(self.controller,'top_withdraw',False))):
+            self.status.set('Pose read. Withdraw finger NOW. Keep red cube still. Waiting for photo.')
+    gui.__init__,gui.select_task,gui.tick=initial,switch,guide
+    return router
 
 
 def main():

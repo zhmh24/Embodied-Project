@@ -69,9 +69,21 @@ def stage(root,profile,report,meta,binding,generation):
     backend(path,meta,{'right_arm':arm.SCALE})
     return version
 
-def switch(root,action,meta,expected=None):
+def switch(root,action,meta,expected=None,*,survey=None):
     with locked(root):
         s=read(root/'state.json')
+        if action=='sort':
+            require(survey in ('fixed','paired','solo','full'),'unknown survey')
+            v=s['current'] or s.get('arm_source')
+            verify(root,v,meta)
+            if survey!='fixed':
+                (root/'candidate.json').unlink(missing_ok=True)
+                s.update(current=None,previous=None,arm_source=v,generation=s['generation']+1)
+            else:
+                require(s['current'],'no active top calibration')
+            s.update(token=key(),survey=survey)
+            atomic(root/'state.json',s)
+            return v
         if action=='activate':
             require((root/'candidate.json').is_file(),'无待启用的候选')
             v=read(root/'candidate.json')
@@ -83,6 +95,8 @@ def switch(root,action,meta,expected=None):
             v=None
         else:raise ValueError(action)
         if v:verify(root,v,meta)
+        s.pop('survey',None)
+        if v or action=='moved':s.pop('arm_source',None)
         if action=='moved':
             (root/'candidate.json').unlink(missing_ok=True)
             s['previous']=None
@@ -134,6 +148,9 @@ def binding(controller):
 
 def driver(controller,robots):
     scale_check(controller.scales)
+    right_signature(robots)
+
+def right_signature(robots):
     actual=robots['right_arm'].calibration
     fields=('id','range_min','range_max','homing_offset','drive_mode')
     found=[[int(getattr(actual[k],f)) for f in fields] for k in arm.ORDER]
@@ -151,13 +168,35 @@ def save_frame(root,meta,op,mismatch):
     require(all(a.shape==(480,640,3) and a.dtype==np.uint8 for a in op['images'].values()),'课程图像分辨率或格式异常')
     record=dict(id=key(),time=stamp,started=op['started'],session=meta['session'],domain=meta['domain'],
                 binding=op['binding'],generation=op['generation'],raw=raw,q=decoded,skew_ms={k:(op['when']-v)*1000 for k,v in stamps.items()},
-                mismatch=mismatch)
+                mismatch=mismatch,after_touch=op.get('after_touch',False),photo_time=op.get('photo_time'))
     path=root/'frames'/(record['id']+'.npz')
     np.savez_compressed(path,front=op['images']['front'],wrist=op['images']['wrist'])
     record['sha']=digest(path)
     atomic(path.with_suffix('.json'),record)
     atomic(root/'last.json',dict(id=record['id'],started=op['started']))
     print('241 Check 已保存',record['id'][:8],flush=True)
+
+def save_touch(controller,root,meta,op,mismatch):
+    waiting=root/'waiting.json'
+    try:req=read(waiting)
+    except FileNotFoundError:req={}
+    if (req.get('auto_top') and req['generation']==op['generation'] and
+            req['since']<=op['started'] and req['key'].startswith('p')):
+        from ls_console import stable_photo
+        controller.top_withdraw=True
+        try:
+            try:
+                image=stable_photo(controller,op['images']['front'],image=True)
+            except ValueError as exc:
+                print('补一张顶图',exc,flush=True)
+            else:
+                op['images']['front']=image
+                op['after_touch']=True
+                op['photo_time']=time.time()
+            controller.gate.check()
+        finally:
+            controller.top_withdraw=False
+    save_frame(root,meta,op,mismatch)
 
 def checkpoint(root,v,ctx):
     """Save the last preflight separately from arm calibration observations."""
@@ -189,7 +228,7 @@ def checkpoint(root,v,ctx):
     atomic(root/'last_check.json',dict(version=v['id'],time=time.time(),**{
         k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc','route','path_review')}))
 
-def install(mod,root,meta):
+def install(mod,root,meta,*,unified=False):
     """No changes to the course bus, trajectory, Reset, Release or Stop methods."""
     require(list(mod.JOINTS)==arm.ORDER,'课程关节顺序已变')
     cls=mod.Controller
@@ -210,6 +249,8 @@ def install(mod,root,meta):
         return result
     def reading(self,robots):
         result=state(self,robots)
+        if getattr(self,'field_home',False):
+            right_signature(robots)
         if CTX.get('mode') and 'raw' not in CTX:
             CTX['when']=time.monotonic()
             driver(self,robots)
@@ -218,13 +259,21 @@ def install(mod,root,meta):
     def guarded(self,operation,name):
         token=getattr(self,'field_ready',None)
         self.field_ready=None
+        if unified and name!='stack':
+            return execute(self,operation,name)
         if operation not in ('check','run'):
             if operation in ('home','reset'):
-                require(name=='stack','请切回 Stack，其他任务请用课程原控制台')
+                require(name=='stack','请选择 Stack')
                 with locked(root):
+                    if unified:
+                        current=read(root/'state.json')['current']
+                        require(current and current['binding']==binding(self),'先启用标定并核对端口')
+                        verify(root,current,meta)
                     if not read(root/'state.json')['current'] and (root/'progress.json').exists():
                         raise ValueError('采集中禁止 Reset，请先结束采集并撤离参照物')
-                    return execute(self,operation,name)
+                    self.field_home=unified
+                    try:return execute(self,operation,name)
+                    finally:self.field_home=False
             return execute(self,operation,name)
         require(name=='stack' and ((self.simulation is None)==(meta['domain']=='measured')),
                 '现场启动器只支持对应会话的 Stack')
@@ -237,6 +286,8 @@ def install(mod,root,meta):
             if operation=='run':
                 require(v and token and token[0]==s['token'] and time.monotonic()-token[1]<120,
                         '请先启用现场标定并重新 Check，未发送动作')
+            elif unified and s.get('arm_source'):
+                raise ValueError('单臂区顶摄已停用。切回单臂请先用 guide --top --auto-photo')
             path=verify(root,v,meta) if v else None
             CTX.clear()
             CTX.update(mode=operation,profile=path,meta=meta,binding=dev,started=time.time(),
@@ -245,12 +296,12 @@ def install(mod,root,meta):
                 try: result=execute(self,operation,name)
                 except RuntimeError as error:
                     if operation=='check' and not v and str(error).startswith('Starting pose mismatch.') and 'raw' in CTX:
-                        save_frame(root,meta,CTX,True)
+                        save_touch(self,root,meta,CTX,True)
                         raise RuntimeError('241 sample saved. Survey only. Run disabled. Non-Home pose.') from error
                     raise
                 if operation=='check':
                     if not v:
-                        save_frame(root,meta,CTX,False)
+                        save_touch(self,root,meta,CTX,False)
                         raise RuntimeError('241 sample saved. Survey only. Run disabled.')
                     require(CTX.get('checked'),'未完成 Geometry 首帧检查')
                     self.field_ready=(s['token'],time.monotonic(),CTX['checked'])
@@ -269,7 +320,7 @@ def install(mod,root,meta):
     def status(self,operation,name):
         try:return guarded(self,operation,name)
         except Exception as e:
-            if operation=='check' and not str(e).startswith('241 sample saved.'):
+            if name=='stack' and operation=='check' and not str(e).startswith('241 sample saved.'):
                 try:atomic(root/'last_error.json',dict(time=time.time(),message=str(e)))
                 except OSError:pass
             raise
@@ -294,13 +345,8 @@ def console(root,project,extra):
     cli.extend(extra)
     args.parse_args(cli)
     meta=new_session(root)
-    install(mod,root,meta)
-    init=mod.Console.__init__
-    def select(self,*a,**kw):
-        init(self,*a,**kw)
-        self.task.set('stack')
-        self.select_task()
-    mod.Console.__init__=select
+    from ls_console import install_unified
+    install_unified(mod,root,meta)
     sys.argv=[mod.__file__,*cli]
     print('241 采集模式，请在另一终端启动 guide。未激活标定时 Run 不可用。',flush=True)
     try:return mod.main()

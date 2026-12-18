@@ -2,11 +2,11 @@
 
 - [241 操作卡](241/README.md)
 - [233 操作卡](233/README.md)
-- [Lift 复用右臂标定及 Sort 双臂标定操作卡](tasks/LIFT_SORT.md)
+- [现场清单与统一入口](tasks/LIFT_SORT.md)
 
-默认 field.py 入口仍运行 Stack。完成本机右臂采集并启用后，关掉原窗口，用 ls_console.py 切到 Lift。Sort 需要独立测量顶摄和左臂，启动其会话会撤销原顶摄激活状态。现场先做需要原顶摄的任务。
+从 field.py console 启动并保持同一窗口。右臂快速标定 20 次有效 Check 起，Stack 与 Lift 共用。顶摄未动时用 field.py sort 确认复用，首次补测双臂中区 10 次，激活后可自由切换。切换只清除运行许可，每局另做正式 Check。
 
-Sort 默认双人 12 次 Check。优先使用四角拟合和两内点独立验收。位置拟合未通过时可用同一组六点估计，出现 Six-point estimate 时两内点已参与拟合，需要审核后再启用。单独重采一对需要两次 Check。见[对中误差实验](../worklog/2026-12-18-sort-centering.md)。
+镜头移动要由操作员申报。单臂区 guide --top --auto-photo 需要 6 次起，Sort 专用机位 sort --moved 需要 12 次起。右臂关节、夹爪和腕摄未变时继续复用。旧的 ls_console.py 单项入口仅为兼容保留。见[同机位配对实验](../worklog/2026-12-19-unified.md)。
 
 从仓库根目录在 Python 3.10 以上运行。把教师修订版 so101.urdf 和对应 assets/ 放在同一个 SO101 目录，提供课程 V2 控制台中的 joint_units.py。请使用新的输出目录。
 

@@ -13,7 +13,7 @@ def init(sid,folder):
     return repo,kit
 
 def rig(sid,task):
-    source=read(base/(sid+'_rig.json'))
+    source=read(results/(sid+'_wide.json')) if os.getenv('LS_WIDE') else read(base/(sid+'_rig.json'))
     from station241 import arm
     ref=arm.REF
     cfg=source['profile']

@@ -55,16 +55,23 @@ if 'jaw' in tag:
         p=cfg['jaws'][s]
         profile[s+'_jaw']=[p[k] for k in ('close','width','approach')]
 def files():
+    def publish(temp,dest):
+        try:
+            os.replace(temp,dest)
+        except PermissionError:
+            if not dest.exists() or dest.read_bytes()!=temp.read_bytes():
+                raise
+            temp.unlink()
     path=fixture/'baseline.json'
     follower=fixture/'right.json'
     if not path.exists():
         temp=path.with_suffix(f'.{os.getpid()}.tmp')
         save(temp,profile)
-        os.replace(temp,path)
+        publish(temp,path)
     if not follower.exists():
         temp=follower.with_suffix(f'.{os.getpid()}.tmp')
         save(temp,{k:dict(range_min=v[1],range_max=v[2]) for k,v in zip(arm.ORDER,arm.REF['signature'])})
-        os.replace(temp,follower)
+        publish(temp,follower)
     os.environ[task.upper()+'_V2_CALIBRATION']=str(path)
     os.environ['LIFT_V2_FOLLOWER']=str(follower)
 files()

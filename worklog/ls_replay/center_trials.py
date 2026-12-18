@@ -40,6 +40,14 @@ def run(sid,folder,tag,n=36,seed=135899,sd=2.):
     os.environ.pop('LS_FULL',None)
     cfg,truth,physical=rig(sid,'sort')
     right,left,jaws=sim_fit.samples
+    reuse=bool(os.getenv('LS_REUSE'))
+    options=dict(reuse=True) if reuse else {}
+    if reuse:
+        assert os.getenv('LS_WIDE') and not os.getenv('LS_FULL')
+        right=right[:4]
+        assert cfg['front_from_base']==read(results/(sid+'_wide.json'))['profile']['front_from_base']
+        for key in ('arms','bases','tables','jaws'):
+            cfg[key].pop('left',None)
     shift=[perturb(physical,s,r) for s,r in [('right',right),('left',left)]]
     # Deliberately exclude the six calibration points from the probe grid.
     probes=np.array([[x,y,15.] for x in [166,200,231,263,298] for y in [116,149,178,210,241]])
@@ -80,7 +88,7 @@ def run(sid,folder,tag,n=36,seed=135899,sd=2.):
                 save(out/f'fit_{i}.json',read(results/retry/sid/f'fit_{i}.json'))
                 continue
             try:
-                solve_sort(cfg,*[s(d) for s,d in zip(shift,j)],jaws,LEFT_SPANS[sid])
+                solve_sort(cfg,*[s(d) for s,d in zip(shift,j)],jaws,LEFT_SPANS[sid],**options)
             except PointError as exc:
                 point=exc.point
                 # One pair only. No selection on ground truth or replay success.
@@ -94,7 +102,8 @@ def run(sid,folder,tag,n=36,seed=135899,sd=2.):
         r,lft=[s(d) for s,d in zip(shift,j)]
         t=time.monotonic()
         try:
-            c,report=solve_sort(cfg,r,lft,jaws,LEFT_SPANS[sid],recover=not os.environ.get('LS_STRICT'))
+            c,report=solve_sort(cfg,r,lft,jaws,LEFT_SPANS[sid],recover=not os.environ.get('LS_STRICT'),**options)
+            if reuse:assert cfg['front_from_base']==c['front_from_base']
             row=dict(index=i,mode='recovery' if 'recovery' in report else 'original',**assess(c))
             save(out/f'fit_{i}.json',dict(cfg=c,report=report))
         except (ValueError,np.linalg.LinAlgError) as exc:
