@@ -81,7 +81,8 @@ def preflight(cfg, video):
                                  placement_feedback=active.placement_feedback,
                                  auto_table=camera.get("auto_table", False), visual_feedback=active.visual_feedback))
     if video:
-        rec.av.codec.Codec("libx264","w")
+        import av
+        av.codec.Codec("libx264","w")
     missing = [m for m in ("cv2", "tkinter", "PIL.ImageTk", "lerobot", "serial")
                if importlib.util.find_spec(m) is None]
     if missing:
@@ -107,8 +108,9 @@ def verify(root=None):
                 raise SystemExit(f"Missing states in {folder}")
         cfg = json.loads((folder/"config.json").read_text())
         if cfg["video"]:
+            import av
             for view in cfg.get("views", rec.VIEWS):
-                with rec.av.open(str(folder/(view+".mp4"))) as source:
+                with av.open(str(folder/(view+".mp4"))) as source:
                     pts = [round(f.time*1000) for f in source.decode(video=0)]
                 if not pts or pts != stamps or len(pts) != row["frames"]:
                     raise SystemExit(f"Check {view} timing in {folder}")

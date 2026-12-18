@@ -261,7 +261,8 @@ def lab(args, *, recording_root=LAB):
     if "stack" in cfg["tasks"]:
         print("Stack feedback", {k:cfg.get(k,False) for k in ("cross_view",*FEEDBACK)})
     if args.video:
-        rec.av.codec.Codec("libx264","w")
+        import av
+        av.codec.Codec("libx264","w")
     missing = [name for name in ("lerobot","serial") if importlib.util.find_spec(name) is None]
     if "lerobot" not in missing:
         try:
