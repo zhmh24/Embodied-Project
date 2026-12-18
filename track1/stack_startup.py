@@ -181,6 +181,7 @@ class FoldedStart:
         if self.start is not None or self.blocked:
             return False
         self.clearance_warnings = []
+        self.closest_rejected = None
         self.minimum = np.full(3, np.inf)
         angles = np.rad2deg(np.r_[q[:5], (q[5]-self.arm.offset[5])/self.arm.scale[5]])
         if (not np.isfinite(angles).all() or np.any(angles < [-5,-100,72,56,-12,-10])
@@ -202,15 +203,30 @@ class FoldedStart:
             distances = np.array([self.clearance(a, xy) for a in path])
             self.minimum = distances.min(axis=0)
             if not np.isfinite(distances).all():
+                self.closest_rejected = None
                 return False
+            rising = np.all(np.diff(distances[:, 0]) >= -1e-6)
             if np.any(self.minimum < self.MIN_GAPS):
                 self.clearance_warnings.append(dict(degrees=degrees,minimum_mm=(self.minimum*1000).tolist()))
                 # Every arc starts at this same measured pose.
                 if np.any(distances[0] < self.MIN_GAPS):
+                    self.closest_rejected = None
                     return False
+                if rising:
+                    # Rank diagnostic summaries only. No rejected path is retained.
+                    ratios = self.minimum / self.MIN_GAPS
+                    i = int(np.argmin(ratios))
+                    key = (float(ratios[i]), -degrees)
+                    best = self.closest_rejected
+                    if best is None or key > (best['fraction'], -best['degrees']):
+                        self.closest_rejected = dict(degrees=degrees, fraction=key[0],
+                            obstacle=('table','shoulder','blocks')[i],
+                            gap_mm=float(self.minimum[i]*1000), required_mm=float(self.MIN_GAPS[i]*1000),
+                            minimum_mm=(self.minimum*1000).tolist())
                 continue
-            if np.any(np.diff(distances[:, 0]) < -1e-6):
+            if not rising:
                 continue
+            self.closest_rejected = None
             self.start, self.path, self.xy = q.copy(), path[::2], xy.copy()
             self.path[:, 2] = np.minimum(self.path[:, 2], self.policy.upper[2])
             self.arc_degrees = degrees

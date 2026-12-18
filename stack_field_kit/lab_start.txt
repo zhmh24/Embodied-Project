@@ -54,6 +54,11 @@ Stack clearance_warning records a predicted gap in table, shoulder, cube order.
 below_margin means positive but too small. separation_unconfirmed means the
 model cannot establish a positive gap. Neither is a contact sensor reading.
 An alternate arc may pass. If none does, do not run that layout.
+For eligible rejected arcs, no_clear_path in events.jsonl identifies the
+closest candidate and limiting gap. This is diagnostic only.
+Emergency Stop blocks further commands. A sent target may still be held.
+Release torque is unavailable while busy or stopped. Confirm the lab's
+emergency procedure with staff before operating the arm.
 With no live references, a shifted camera or base may go undetected. Use the
 survey below if the setup has changed or no usable view is available.
 If the setup or clearance is uncertain, stop.

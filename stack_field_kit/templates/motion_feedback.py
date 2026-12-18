@@ -146,7 +146,11 @@ class Attempt:
             self.detail.update(repeated_frames=dict(gate.age),invalid_views=sorted(gate.invalid),
                                settled=gate.settled,consistent_xy=getattr(c,'consecutive',None))
         if self.reason=='unverified_swept_clearance' and c.fold is not None:
-            if np.isfinite(c.fold.minimum).all():self.detail['path_mm']=np.round(1000*c.fold.minimum,2)
+            best=getattr(c.fold,'closest_rejected',None)
+            if best:
+                self.detail.update(closest_rejected=best,path_mm=best['minimum_mm'])
+            elif np.isfinite(c.fold.minimum).all():
+                self.detail['path_mm']=np.round(1000*c.fold.minimum,2)
         now=time.monotonic()
         key=(self.phase,self.reason)
         if key!=self.last_event or now-self.last_print>=2:

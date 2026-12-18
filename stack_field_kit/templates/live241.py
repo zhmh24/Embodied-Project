@@ -231,6 +231,18 @@ def clearance_warning(stage, minimum, required, *, degrees=None, alternate=None)
     bridge.CTX['trace'].log('clearance_warning',**info)
 
 
+def report_blocked_arc(probe):
+    best=probe.closest_rejected
+    if best is None:
+        return
+    detail=(f"STOP. No unfolding path passed. Closest rejected arc {best['degrees']} deg, "
+            f"{best['obstacle']} gap {best['gap_mm']:.3f} mm, required {best['required_mm']:.3f} mm.")
+    bridge.CTX['path_mm']=np.round(best['minimum_mm'],2).tolist()
+    bridge.CTX['trace'].log('no_clear_path',closest_rejected=best,message=detail)
+    print(detail,flush=True)
+    raise ValueError(detail)
+
+
 def preflight(impl,inputs):
     c=impl.controller
     bridge.CTX.pop('partial',None)
@@ -281,6 +293,7 @@ def preflight(impl,inputs):
         minimum=np.round(probe.minimum*1e3,2)
         if np.isfinite(minimum).all():bridge.CTX['path_mm']=minimum.tolist()
         if not planned:
+            report_blocked_arc(probe)
             if not np.isfinite(minimum).all():
                 raise ValueError('低位展开超出已验证的姿态、块距或动作范围，请核对复位和布局')
             detail=[name for name,loss in zip(('桌面','肩部','方块'),probe.minimum<[.005,.0008,.008]) if loss]

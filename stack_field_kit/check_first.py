@@ -12,7 +12,7 @@ def check_motion_retries():
     from track1.stack_station import StationStack
     start=np.r_[np.deg2rad([0,-90,85,67,0]),0.]
     centers=np.array([[.20,.03],[.25,-.01]])
-    for needed,blocked,expected in [(14,17,16),(13,15,14),(14.8,15.5,15),(17,22,18),(14,10,None)]:
+    for needed,blocked,expected in [(14,17,16),(13,15,14),(14.8,15.5,15),(17,22,18),(13.9,10,None)]:
         fold=object.__new__(FoldedStart)
         fold.start=fold.blocked=None
         fold.arm=SimpleNamespace(offset=np.zeros(6),scale=np.ones(6))
@@ -26,11 +26,34 @@ def check_motion_retries():
         fold.clearance=lambda q,xy:np.array([.01,.01,.01 if angle(q)<blocked else .002])
         assert fold.plan(start,centers)==(expected is not None)
         if expected:
+            assert fold.closest_rejected is None
             assert fold.arc_degrees==expected and np.all(fold.minimum>=[.005,.0008,.008])
             if expected==15:
                 assert fold.clearance_warnings[0]['degrees']==16
                 assert fold.clearance_warnings[0]['minimum_mm'][2]==2.
-        else:assert fold.start is None and fold.clearance_warnings
+        else:
+            assert fold.start is None and fold.clearance_warnings
+            assert fold.closest_rejected['degrees']==14
+    # A longer arc comes closer to the block. The report should choose the
+    # shortest qualifying endpoint, not the first or last rejected sample.
+    needed=14.5
+    fold.clearance=lambda q,xy:np.array([.01,.01,.010-.0002*angle(q)])
+    assert not fold.plan(start,centers) and fold.start is None
+    best=fold.closest_rejected
+    assert best['degrees']==15 and best['obstacle']=='blocks'
+    assert np.isclose(best['gap_mm'],7.) and np.isclose(best['fraction'],.875)
+    from live241 import report_blocked_arc
+    import bridge241
+    from unittest.mock import Mock
+    with patch.dict(bridge241.CTX,{'trace':Mock()},clear=True):
+        try:report_blocked_arc(fold)
+        except ValueError as exc:
+            assert 'STOP' in str(exc) and '15 deg' in str(exc) and '7.000 mm' in str(exc)
+        else:raise AssertionError('Rejected path allowed')
+        assert bridge241.CTX['trace'].log.call_args.args[0]=='no_clear_path'
+    fold.clearance=lambda q,xy:np.array([.004,.01,.01])
+    assert not fold.plan(start,centers) and fold.closest_rejected is None
+    assert fold.start is None and not hasattr(fold,'path')
     # One inconsistent image interleaved with matching frames.
     c=object.__new__(StationStack)
     c.estimated=True
