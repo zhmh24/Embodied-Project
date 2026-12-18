@@ -1,0 +1,158 @@
+"""Offline smoke test using local copies of the desktop console and its adapter.
+
+No serial devices, display or camera access. Use a fresh process per kit.
+"""
+import argparse
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import time
+from types import ModuleType, SimpleNamespace
+from unittest.mock import patch
+
+
+def stub(name, **items):
+    module = ModuleType(name)
+    vars(module).update(items)
+    sys.modules[name] = module
+
+
+def trial(kit, console, adapter, project):
+    sys.path.insert(0, str(kit))
+    import field as f
+    import field_units
+    from rehearse241 import simulate, quant
+    b, arm, np = f.b, f.arm, f.np
+    scripts = project/'scripts'
+    scripts.mkdir()
+    shutil.copyfile(console, scripts/'robot_console.py')
+    shutil.copyfile(adapter, scripts/'policy_adapter.py')
+    limits = np.array([[-110,110],[-100,100],[-97,97],[-95,95],[-158,163],[-10,100]], float)
+    stub('student')
+    stub('student.policy', SINGLE_LIMITS_DEG=limits, _clip=None, Policy=None)
+    stub('camera_monitor', CAMERAS=[(k,0,0) for k in ('left','front','right')], capture=None)
+    stub('camera_views', CameraViews=None)
+    stub('front_lighting', match_front_lighting=None)
+    stub('lift_loop', JOINTS=arm.ORDER, PROMPT='lift', RATE=30, run_lift=None)
+    stub('setup_left_follower', LEFT_ID='so101_lf')
+    stub('arm_port_finder', ArmPortFinder=None)
+    sys.argv = [str(kit/'field.py'), 'doctor', '--project', str(project)]
+    f.main()
+    # Exercise the real argument parser, submission resolution and controller
+    # setup without constructing any GUI widgets or opening camera workers.
+    desktop = b.load_console(project)
+    selected = []
+    class Window:
+        def __init__(self, root, controller):
+            self.task = SimpleNamespace(set=selected.append)
+            self.port_finder = None
+            self.cameras = SimpleNamespace(close=lambda: None)
+            assert controller.normalized and not controller.match_lighting
+            assert controller.submission == b.POLICY
+            assert controller.arms['left_arm'][0] == ''
+        def select_task(self): pass
+    with patch.object(b, 'load_console', return_value=desktop), patch.object(desktop, 'Console', Window), \
+            patch.object(desktop.tk, 'Tk', return_value=SimpleNamespace(mainloop=lambda: None)):
+        b.console(project/'startup',project,[])
+    assert selected == ['stack']
+    mod = b.load_console(project)
+    root = project/'offline'
+    meta = b.new_session(root, offline=True)
+    b.install(mod,root,meta)
+    fields = ('id','range_min','range_max','homing_offset','drive_mode')
+    signature = arm.REF['signature']
+    calibration = {k: SimpleNamespace(**dict(zip(fields,v))) for k,v in zip(arm.ORDER,signature)}
+    scale = mod.normalized_scale([v[2]-v[1] for v in signature[:5]])
+    np.testing.assert_allclose(scale,arm.SCALE)
+    q = np.arange(6.)+1.
+    np.testing.assert_allclose(field_units.normalized_to_degrees(q,scale),q*scale)
+    np.testing.assert_allclose(field_units.degrees_to_normalized(q*scale,scale),q)
+    rows,jaws,points,_,img = simulate(400,[.4,-.7,-.4,-1.6])
+    frames = {}
+    class Feed:
+        def get(self, key):
+            return time.monotonic(), frames[key][:,:,::-1].copy()
+    c = mod.Controller({'right_arm':('fake','so101_rf')},Feed(),submission=b.POLICY,
+                       simulation=object(),normalized=True,match_lighting=False)
+    c.camera_ports = dict(front='front', right_wrist='wrist')
+    def connect(sides, robots, *, normalized):
+        assert normalized and list(sides)==['right_arm']
+        c.scales = {'right_arm':scale}
+        robots['right_arm'] = SimpleNamespace(
+            calibration=calibration, bus=SimpleNamespace(disconnect=lambda **kw: None),
+            get_observation=lambda:dict(zip((k+'.pos' for k in arm.ORDER),q/scale)))
+    c.open_robots = connect
+    def blocked():
+        try:
+            c.execute('run','stack')
+        except ValueError as exc:
+            assert 'Check' in str(exc), str(exc)
+            return
+        raise AssertionError('Run was allowed without a recent Check')
+    blocked()
+    data = dict(levels=[0,30,60],fast=False,compact=True,paired=True,extra_top=[],
+                generation=0,samples={},delta=[0.]*4)
+    def sample(key):
+        nonlocal q
+        i = int(key[1:])-1
+        p = points[i]
+        frames.update(front=p['front'],wrist=p['wrist'])
+        q = np.array(rows[i]['q'])
+        if key.startswith('v'): q = np.array(rows[[9,4][i]]['q'])
+        if key.startswith('a'): q[5] = jaws[i]
+        if key.startswith('p'): q = p['q']
+        if key.startswith('w'): q = p['wq']
+        try:
+            c.execute('check','stack')
+        except RuntimeError as exc:
+            if 'sample saved.' not in str(exc): raise
+        else:
+            raise AssertionError('Survey check should report sample saved')
+        rec = b.read(root/'frames'/(b.read(root/'last.json')['id']+'.json'))
+        f.accept(root,meta,data,key,rec)
+    for key,_ in f.checklist(data):
+        sample(key)
+    assert not data['extra_top']
+    try:
+        version = f.solve(root,meta,data)
+    except f.NeedConfirm:
+        data['verify'] = True
+        sample('v1')
+        sample('v2')
+        version = f.solve(root,meta,data)
+    b.switch(root,'activate',meta,version['id'])
+    blocked()
+    q = quant(np.array(arm.REF['demo_initial'])-np.array([0,.4,-.7,-.4,0,0]))
+    frames.update(front=img,wrist=points[-1]['wrist'])
+    print(c.execute('check','stack'))
+    assert c.field_ready and (root/'last_check.png').is_file()
+    targets = []
+    noise = np.random.default_rng(241)
+    class EndTrial(Exception): pass
+    def collect(side,robot,target):
+        assert side=='right_arm' and target.shape==(6,) and np.isfinite(target).all()
+        targets.append(target.copy())
+        if len(targets)==8: raise EndTrial()
+        # New virtual exposures after each control tick, with small sensor noise.
+        for k,base in [('front',img), ('wrist',points[-1]['wrist'])]:
+            frames[k] = (base + noise.integers(-1,2,base.shape,dtype=np.int16)).clip(0,255).astype('uint8')
+    c.enable_hold = lambda *args: None
+    c.send_policy_target = collect
+    try:
+        c.execute('run','stack')
+    except EndTrial:
+        pass
+    assert len(targets)==8 and np.max(abs(np.array(targets)-q/scale)) > 0.1
+    blocked()
+    print('PASS |',len(data['samples']),'quick samples, activation, Check, eight offline Run targets, stale Run blocked.')
+    print('Largest change from initial state (native units):',np.max(abs(np.array(targets)-q/scale)))
+
+
+if __name__=='__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ('kit','console','adapter'):
+        parser.add_argument('--'+key,type=Path,required=True)
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as folder:
+        trial(args.kit.resolve(),args.console,args.adapter,Path(folder))

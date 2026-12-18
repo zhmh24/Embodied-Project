@@ -1,0 +1,52 @@
+Stack on 241 | Right arm so101_rf | Use only the matching station ZIP.
+
+Copy field_241_lab.zip to the team's folder on the lab PC.
+Use the lab desktop for the GUI. Run the following blocks separately.
+No Git, pip, sudo or edits to the course console are required.
+
+Terminal A | First extraction only, into a NEW directory
+
+cd ~/2026eai_proj/student_env_files/emb
+source ~/2026eai_proj/.venv/bin/activate
+mkdir stack241 && python -m zipfile -e field_241_lab.zip stack241
+cd stack241
+python field_241/field.py doctor
+
+Stop if doctor fails. Confirm station 241 and the full saved right-arm calibration.
+If the file is elsewhere, verify the actual configuration with staff.
+Optional offline check: python field_241/field.py rehearse
+
+Terminal A | Start the GUI and leave it open
+
+python field_241/field.py console round1
+
+This loads the installed robot_console.py with a session bridge and live241.py.
+Do not load live241.py directly. Check Stack, Normalized ON, Align views OFF,
+Match lighting OFF, so101_rf, right serial port and the three distinct camera ports.
+Confirm front and right wrist show the correct raw 640x480 views. Apply ports if changed.
+The launcher does not press Reset, Release or Run.
+
+Terminal B | Same desktop, same session
+
+cd ~/2026eai_proj/student_env_files/emb/stack241
+source ~/2026eai_proj/.venv/bin/activate
+python field_241/field.py guide round1 --quick
+
+Ask staff to confirm permitted static positioning and arm support before sampling.
+Read field_241/README.md. Use a 30 mm red block and the bare tabletop.
+Wait for each prompt in B. Once still, click Check once in the GUI.
+"sample saved. Survey only. Run disabled." is expected. B confirms each accepted sample.
+Allow 20 to 26 valid Checks plus any requested repeats or verification points.
+Only type APPLY after checking review.png, camera alignment, coverage and fit.
+Clear the area and follow staff's Reset and placement procedure. Check again.
+Inspect the actual clearance and field_241/sessions/round1/last_check.png.
+Only after "241 Geometry ready" and operator approval, click Run within 120 s.
+Keep Stop available. Recheck before every Run. Never override a mismatch.
+
+Status from the stack241 directory
+
+python field_241/field.py status round1
+
+If the guide was interrupted, restart it with the same name while the GUI stays open.
+After closing the GUI, use a new name in both terminals and collect again.
+Keep logs in field_241/sessions. Do not reuse calibration across stations.

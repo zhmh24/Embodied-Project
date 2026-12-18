@@ -4,9 +4,17 @@ for name in ('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS'):
     os.environ[name]='1'
 import argparse, time, tempfile
 from pathlib import Path
+import importlib.util
+import platform
+import sys
+
+vendor = Path(__file__).resolve().parent/'vendor312'
+if (sys.platform == 'linux' and sys.implementation.name == 'cpython'
+        and sys.version_info[:2] == (3,12) and platform.machine() == 'x86_64'
+        and (vendor/'scipy').is_dir() and importlib.util.find_spec('scipy') is None):
+    sys.path.append(str(vendor))
 if __name__=='__main__':
     # Give actionable instructions even if the import of the geometry stack fails.
-    import importlib.util
     missing=[k for k in ('numpy','cv2','scipy') if importlib.util.find_spec(k) is None]
     if missing:
         raise SystemExit('缺少依赖 '+', '.join(missing)+'。先激活课程 .venv，按 README.md 检查环境。')
@@ -494,7 +502,7 @@ def main():
     for k in ('console','guide','status','activate','rollback','pause','doctor','rehearse'):
         a=sub.add_parser(k)
         if k not in ('doctor','rehearse'):a.add_argument('name')
-        if k in ('console','doctor'):
+        if k != 'rehearse':
             a.add_argument('--project',type=Path,default=Path.home()/'2026eai_proj')
         if k=='console':
             for opt in ('right-port','front-camera','right-camera','left-camera'):
@@ -513,6 +521,16 @@ def main():
             for filename,checksum in read(manifest).items():
                 rel=Path(filename).relative_to('field_241')
                 require(b.digest(HERE/rel)==checksum,'安装文件不一致，请解压到空目录 '+filename)
+    if (HERE/'geometry'/'field_units.py').is_file():
+        from field_units import bind_limits
+        if args.mode == 'rehearse':
+            # Offline reference only. Never substitute these for live console limits.
+            bind_limits([[-110,110],[-100,100],[-97,97],[-95,95],[-158,163],[-10,100]])
+        else:
+            project = args.project.resolve()
+            sys.path[:0] = [str(project), str(project/'scripts')]
+            from student.policy import SINGLE_LIMITS_DEG
+            bind_limits(SINGLE_LIMITS_DEG)
     if args.mode=='rehearse':
         with tempfile.TemporaryDirectory() as folder:
             rehearsal(Path(folder)/'dry')
@@ -527,6 +545,13 @@ def main():
         require(all(hasattr(m.Controller,k) for k in ('execute','camera_samples','images','read_state')),'控制台接口不同')
         print('课程入口和 Geometry 可导入。未连接设备。',m.__file__)
         print('当前控制台', '支持量程传递' if hasattr(m.PolicyFileAdapter,'set_normalized_scales') else '需要采集桥接量程')
+        print('SciPy',scipy.__file__)
+        saved=Path.home()/'.cache/huggingface/lerobot/calibration/robots/so_follower/so101_rf.json'
+        if saved.is_file():
+            arm.signature(saved)
+            print('本机右臂标定文件与 241 一致，Check 还会核对驱动实测配置。')
+        else:
+            print('未找到默认右臂文件，请确认现场实际标定路径。Check 仍需核对驱动实测配置。')
         if not os.environ.get('DISPLAY') and os.name=='posix':print('当前终端没有图形显示，请在现场桌面打开控制台。')
         return
     require(b.re.fullmatch('[a-zA-Z0-9_-]{1,48}',args.name),'请用简短英文或数字命名本次会话')
