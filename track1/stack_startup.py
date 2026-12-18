@@ -58,7 +58,7 @@ def _rz(angle):
 
 
 @lru_cache(maxsize=3)
-def meshes(path):
+def meshes(path, full_arm=False):
     tree = ET.parse(path)
 
     def points(name):
@@ -84,6 +84,10 @@ def meshes(path):
         v = np.unique(np.concatenate(parts), axis=0)
         return v[ConvexHull(v).vertices]
 
+    if full_arm:
+        return tuple(points(name) for name in ("base_link", "shoulder_link", "upper_arm_link",
+                                                "lower_arm_link", "wrist_link", "gripper_link",
+                                                "moving_jaw_so101_v1_link"))
     return (points("shoulder_link"), points("gripper_link"),
             points("moving_jaw_so101_v1_link"), origin(tree.find("./joint[@name='gripper']")))
 
@@ -144,7 +148,7 @@ class FoldedStart:
                 if extra>=.0008:self.refinements+=1
                 plane=max(plane,extra)
             gap=min(gap,plane)
-        centers = np.column_stack((xy, [.015, .015]))
+        centers = np.column_stack((xy, np.full(len(xy), .015)))
         radius = np.array([.015*np.sqrt(2), .015*np.sqrt(2), .015])
         floor = cubes = np.inf
         for m, vertices in ((hand, self.fixed), (finger, self.moving)):
@@ -277,11 +281,14 @@ class FoldedStart:
         if self.start is not None or self.blocked:
             return False
         angles = np.rad2deg(np.r_[q[:5], (q[5]-self.arm.offset[5])/self.arm.scale[5]])
-        if (not np.isfinite(angles).all() or np.any(angles < [-5,-100,72,56,-12,-10])
+        pan_min = -16 if getattr(self.policy, 'fold_side', 'right') == 'left' else -5
+        if (not np.isfinite(angles).all() or np.any(angles < [pan_min,-100,72,56,-12,-10])
                 or np.any(angles > [16,-80,94,79,17,10])):
             return False
         xy = np.asarray(xy, float)
-        if xy.shape != (2, 2) or not np.isfinite(xy).all() or np.linalg.norm(xy[0]-xy[1]) < .045:
+        count = 1 if getattr(self.policy, 'fold_task', 'stack') == 'lift' else 2
+        if (xy.shape != (count, 2) or not np.isfinite(xy).all()
+                or (count == 2 and np.linalg.norm(xy[0]-xy[1]) < .045)):
             return False
         path = np.tile(q, (65, 1))
         t = np.linspace(0., 1., len(path))

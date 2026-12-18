@@ -1,7 +1,10 @@
-# Stack 双机现场包
+# Stack、Lift 与 Sort 双机现场包
 
 - [241 操作卡](241/README.md)
 - [233 操作卡](233/README.md)
+- [Lift 复用右臂标定及 Sort 双臂标定操作卡](tasks/LIFT_SORT.md)
+
+默认 field.py 入口仍运行 Stack。完成本机右臂采集并启用后，关掉原窗口，用 ls_console.py 切到 Lift。Sort 需要独立测量顶摄和左臂，启动其会话会撤销原顶摄激活状态。现场先做需要原顶摄的任务。
 
 从仓库根目录在 Python 3.10 以上运行。把教师修订版 so101.urdf 和对应 assets/ 放在同一个 SO101 目录，提供课程 V2 控制台中的 joint_units.py。请使用新的输出目录。
 

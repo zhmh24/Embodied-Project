@@ -1,4 +1,4 @@
-"""Build standalone Stack field kits from source plus locally supplied course assets."""
+"""Build station-specific Stack, Lift and Sort kits with local course assets."""
 import argparse
 import ast
 import hashlib
@@ -53,7 +53,9 @@ def build(args, station):
         sources[n] = HERE / station / n
     for n in ['policy_v2.py', 'stack_v2_policy.py', 'swap_v2_policy.py']:
         sources['geometry/'+n] = ROOT / n
-    for n in [m+'.py' for m in MODULES]+['stack_v2_profile.json', 'front_profiles.json']:
+    for n in ['ls_policy.py','ls_console.py','ls_fit.py','ls_session.py','LIFT_SORT.md']:
+        sources[n] = HERE / 'tasks' / n
+    for n in [m+'.py' for m in MODULES]+['pickup_feedback.py','stack_v2_profile.json', 'front_profiles.json']:
         sources['geometry/track1/'+n] = ROOT / 'track1' / n
     assets = json.loads((HERE / 'required_assets.json').read_bytes())
     prefix = 'field_'+station+'/'
@@ -69,7 +71,7 @@ def build(args, station):
         data = path.read_bytes()
         if path.suffix == '.py':
             text = data.decode('utf8').replace('\r\n', '\n')
-            if '/' not in name or name.endswith(('stack_top.py', 'stack_station.py')):
+            if path.parent != HERE/'tasks' and ('/' not in name or name.endswith(('stack_top.py', 'stack_station.py'))):
                 text = specialize(name, text, station, ref)
             data = text.encode()
             ast.parse(data, filename=name, feature_version=(3, 10))
