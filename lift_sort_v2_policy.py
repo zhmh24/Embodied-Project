@@ -88,6 +88,20 @@ class DummyPolicy:
     def _observe(self):
         return {"state": {"arm": self.q[self.side]}, "image": {"front": self.rgb}}
 
+    def _model_angles(self, side, degrees):
+        return np.deg2rad(degrees)
+
+    def _console_angles(self, side, angles):
+        return np.rad2deg(angles)
+
+    def _jaw_target(self, wp):
+        profile = self.arms[self.side].profile
+        return profile["close" if wp.target[5] == 0 else "opened"]
+
+    def _step(self, cmd):
+        limit = np.r_[TARGET_DELTA_LIMIT[:5], 1.5]
+        return np.clip(self.target-cmd, -limit, limit)
+
     def _path(self, arm, color, side, xy, axis):
         if self.dual:
             yield from CameraSort._phases(arm, self._observe, color, side, xy, axis=axis)
@@ -173,7 +187,7 @@ class DummyPolicy:
             if np.any(abs(native[:5]) > 100) or not 0 <= native[5] <= 100:
                 raise ValueError("Invalid normalized joint reading")
             q = normalized_to_degrees(native, self.scales[side]).astype(float)
-            q[:5] = np.deg2rad(q[:5])
+            q[:5] = self._model_angles(side, q[:5])
             self.q[side] = q
             self.arms[side].record_width(q[5])
         if self.plan is None:
@@ -201,8 +215,7 @@ class DummyPolicy:
                 self.phase = self.side+"_"+wp.phase
                 print("V2", self.phase, flush=True)
                 self.target = matrix(wp.target, (6,)).copy()
-                profile = self.arms[self.side].profile
-                self.target[5] = profile["close" if wp.target[5] == 0 else "opened"]
+                self.target[5] = self._jaw_target(wp)
                 travel = np.abs(self.target[:5]-self.command[self.side][:5])
                 ticks = int(np.ceil(np.max(travel/TARGET_DELTA_LIMIT[:5])))
                 self.remaining = max(ticks+5, wp.steps + (9 if wp.phase == "close" else 0))
@@ -213,8 +226,7 @@ class DummyPolicy:
                     self.remaining = max(self.remaining, int(np.ceil(jaw/1.5))+6)
         if not self.done:
             cmd = self.command[self.side]
-            limit = np.r_[TARGET_DELTA_LIMIT[:5], 1.5]
-            cmd += np.clip(self.target-cmd, -limit, limit)
+            cmd += self._step(cmd)
             self.remaining -= 1
-        return np.concatenate([degrees_to_normalized(np.r_[np.rad2deg(q[:5]), q[5]], self.scales[s])
+        return np.concatenate([degrees_to_normalized(np.r_[self._console_angles(s,q[:5]), q[5]], self.scales[s])
                                for s,q in self.command.items()])

@@ -197,7 +197,8 @@ def trial(kit, console, adapter, project, task, log, first_attempt=False):
             assert len(writes) < 2800
             if c.policy.policy.phase.startswith(side.split('_')[0]):
                 if c.policy.policy.phase.endswith(('close','lift','carry','lower')):
-                    values[5] = max(28 if side == 'left_arm' else 31, values[5])
+                    width = 28 if side == 'left_arm' else json.loads((kit/'initial.json').read_bytes())['held_width_pct']
+                    values[5] = max(width, values[5])
             state[side] = values
             return target
         bus = SimpleNamespace(disconnect=lambda **kw: None)
@@ -207,7 +208,11 @@ def trial(kit, console, adapter, project, task, log, first_attempt=False):
         assert normalized and list(names) == sides
         c.scales = scales
         for side in sides:
-            state[side] = np.asarray(names[side])/scales[side]
+            # Distinguish the observed reset from the console's mean target.
+            observed = np.array(bench.field.arm.REF['demo_initial'] if side=='right_arm'
+                                else [-4.34,-92.,80.,69.,-2.18,14.37])
+            assert np.all(abs(observed-names[side])<=desktop.HOME_TOLERANCE)
+            state[side] = observed/scales[side]
             robots[side] = robot(side)
 
     class Window:
@@ -276,6 +281,14 @@ def trial(kit, console, adapter, project, task, log, first_attempt=False):
     ends = [r for r in rows if r['event']=='end']
     if first_attempt:
         assert [r['op'] for r in ends]==['check','run']*2
+        for end in ends:
+            routes = [r for r in rows if r['event']=='clearance_route' and r['id']==end['id']]
+            assert routes[0]['side']=='right' and routes[0]['phase']=='approach'
+            assert routes[0]['elbow_deg']>0 and routes[0]['rejected']
+            if dual and end['op']=='run':
+                assert {(r['side'],r['phase']) for r in routes}=={
+                    (s,phase) for s in ('left','right') for phase in ('approach','park')}
+                assert all(r['minimum_mm']['other_arm']>=8. for r in routes)
         assert any(r['event']=='image_retry' and r['reason']=='missing_frame' for r in rows)
         assert [r['source'] for r in rows if r['event']=='live_registration']==['live_tape']*2+['saved_corners']*2
         assert any(r['event']=='camera_quality_warning' and r['id']==ends[-1]['id']
@@ -306,7 +319,7 @@ def trial(kit, console, adapter, project, task, log, first_attempt=False):
     for side in sides:
         assert sum(msg['arm']==side for msg in commands)==final['arms'][side]['driver_returns']
     if dual:
-        first = next(r for r in rows if r['event']=='policy' and r['phase']=='left_approach')
+        first = next(r for r in rows if r['event']=='policy' and r['phase'] in ('left_approach','left_unfold'))
         assert all(r['ts']>first['ts'] for r in rows if r['event']=='encoder_change' and r['arm']=='left_arm')
     if log:
         shutil.copyfile(path, log)

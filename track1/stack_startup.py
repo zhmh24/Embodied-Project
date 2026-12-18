@@ -57,8 +57,8 @@ def _rz(angle):
     return m
 
 
-@lru_cache(maxsize=3)
-def meshes(path):
+@lru_cache(maxsize=8)
+def link_hulls(path, names, split=False):
     tree = ET.parse(path)
 
     def points(name):
@@ -81,11 +81,27 @@ def meshes(path):
             v = v * np.fromstring(mesh.get("scale", "1 1 1"), sep=" ")
             frame = origin(item)
             parts.append(v @ frame[:3, :3].T + frame[:3, 3])
-        v = np.unique(np.concatenate(parts), axis=0)
-        return v[ConvexHull(v).vertices]
+        def hull(vertices):
+            v = np.unique(vertices, axis=0)
+            return v[ConvexHull(v).vertices]
+        if split:
+            return tuple(map(hull, parts))
+        return hull(np.concatenate(parts))
 
-    return (points("shoulder_link"), points("gripper_link"),
-            points("moving_jaw_so101_v1_link"), origin(tree.find("./joint[@name='gripper']")))
+    return tuple(points(name) for name in names)
+
+
+@lru_cache(maxsize=3)
+def meshes(path):
+    names = ("shoulder_link", "gripper_link", "moving_jaw_so101_v1_link")
+    return (*link_hulls(path, names), origin(ET.parse(path).find("./joint[@name='gripper']")))
+
+
+def segment_samples(q, target):
+    """Include the midpoint and endpoint, at most 0.375 degrees per arm axis."""
+    span = np.max(abs(target[:5]-q[:5]))
+    steps = 2*max(1, int(np.ceil(span/np.deg2rad(.75))))
+    return np.linspace(q, target, steps+1)[1:]
 
 
 class FoldedStart:
@@ -104,6 +120,7 @@ class FoldedStart:
         dirs=np.c_[np.ones(radius.size*len(a)),(radius*np.sin(a)).ravel(),(radius*np.cos(a)).ravel()]
         self.axes=dirs/np.linalg.norm(dirs,axis=1)[:,None]
         self.support=(self.shoulder@self.axes.T).min(0)
+        self.path_to_model = Path(path).resolve()
         self.refinements=0
         from track1.kinematics import UrdfKinematics
         self.elbow_limit = UrdfKinematics(path).limits[2, 1]
@@ -123,6 +140,22 @@ class FoldedStart:
         return min((v @ m[2, :3]).min()+m[2, 3] for m, v in
                    zip(self.transforms(q), (self.fixed, self.moving), strict=True))
 
+    def component_gap(self, rel, moving):
+        """Check individual URDF parts when one hull bridges empty space.
+
+        Each pair needs a separating plane. The worst pair bounds the gap
+        for both assemblies, even when different pairs use different planes.
+        """
+        hand = 'moving_jaw_so101_v1_link' if moving else 'gripper_link'
+        shoulder, parts = link_hulls(self.path_to_model, ('shoulder_link',hand), split=True)
+        bounds = [(s @ self.axes.T).min(0) for s in shoulder]
+        gap = np.inf
+        for part in parts:
+            support = ((part @ rel[:3,:3].T + rel[:3,3]) @ self.axes.T).max(0)
+            for lower in bounds:
+                gap = min(gap, (lower-support).max())
+        return gap
+
     def clearance(self, q, xy):
         p = self.policy
         hand, finger = self.transforms(q)
@@ -135,15 +168,20 @@ class FoldedStart:
             if plane<.0008:
                 hull=v@rel[:3,:3].T+rel[:3,3]
                 extra=np.max(self.support-(hull@self.axes.T).max(0))
-                if extra>=.0008:self.refinements+=1
                 plane=max(plane,extra)
+                if plane<.0008:
+                    plane=max(plane,self.component_gap(rel,v is self.moving))
+                if plane>=.0008:self.refinements+=1
             gap=min(gap,plane)
-        centers = np.column_stack((xy, [.015, .015]))
+        centers = np.column_stack((xy, np.full(len(xy), .015)))
         radius = np.array([.015*np.sqrt(2), .015*np.sqrt(2), .015])
         floor = cubes = np.inf
         for m, vertices in ((hand, self.fixed), (finger, self.moving)):
             v = vertices @ m[:3, :3].T + m[:3, 3]
             lo, hi = v.min(0), v.max(0)
+            floor = min(floor, lo[2])
+            if not len(centers):
+                continue
             sep = np.maximum(centers-hi, lo-centers)-radius
             distance = np.linalg.norm(np.maximum(sep, 0), axis=1)
             # Extra separating planes tighten the bound for a diagonal pass.
@@ -165,7 +203,6 @@ class FoldedStart:
                 for i in np.flatnonzero(distance<.008):
                     distance[i]=max(distance[i],cylinder_bound(v,centers[i],_DOWN[np.argmax(margins[i])]))
             cubes = min(cubes, distance.min())
-            floor = min(floor, lo[2])
         return np.array([floor, gap, cubes])
 
     def valid(self, q):
@@ -253,9 +290,7 @@ class FoldedStart:
         target = self.path[index]
         # Sample at least the midpoint and endpoint, and more densely when
         # lag would make a step longer than the nominal planning spacing.
-        span = np.max(abs(target[:5]-q[:5]))
-        steps = 2*max(1, int(np.ceil(span/np.deg2rad(.75))))
-        for sample in np.linspace(q,target,steps+1)[1:]:
+        for sample in segment_samples(q, target):
             gaps = self.clearance(sample,self.xy)
             if not self.valid(sample) or not np.isfinite(gaps).all() or np.any(gaps < self.MIN_GAPS):
                 self.blocked = "fold_next_segment"

@@ -4,6 +4,8 @@ import numpy as np
 from lift_sort_v2_policy import DummyPolicy as Standalone, DummyPolicyConfig
 from track1.table_alignment import InsufficientTape, RejectedTapeFit, _project_lines, _samples
 from track1.xy_calibration import corrected
+from track1.scripted_lift import Waypoint
+from bench_clearance import MotionGuard, park_step
 
 
 def check_visible_stripes(arm, frame):
@@ -26,6 +28,9 @@ def check_visible_stripes(arm, frame):
 
 
 class DummyPolicy(Standalone):
+    def _path_for_hint(self, arm, xy):
+        return super()._path(arm,'red','right',xy,None)
+
     def retry_center(self, locator, image, color):
         from startup_view import retry_center
         xy = retry_center(locator,image,color)
@@ -33,6 +38,8 @@ class DummyPolicy(Standalone):
         return xy
 
     def _path(self, arm, color, side, xy, axis):
+        if arm is not None:
+            self.guard.centers[side] = xy.copy()
         # Only select an alternative before yielding the first waypoint.
         # Never restart a path that stopped during execution.
         path = super()._path(arm,color,side,xy,axis)
@@ -52,6 +59,7 @@ class DummyPolicy(Standalone):
         self.trace = trace
         self.cfg = corrected(camera)
         self.set_normalized_scales(scales)
+        self.guard = MotionGuard(self)
         self.backup_version = None
         if backup is None:
             return
@@ -77,7 +85,37 @@ class DummyPolicy(Standalone):
 
         arm.align_front = align_with_backup
 
+    def _model_angles(self, side, degrees):
+        arm = self.arms[side]
+        return np.deg2rad((degrees-arm.zero)*arm.sign)
+
+    def _console_angles(self, side, angles):
+        arm = self.arms[side]
+        return np.rad2deg(angles)*arm.sign+arm.zero
+
+    def _jaw_target(self, wp):
+        if wp.phase == 'unfold':
+            return wp.target[5]
+        return super()._jaw_target(wp)
+
+    def _sequence(self):
+        for wp in super()._sequence():
+            if wp.phase in ('approach', 'park'):
+                stage = self.guard.route(wp)
+                if stage is not None:
+                    yield Waypoint('unfold' if wp.phase=='approach' else 'prepark', stage, 1)
+            yield wp
+
+    def _step(self, cmd):
+        if self.phase.endswith(('_park','_prepark')):
+            return park_step(cmd,self.target)
+        return super()._step(cmd)
+
     def get_action(self, inputs):
         if not self.arms:
             raise RuntimeError("Launch Lift or Sort using bench.py")
-        return super().get_action(inputs)
+        if self.guard.blocked:
+            raise RuntimeError(self.guard.blocked)
+        result = super().get_action(inputs)
+        self.guard.check_command(self.command)
+        return result

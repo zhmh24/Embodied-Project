@@ -117,6 +117,7 @@ def install(mod, args, root, ctx):
                     backup = None  # No fallback after a changed profile or corrected Check pose.
             policy.prepare(cfg, self.scales, backup, trace)
         targets = action(self, observation, count)
+        policy.guard.check_limited(targets)
         if (policy.phase, policy.done) != trace.last_event:
             trace.phase = policy.phase
             trace.last_event = (policy.phase, policy.done)
@@ -128,6 +129,9 @@ def install(mod, args, root, ctx):
         nonlocal checked
         if operation != 'run':
             checked = None
+        if operation == 'check':
+            for filename in ('last_check.json','last_check.png'):
+                (root/filename).unlink(missing_ok=True)
         trace = Attempt(root, operation, name)
         arms = {}
         if name == 'sort':

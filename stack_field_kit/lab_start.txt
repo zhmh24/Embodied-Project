@@ -34,6 +34,17 @@ Live estimate ready or Saved camera ready. The latter assumes an unchanged view.
 Only then click Run with staff approval. Keep Stop available. Recheck for each Run.
 Check reads sensors and evaluates startup. It never commands motion.
 
+Lift and Sort check the first right-arm approach. Sort checks the left approach
+and each return when reached. Stack checks the folded start. These are sampled
+model checks. They cannot confirm clearance on the actual rig. Lift and Sort
+use station right-arm estimates when the ranges match and otherwise use the
+nominal V2 model unless a joint map is provided. The left arm uses its own map
+or the nominal model. Verify both starting poses with staff.
+If Check reports a placement hint, see last_check.png in that task's session.
+The markers suggest R and G centers for startup only. Have staff secure the rig
+before repositioning anything and repeat Check. A desk or shoulder discrepancy
+needs a starting pose and calibration review. See events.jsonl for details.
+
 The first attempt uses live images and station estimates. The camera fit assumes
 the desk markings are correctly registered to the right base. Check and Run
 each estimate the pose again. Disconnected corners can use separate stripes.
