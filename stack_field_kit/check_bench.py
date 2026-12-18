@@ -12,7 +12,7 @@ from unittest.mock import patch
 from check_lab import stub
 
 
-def shared_camera(bench, project, controller, task, rgb, run):
+def shared_camera(bench, project, controller, task, rgb, run, first=False):
     """Temporary fixture only. Verify reuse, raw tape alignment and a changed camera."""
     import numpy as np
     from station241 import PRIORS, top, review_camera
@@ -20,12 +20,7 @@ def shared_camera(bench, project, controller, task, rgb, run):
     from rehearse241 import draw
     b = bench.b
     folder = project/'fixture'
-    meta = b.new_session(folder)
-    cfg = dict(PRIORS, station=meta['station'], domain=meta['domain'], valid_for_hardware=True,
-               urdf=str(b.COURSE_URDF), offline_only=False, visual_feedback=True, auto_table=True,
-               stack_station=dict(station=meta['station'], session=meta['session'], verified=True,
-                                  view='raw', check_mm=[1.1, 1.4]),
-               front_from_base=np.c_[top.AXES, -top.AXES@[.232,.179,.420]].tolist())
+    cfg = dict(PRIORS, front_from_base=np.c_[top.AXES, -top.AXES@[.232,.179,.420]].tolist())
     pose = review_camera(cfg)
     y,x = np.mgrid[0:480,0:640]
     uv = np.stack([x,y],axis=-1).reshape(-1,2)
@@ -37,6 +32,16 @@ def shared_camera(bench, project, controller, task, rgb, run):
     draw(pose.project(top.cube([230.,140. if task=='sort' else 0.,0.])),(210,25,25),image)
     if task=='sort':
         draw(pose.project(top.cube([230.,218.,0.])),(25,180,25),image)
+    if first:
+        rgb[:] = image
+        assert 'passed' in controller.execute('check',task)
+        run()
+        return
+    meta = b.new_session(folder)
+    cfg.update(station=meta['station'],domain=meta['domain'],valid_for_hardware=True,
+               urdf=str(b.COURSE_URDF), offline_only=False, visual_feedback=True, auto_table=True,
+               stack_station=dict(station=meta['station'], session=meta['session'], verified=True,
+                                  view='raw',check_mm=[1.1,1.4]))
     uid = b.key()
     files = folder/'versions'/uid
     files.mkdir()
@@ -101,7 +106,7 @@ def shared_camera(bench, project, controller, task, rgb, run):
             assert controller.policy.policy.table_fit['source']=='stack_block_calibration'
 
 
-def trial(kit, console, adapter, project, task, log):
+def trial(kit, console, adapter, project, task, log, first_attempt=False):
     sys.path.insert(0, str(kit))
     import bench
     import numpy as np
@@ -201,6 +206,9 @@ def trial(kit, console, adapter, project, task, log):
 
     def exercise():
         assert selected == [task]
+        if first_attempt:
+            shared_camera(bench,project,c,task,rgb,run,True)
+            return
         for bad, expected in [(None, 'FileNotFoundError'), (dict(cfg,offline_only=True), 'matching measured'),
                               ({'front': {}}, 'front_K')]:
             if bad is not None:
@@ -224,6 +232,8 @@ def trial(kit, console, adapter, project, task, log):
         run()
 
     sys.argv = [str(kit/'bench.py'),task,'mock','--project',str(project),'--camera',str(camera)]
+    if first_attempt:
+        del sys.argv[-2:]
     with patch.object(bench,'session',return_value=project/'trial'), \
             patch.object(bench.b,'load_console',return_value=desktop), \
             patch.object(desktop,'Console',Window), \
@@ -233,6 +243,13 @@ def trial(kit, console, adapter, project, task, log):
     rows = [json.loads(line) for line in path.read_text(encoding='utf8').splitlines()]
     assert not any(r['event'] in ('diagnostic_error','console_copy_error') for r in rows)
     ends = [r for r in rows if r['event']=='end']
+    if first_attempt:
+        assert [r['op'] for r in ends]==['check','run'] and ends[-1]['done']
+        assert [r['op'] for r in rows if r['event']=='live_registration']==['check','run']
+        assert all(ends[-1]['arms'][s]['motion']=='encoder_change' for s in sides)
+        if log:shutil.copyfile(path,log)
+        print('PASS first', task, ends[-1]['phase'],len(writes),'mock returns without calibration files')
+        return
     assert 'FileNotFoundError' in ends[0]['error']
     backups = [r for r in rows if r['event']=='camera_fallback']
     assert [r['op'] for r in backups]==['check','check','run','check','run']
@@ -262,9 +279,10 @@ def trial(kit, console, adapter, project, task, log):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('task',choices=['lift','sort'])
+    parser.add_argument('--first',action='store_true')
     parser.add_argument('--log',type=Path)
     for key in ('kit','console','adapter'):
         parser.add_argument('--'+key,type=Path,required=True)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        trial(args.kit.resolve(),args.console,args.adapter,Path(folder),args.task,args.log)
+        trial(args.kit.resolve(),args.console,args.adapter,Path(folder),args.task,args.log,args.first)

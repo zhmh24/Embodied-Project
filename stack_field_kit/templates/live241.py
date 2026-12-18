@@ -299,12 +299,16 @@ class DummyPolicy:
         ctx=bridge.CTX
         require(self.normalized and ctx.get('mode') in ('check','run') and 'scales' in ctx,
                 '使用 field.py console 从现场控制台启动')
-        if ctx['profile'] is None:
+        if ctx['profile'] is None and not ctx.get('first'):
             require(ctx['mode']=='check','未激活现场标定')
             return np.asarray(inputs['state']['right_arm']).copy()
         if ctx['mode']=='check':ctx['home_ok']=True
         if self.impl is None:
-            self.impl=bridge.backend(ctx['profile'],ctx['meta'],ctx['scales'])
+            if ctx.get('first'):
+                from live_start import stack_config
+                ctx['estimate']=stack_config(ctx['project'],inputs['images']['front'],ctx['meta'],
+                                             ctx['trace'],ctx['known'],ctx['previous'])
+            self.impl=bridge.backend(ctx['profile'],ctx['meta'],ctx['scales'],ctx.get('estimate'))
             recheck_grasp(self.impl.controller)
             xy=preflight(self.impl,inputs)
             if ctx.get('expected') is not None:

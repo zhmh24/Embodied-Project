@@ -78,7 +78,21 @@ def install(mod, args, root, ctx):
         trace = ctx['trace']
         policy = self.policy.policy
         if not policy.arms:
-            cfg, path, backup = camera(args, self)
+            if not args.stack and args.camera is None:
+                from live_start import register
+                previous = None
+                devices = (str(self.camera_ports['front']), tuple(self.arms[k] for k in ctx['arms']))
+                if trace.operation=='run':
+                    if not checked or checked[0] != devices:
+                        raise ValueError('Check the current front camera and followers before Run')
+                    previous = checked[1]
+                cfg, source, _ = register(args.project.resolve(), observation['images']['front'],
+                                          trace, args.blocks_mm, previous)
+                ctx['registration'] = (devices,cfg)
+                cfg = dict(cfg, visual_feedback=True, rectified_K=DEFAULT_RECT.tolist())
+                path, backup = source, None
+            else:
+                cfg, path, backup = camera(args, self)
             trace.log('configuration', camera=str(path), scales=self.scales,
                       calibration_ids={k: self.arms[k][1] for k in ctx['arms']})
             if list(observation['state']) != list(ctx['arms']):
@@ -117,7 +131,7 @@ def install(mod, args, root, ctx):
                     raise ValueError("Use Normalized ON, Align views OFF, Match lighting OFF")
             result = execute(self, operation, name)
             if operation == 'check':
-                checked = self.policy.policy.backup_version
+                checked = ctx.get('registration',self.policy.policy.backup_version)
             return result
         except (Exception, SystemExit) as exc:
             error = repr(exc)
@@ -170,7 +184,8 @@ def main():
     parser.add_argument('task', choices=['lift', 'sort'])
     parser.add_argument('name')
     parser.add_argument('--project', type=Path, default=Path.home() / '2026eai_proj')
-    source = parser.add_mutually_exclusive_group(required=True)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--blocks-mm',type=float,nargs=4,metavar=('RED_X','RED_Y','GREEN_X','GREEN_Y'))
     source.add_argument('--stack', help='Approved Stack session on the unchanged rig')
     source.add_argument('--camera', type=Path, help='Measured raw front camera JSON')
     args = parser.parse_args()

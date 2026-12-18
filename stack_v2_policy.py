@@ -112,7 +112,7 @@ class DummyPolicy:
         if "stack_field" in cfg:
             if calibration is None and os.environ.get("TRACK1_V2_OFFLINE") != "1":
                 raise ValueError("Use the unified policy_v2 entry for a field station")
-            if cfg.get("domain") == "measured":
+            if cfg.get("domain") in ("measured", "live_estimate"):
                 if not via_v2 or cfg.get("offline_only"):
                     raise ValueError("A measured field station requires unified V2 preflight")
             elif not (cfg.get("domain") == "offline" or cfg.get("offline_only") is True):

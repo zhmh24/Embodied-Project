@@ -423,7 +423,9 @@ def guide(root,meta,args):
     if args.levels:require(data['levels']==[0,*args.levels],'参考高度与已有进度不符，调整高度请使用 --redo arm')
     require(not args.repeat or data.get('repeat'),'切到重复对中请用 --redo top --repeat')
     (root/'candidate.json').unlink(missing_ok=True)
-    if not file.exists():atomic(file,data)
+    if not file.exists():
+        with b.locked(root):
+            atomic(file,data)
     seq=checklist(data)
     print('仅在现场允许的静态摆姿下操作，先支撑机械臂。采集时不用 Run 或 Reset。')
     print('采集时窗口提示 241 sample saved，以下方回执为准。')
@@ -558,6 +560,8 @@ def main():
         if k != 'rehearse':
             a.add_argument('--project',type=Path,default=Path.home()/'2026eai_proj')
         if k=='console':
+            a.add_argument('--survey-only',action='store_true',help='Require manual calibration before Run')
+            a.add_argument('--blocks-mm',nargs=4,type=float,metavar=('RED_X','RED_Y','GREEN_X','GREEN_Y'))
             for opt in ('right-port','front-camera','right-camera','left-camera'):
                 a.add_argument('--'+opt)
         if k in ('guide','collect'):
@@ -614,7 +618,7 @@ def main():
         extra=[]
         for k in ('right_port','front_camera','right_camera','left_camera'):
             if getattr(args,k):extra.extend(['--'+k.replace('_','-'),getattr(args,k)])
-        return b.console(root,args.project.resolve(),extra)
+        return b.console(root,args.project.resolve(),extra,first_attempt=not args.survey_only,known=args.blocks_mm)
     require((root/'boot.json').exists(),'请先启动 console 同名会话')
     meta=read(root/'boot.json')
     require(meta.get('station')==arm.REF['station'] and meta.get('reference')==j.REFERENCE,'会话与本机标定不符，请开新会话')

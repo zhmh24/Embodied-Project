@@ -83,16 +83,24 @@ class DummyPolicy:
             raise RuntimeError("Reset in Normalized mode before supplying calibration")
         self.scales = {key: validate_scale(value) for key, value in scales.items()}
 
-    def configure(self, task):
+    def configure(self, task, *, live_estimate=None):
         if not self.normalized:
             raise RuntimeError("policy_v2.py requires Normalized mode")
-        path = os.environ.get("TRACK1_V2_PROFILE")
-        if not path:
-            raise RuntimeError("Set TRACK1_V2_PROFILE to the V2 rig JSON")
-        cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         offline = os.getenv("TRACK1_V2_OFFLINE") == "1"
-        if cfg.get("domain") != ("offline" if offline else "measured"):
-            raise ValueError("Profile domain does not match selected runtime")
+        if live_estimate is None:
+            path = os.environ.get("TRACK1_V2_PROFILE")
+            if not path:
+                raise RuntimeError("Set TRACK1_V2_PROFILE to the V2 rig JSON")
+            cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+            if cfg.get("domain") != ("offline" if offline else "measured"):
+                raise ValueError("Profile domain does not match selected runtime")
+            urdf = (Path(path).parent / cfg["urdf"]).resolve(strict=True)
+        else:
+            cfg = live_estimate
+            if (offline or task != "stack" or cfg.get("domain") != "live_estimate"
+                    or "stack_station" not in cfg or cfg.get("offline_only") or cfg.get("valid_for_hardware") is False):
+                raise ValueError("Expected the current Stack frame and live driver readings")
+            urdf = Path(cfg["urdf"]).resolve(strict=True)
         monitor = getattr(sys.modules.get("track1.stack_record"), "ACTIVE", None)
         if offline and monitor is not None and (monitor.operation or {}).get("simulated") is False:
             raise ValueError("Offline profiles cannot be used in live operation")
@@ -100,7 +108,6 @@ class DummyPolicy:
             raise ValueError("Use the dedicated Swap session")
         if task not in cfg["tasks"]:
             raise ValueError(f"{task} is not enabled for this rig")
-        urdf = (Path(path).parent / cfg["urdf"]).resolve(strict=True)
         if not offline:
             self.fk = UrdfKinematics(urdf)
         self.sides = ("left_arm", "right_arm") if task in ("sort","swap") else ("right_arm",)

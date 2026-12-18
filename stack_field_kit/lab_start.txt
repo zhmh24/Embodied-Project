@@ -16,7 +16,38 @@ Stop if doctor fails. Confirm station 241 and the full saved right-arm calibrati
 If the file is elsewhere, verify the actual configuration with staff.
 Optional offline check: python field_241/field.py rehearse
 
-Lift and Sort | Use one GUI at a time. Close it before switching tasks.
+FIRST ATTEMPT | Pick ONE command from stack241. Close the GUI before switching.
+Use a fresh name on every launch. No manual survey or external camera JSON is
+required when the desk markings can be fitted to the course layout.
+
+python field_241/bench.py lift lift1
+python field_241/field.py console round1
+python field_241/bench.py sort sort1
+
+Confirm the selected task, raw front and wrist views, Normalized ON, Align views
+and Match lighting OFF, ports and arm IDs. Follow the staff Reset and placement
+procedure. Put the red cube in the right region for Lift. For Stack place both
+in the right region with clearly visible tops and centers over 60 mm apart.
+For Sort place both in the middle. Confirm course table and base placement.
+Click Check readiness. Review the view, targets and actual clearance. For Stack
+inspect field_241/sessions/round1/last_check.png and look for Live estimate ready.
+Only then click Run with staff approval. Keep Stop available. Recheck for each Run.
+Check reads sensors and evaluates startup. It never commands motion.
+
+The first attempt uses live images and station estimates. The camera fit assumes
+the desk markings are correctly registered to the right base. Check and Run
+each estimate the pose again. Disconnected corners can use separate stripes.
+Saved front corners alone cannot enable Run. Without enough live references
+use the optional calibration below. No software can identify a misplaced mat
+from its stripes alone. If the setup or clearance is uncertain, stop.
+
+Optional reference for Stack or Sort when the station has saved front corners
+but the outline is unreadable. Append --blocks-mm RED_X RED_Y GREEN_X GREEN_Y
+with the two actual measured cube centers in right-base mm, X into the desk,
+Y left, centers at least 60 mm apart. Keep them fixed between Check and Run.
+Never substitute example positions. This option cannot supply missing corners.
+
+Lift and Sort | Optional measured calibration
 
 With separate measured raw camera files, use the matching command from stack241.
 Replace the example filenames with the actual JSON paths. These need front_K
@@ -54,9 +85,9 @@ clearance and only then Run. Keep Stop available. Lift holds its final target.
 Check evaluates the first action only. Sort handles red before green.
 Logs are field_241/sessions/lift1/events.jsonl and field_241/sessions/sort1/events.jsonl.
 
-Stack only | Continue below for the Stack calibration and trial.
+Stack only | Optional enhanced calibration
 
-Terminal A | Start the GUI and leave it open
+Terminal A | Keep the first GUI open. If starting here, use a new session.
 
 python field_241/field.py console round1
 
@@ -66,7 +97,7 @@ Match lighting OFF, so101_rf, right serial port and the three distinct camera po
 Confirm front and right wrist show the correct raw 640x480 views. Apply ports if changed.
 The launcher does not press Reset, Release or Run.
 
-First attempt | Use the current setup
+Reading a Check report
 
 Place the two blocks for Stack. Click Check readiness before collecting anything.
 The console requires a passing Check before it enables Run. Read terminal A or
@@ -75,19 +106,13 @@ PASS and FAIL refer to tested conditions. UNCHECKED means the test did not run.
 ESTIMATED means a station prior is available. MISSING means no estimate is available.
 ACTIVE means an accepted profile is loaded.
 SEEN or UNCLEAR describes raw image contours only. It does not establish a 3D position.
-If an active profile passes, proceed to the operator review below. No survey is needed.
-New sessions start without a measured front camera pose. No motion is sent on Check.
+The live estimate and the manually activated survey are distinct modes.
+Append --survey-only to the console command to require the survey from startup.
 Fix any hardware, settings or scene problems with staff before taking measurements.
 
-The initial Check saves estimate.json and estimate.png in the session folder when
-the driver and raw front frame are available. Cyan outlines the expected tape opening.
-Yellow crosses show estimated block centers. The live tape fit is preferred.
-Saved front.observed corners assume the inner central tape opening. They may be stale.
-No estimate can authorize motion or replace the final Check.
-When both blocks are located, the preview attempts nominal pickup planning.
-It shows the lowest modeled finger height for each phase or where planning stopped.
-This samples a geometric model without load, tracking errors or camera corrections.
-The reported height is not a verified clearance or an override for Run.
+After an unsuccessful Check, estimate.json and estimate.png may contain a preview.
+Preview files do not enable Run. Starting collection disables first-attempt motion
+in this session. Fit, review and activate before using the enhanced policy.
 
 Terminal B | Verify station values or collect a full calibration
 
@@ -142,7 +167,7 @@ Status from the stack241 directory
 python field_241/field.py status round1
 
 Use the same session name in all commands. A saved report never authorizes motion.
-After closing the GUI, use a new name in both terminals and collect again.
+After closing the GUI, use a new name. Collect again only for enhanced Stack mode.
 Keep logs in field_241/sessions. Do not reuse calibration across stations.
 
 Codex log, one UTF-8 JSON object per line, including the original console events

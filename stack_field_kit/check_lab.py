@@ -68,7 +68,7 @@ def check_live_tape(project,record):
     print('PASS | live tape over stale file, camera center mm',cfg['camera_center_mm'])
 
 
-def trial(kit, console, adapter, project, quick=False, station_prior=False, upgrade=False, log=None):
+def trial(kit, console, adapter, project, quick=False, station_prior=False, upgrade=False, log=None, first=False):
     sys.path.insert(0, str(kit))
     import field as f
     import field_units
@@ -108,8 +108,8 @@ def trial(kit, console, adapter, project, quick=False, station_prior=False, upgr
     assert selected == ['stack']
     mod = b.load_console(project)
     root = project/'offline'
-    meta = b.new_session(root, offline=True)
-    b.install(mod,root,meta)
+    meta = b.new_session(root, offline=not first)
+    b.install(mod,root,meta,first_attempt=first)
     fields = ('id','range_min','range_max','homing_offset','drive_mode')
     signature = arm.REF['signature']
     calibration = {k: SimpleNamespace(**dict(zip(fields,v))) for k,v in zip(arm.ORDER,signature)}
@@ -134,6 +134,13 @@ def trial(kit, console, adapter, project, quick=False, station_prior=False, upgr
             calibration=calibration, bus=SimpleNamespace(disconnect=lambda **kw: None),
             get_observation=lambda:dict(zip((k+'.pos' for k in arm.ORDER),q/scale)))
     c.open_robots = connect
+    if first:
+        from check_first import exercise
+        # Feed the live code path through fake open_robots. Never touch a device.
+        c.simulation=None
+        q = quant(np.array(arm.REF['demo_initial']))
+        exercise(c,mod,b,project,root,frames,q,scale,points[-1]['wrist'],log)
+        return
     def blocked():
         try:
             c.execute('run','stack')
@@ -319,10 +326,11 @@ if __name__=='__main__':
     parser.add_argument('--quick',action='store_true')
     parser.add_argument('--station-prior',action='store_true')
     parser.add_argument('--upgrade',action='store_true')
+    parser.add_argument('--first',action='store_true')
     parser.add_argument('--log',type=Path,help='Save simulated events for review')
     for key in ('kit','console','adapter'):
         parser.add_argument('--'+key,type=Path,required=True)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         trial(args.kit.resolve(),args.console,args.adapter,Path(folder),args.quick,
-              args.station_prior or args.upgrade,args.upgrade,args.log)
+              args.station_prior or args.upgrade,args.upgrade,args.log,args.first)

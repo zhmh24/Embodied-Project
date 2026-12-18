@@ -151,7 +151,7 @@ class FieldStack(SelfCalStack):
             raise ValueError("Survey priority needs both observation strategies")
         if (self.high_support_check or self.high_rescan) and self.frame_gate is None:
             raise ValueError("High support verification requires new observations")
-        if calibration.get('domain')=='measured':
+        if calibration.get('domain') in ('measured', 'live_estimate'):
             if self.high_support_check or self.high_rescan:
                 raise ValueError("High observation motions are for simulator evaluation only")
             if self.frame_gate is None or 'jaw_key' not in opts:

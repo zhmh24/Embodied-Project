@@ -93,7 +93,7 @@ def switch(root,action,meta,expected=None):
             s['generation']+=1
         elif s['current']!=v and s['current'] is not None:
             s['previous']=s['current']
-        s.update(current=v,token=key())
+        s.update(current=v,token=key(),paused=action=='pause')
         atomic(root/'state.json',s)
         emit(root,'calibration',action=action,version=v['id'] if v else None,generation=s['generation'])
     return v
@@ -102,10 +102,11 @@ def scale_check(scales):
     require(set(scales)=={'right_arm'} and np.shape(scales['right_arm'])==(6,)
             and np.allclose(scales['right_arm'],arm.SCALE,rtol=0,atol=2e-7),'241 右臂量程不匹配')
 
-def backend(path,meta,scales):
+def backend(path,meta,scales,estimate=None):
     from policy_v2 import DummyPolicy, DummyPolicyConfig
     scale_check(scales)
-    os.environ['TRACK1_V2_PROFILE']=str(path)
+    if estimate is None:os.environ['TRACK1_V2_PROFILE']=str(path)
+    else:os.environ.pop('TRACK1_V2_PROFILE',None)
     os.environ['STACK_241_SESSION']=meta['session']
     if meta['domain']=='offline': os.environ['TRACK1_V2_OFFLINE']='1'
     else: os.environ.pop('TRACK1_V2_OFFLINE',None)
@@ -113,7 +114,7 @@ def backend(path,meta,scales):
     policy.reset()
     policy.enable_normalized()
     policy.set_normalized_scales(scales)
-    policy.configure('stack')
+    policy.configure('stack',live_estimate=estimate)
     from station241 import StationLocator
     loc=policy.controller.locator
     policy.controller.locator=StationLocator(loc.intrinsics,loc.world_to_camera)
@@ -163,7 +164,7 @@ def checkpoint(root,v,ctx):
     """Save the last preflight separately from arm calibration observations."""
     from station241 import cv2,top
     front=ctx['images']['front']
-    cfg=read(verify(root,v,ctx['meta']))
+    cfg=read(verify(root,v,ctx['meta'])) if v else ctx['estimate']
     from station241 import review_camera
     model=review_camera(cfg)
     image=front[:,:,::-1].copy()
@@ -183,10 +184,10 @@ def checkpoint(root,v,ctx):
         hull=top.hull(front,clr)
         if hull is not None:cv2.polylines(image,[hull.astype('i')],True,(255,130,20),1)
     cv2.rectangle(image,(0,0),(640,25),(25,25,25),-1)
-    label=v['id'][:8]+'   table/shoulder/cubes mm  '+str(ctx.get('gap_mm','?'))
+    label=(v['id'][:8] if v else 'LIVE ESTIMATE')+'   table/shoulder/cubes mm  '+str(ctx.get('gap_mm','?'))
     cv2.putText(image,label,(5,18),0,.52,(255,255,255),1,cv2.LINE_AA)
     cv2.imencode('.png',image)[1].tofile(root/'last_check.png')
-    atomic(root/'last_check.json',dict(version=v['id'],time=time.time(),**{
+    atomic(root/'last_check.json',dict(version=v['id'] if v else 'live_estimate',time=time.time(),**{
         k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc')}))
 
 def check_report(root,meta,record,error,project):
@@ -214,7 +215,11 @@ def check_report(root,meta,record,error,project):
     note('Console starting pose','FAIL' if mismatch else
          'PASS' if record.get('home_ok') else 'UNCHECKED')
     candidate=(root/'candidate.json').is_file()
-    if version:
+    if record.get('estimate'):
+        calibration='ESTIMATED'
+        detail='Station priors with '+record['estimate']['stack_station']['source']
+        note('First attempt','ESTIMATED',detail)
+    elif version:
         calibration='ACTIVE' if record.get('profile') else 'UNCHECKED'
         detail=version['id'][:8]
     elif candidate:
@@ -268,7 +273,7 @@ def check_report(root,meta,record,error,project):
         note('Red / green XY','INFO',str(record['checked'])+' mm')
     if error:note('Console Check','BLOCKED',error)
     note('Stack policy preflight','PASS' if not error else
-         'FAIL' if record.get('profile') and record.get('home_ok') else 'UNCHECKED')
+         'FAIL' if (record.get('profile') or record.get('first')) and record.get('home_ok') else 'UNCHECKED')
     report=dict(session=meta['session'],time=time.time(),station=meta['station'],
                 version=version['id'] if version else None,rows=rows,error=error)
     atomic(root/'check_report.json',report)
@@ -280,7 +285,7 @@ def print_report(report):
         print(f"  [{row['status']}] {row['name']}",row['detail'])
     print('Snapshot only. Use the current GUI readiness indicator.',flush=True)
 
-def install(mod,root,meta):
+def install(mod,root,meta,*,first_attempt=False,known=None):
     """No changes to the course bus, trajectory, Reset, Release or Stop methods."""
     require(list(mod.JOINTS)==arm.ORDER,'课程关节顺序已变')
     cls=mod.Controller
@@ -330,18 +335,24 @@ def install(mod,root,meta):
             v=s['current']
             require(read(root/'boot.json')==meta,'无效现场会话')
             if v:require(v['binding']==dev,'端口变化，请重标')
+            first=(first_attempt and not v and not s.get('paused') and meta['domain']=='measured' and s['generation']==0
+                   and not (root/'progress.json').exists() and not (root/'candidate.json').exists())
             if operation=='run':
                 age=time.monotonic()-token[1] if token else None
-                issue=('no_active_profile' if not v else 'check_required' if not token else
+                issue=('no_active_profile' if not (v or first) else 'check_required' if not token else
                        'profile_changed' if token[0]!=s['token'] else 'check_expired' if age>=120 else '')
                 record['trace'].issue=issue
                 record['trace'].log('readiness',age_s=age,issue=issue,version=v['id'] if v else None)
-                require(v and token and token[0]==s['token'] and age<120,
+                require(not issue,
                         '请先启用现场标定并重新 Check，未发送动作')
+                if first:
+                    require(len(token)==5 and token[3]==dev,'Device changed. Check again.')
             path=verify(root,v,meta) if v else None
             collecting=not v and (root/'progress.json').is_file() and not (root/'candidate.json').exists()
             CTX.clear()
             CTX.update(mode=operation,profile=path,meta=meta,binding=dev,started=time.time(),trace=record['trace'],
+                       first=first,project=mod.ROOT,known=known,
+                       previous=token[4] if first and operation=='run' else None,
                        generation=s['generation'],expected=token[2] if operation=='run' else None)
             try:
                 try: result=execute(self,operation,name)
@@ -352,7 +363,7 @@ def install(mod,root,meta):
                     raise
                 if operation=='check':
                     CTX['home_ok']=True
-                    if not v:
+                    if not v and not first:
                         if not collecting:
                             record['trace'].issue='activation_pending' if (root/'candidate.json').exists() else 'no_active_profile'
                             raise RuntimeError('No active Stack calibration. See Check report in terminal A. No motion.')
@@ -360,6 +371,9 @@ def install(mod,root,meta):
                         raise RuntimeError('241 sample saved. Survey only. Run disabled.')
                     require(CTX.get('checked'),'未完成 Geometry 首帧检查')
                     self.field_ready=(s['token'],time.monotonic(),CTX['checked'])
+                    if first:
+                        self.field_ready+= (dev,CTX['estimate'])
+                        return 'Live estimate ready. Review last_check.png and clearance. '+str(CTX['checked'])
                     edge=' | <9 mm. Verify clearance. Recheck on Run.' if CTX.get('edge_arc') else ''
                     return '241 Geometry ready '+v['id'][:8]+' | '+str(CTX['checked'])+edge
                 return result
@@ -368,7 +382,7 @@ def install(mod,root,meta):
                 raise
             finally:
                 try:
-                    if operation=='check' and v and 'images' in CTX:
+                    if operation=='check' and (v or CTX.get('estimate')) and 'images' in CTX:
                         try:checkpoint(root,v,CTX)
                         except Exception as exc:print('Check 图未保存',exc,flush=True)
                 finally:
@@ -409,7 +423,7 @@ def load_console(project):
     spec.loader.exec_module(mod)
     return mod
 
-def console(root,project,extra):
+def console(root,project,extra,*,first_attempt=True,known=None):
     mod=load_console(project)
     args=mod.build_parser()
     cli=[str(POLICY),'--normalized','--log-dir',str(root/'logs'),'--right-id','so101_rf','--left-port','']
@@ -418,7 +432,8 @@ def console(root,project,extra):
     cli.extend(extra)
     args.parse_args(cli)
     meta=new_session(root)
-    install(mod,root,meta)
+    install(mod,root,meta,first_attempt=first_attempt,known=known)
+    emit(root,'startup_mode',first_attempt=first_attempt,known_centers_mm=known)
     init=mod.Console.__init__
     def select(self,*a,**kw):
         init(self,*a,**kw)

@@ -48,7 +48,8 @@ class StationStack(FieldStack):
         opts = c["stack_station"]
         self.station_z = -float(opts["table_z_mm"])*.001
         super().__init__(urdf, c, scale, limits)
-        self.live = c.get("domain") == "measured"
+        self.estimated = c.get("domain") == "live_estimate"
+        self.live = self.estimated or c.get("domain") == "measured"
         self.sim_survey = opts.get("sim_survey", False)
         if type(self.sim_survey) is not bool or (self.live and self.sim_survey):
             raise ValueError("Yaw survey is for offline simulation only")
@@ -63,17 +64,25 @@ class StationStack(FieldStack):
                 or not (self.grip_evidence and self.seat_confirmation and self.refined_tracking)
                 or c.get("async_feedback") or c.get("placement_feedback")):
             raise ValueError("Check station, spans, wrist and Stack geometry settings")
-        if self.live and (opts.get("verified") is not True or c.get("tasks") != ["stack"]
+        if self.live and (c.get("tasks") != ["stack"]
                           or c["calibration_ids"]["right_arm"] != "so101_rf"
                           or os.environ.get("STACK_241_SESSION") != self.session):
             raise ValueError("Confirm this 241 calibration and raw camera session at launch")
         self.arm = ArmMap(c["arms"]["right"])
         self.region = np.asarray(opts["region_mm"], dtype=np.float32)
-        errors = np.asarray(opts["check_mm"], float)
+        if self.estimated:
+            if (opts.get("source") not in ("live_tape", "live_stripes", "known_blocks")
+                    or opts.get("verified") is not False or not opts["low_start"]):
+                raise ValueError("Expected live projection evidence, not a surveyed profile")
+            errors = np.asarray(opts["projection_errors_mm"], float)
+        else:
+            if self.live and opts.get("verified") is not True:
+                raise ValueError("Unverified measured profile")
+            errors = np.asarray(opts["check_mm"], float)
         if (self.region.ndim != 2 or self.region.shape[1] != 2 or len(self.region) < 4
                 or not np.isfinite(self.region).all() or errors.ndim != 1 or len(errors) < 2
                 or not np.all((errors >= 0) & (errors <= 3))):
-            raise ValueError("Need four reference points and two independent checks within 3 mm")
+            raise ValueError("Invalid work region or projection checks outside 3 mm")
         self.region = cv2.convexHull(self.region)
         if cv2.contourArea(self.region) < 2000:
             raise ValueError("Insufficient surveyed area")
@@ -90,6 +99,8 @@ class StationStack(FieldStack):
         return pose
 
     def align_front(self, cfg, rgb, task):
+        if self.estimated:
+            return dict(source=cfg["stack_station"]["source"], session=self.session)
         # A mount change requires new references, never a saved tape homography.
         return dict(source="checked_cubes", session=self.session)
 
