@@ -326,7 +326,7 @@ def guide(root,meta,args):
     file=root/'progress.json'
     s=read(root/'state.json')
     collect=args.mode=='collect'
-    quick=args.quick or (collect and not file.exists() and not (args.full or args.top or args.repeat))
+    quick=args.quick
     full=getattr(args,'full',False)
     require(not quick or not (args.repeat or args.top or full),'--quick 单独使用，重复对中请走完整模式')
     data=read(file) if file.exists() else dict(levels=j.check_levels([0,*(args.levels or [30,60])]),
@@ -592,6 +592,8 @@ def main():
     s=read(root/'state.json')
     if args.mode=='status':
         print('已关闭' if (root/'closed.json').exists() else '当前会话',meta['session'][:8])
+        if (root/'check_report.json').is_file():
+            b.print_report(read(root/'check_report.json'))
         print('生效版本',s['current']['id'][:8] if s['current'] else '未启用')
         if s['current']:preview(root,s['current'],meta)
         elif (root/'candidate.json').is_file():

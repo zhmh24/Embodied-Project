@@ -302,6 +302,7 @@ class DummyPolicy:
         if ctx['profile'] is None:
             require(ctx['mode']=='check','未激活现场标定')
             return np.asarray(inputs['state']['right_arm']).copy()
+        if ctx['mode']=='check':ctx['home_ok']=True
         if self.impl is None:
             self.impl=bridge.backend(ctx['profile'],ctx['meta'],ctx['scales'])
             recheck_grasp(self.impl.controller)

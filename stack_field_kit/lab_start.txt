@@ -26,18 +26,32 @@ Match lighting OFF, so101_rf, right serial port and the three distinct camera po
 Confirm front and right wrist show the correct raw 640x480 views. Apply ports if changed.
 The launcher does not press Reset, Release or Run.
 
-Terminal B | Same desktop, same session
+First attempt | Use the current setup
+
+Place the two blocks for Stack. Click Check readiness before collecting anything.
+The console requires a passing Check before it enables Run. Read terminal A or
+field_241/sessions/round1/check_report.json. The list is informational only.
+PASS and FAIL refer to tested conditions. UNCHECKED means the test did not run.
+MISSING means the session lacks a measured profile. ACTIVE means a profile is loaded.
+SEEN or UNCLEAR describes raw image contours only. It does not establish a 3D position.
+If an active profile passes, proceed to the operator review below. No survey is needed.
+New sessions start without a measured front camera pose. No motion is sent on Check.
+Fix any hardware, settings or scene problems with staff before taking measurements.
+
+Terminal B | Full calibration when needed, same desktop and session
+
+Confirm staff permit static positioning and can support the arm. See the full survey
+section in field_241/README.md. Prepare a bare table, 30 mm red block, stable 60 mm
+reference surface and near/far marks. Leave the GUI open.
 
 cd ~/2026eai_proj/student_env_files/emb/stack241
 source ~/2026eai_proj/.venv/bin/activate
-python field_241/field.py collect round1
+python field_241/field.py collect round1 --full
 
-Ask staff to confirm permitted static positioning and arm support before sampling.
-Read field_241/README.md. Use a 30 mm red block and the bare tabletop.
 Wait for each prompt in B. Once still, click Check once in the GUI.
 "sample saved. Survey only. Run disabled." is expected. B confirms each accepted sample.
-Allow 20 to 26 valid Checks plus any requested repeats or verification points.
-Ctrl+C pauses collection. Repeat collect round1 in the same session to resume.
+Allow 39 valid Checks plus any requested repeats or verification points.
+Ctrl+C pauses collection. Repeat collect round1 --full in the same session to resume.
 Data stays in field_241/sessions/round1/frames and progress.json.
 Leave the console open. Keep the camera, arm base and ports unchanged.
 
@@ -45,9 +59,7 @@ Terminal B | Fit a candidate from saved samples only
 
 python field_241/field.py fit round1
 
-If asked for v1 and v2, repeat collect round1 then fit round1.
-If a position needs repeating, use collect round1 --redo p3 for position 3.
-Use collect round1 --full only if requested and the extra references are available.
+If asked for v1 and v2, repeat collect round1 --full then fit round1.
 After a successful fit, review the displayed report.json and review.png paths.
 Check the camera alignment, coverage and fit before continuing.
 
@@ -57,6 +69,9 @@ python field_241/field.py activate round1
 
 Type APPLY only after confirming this is the reviewed setup.
 Clear the area and follow staff's Reset and placement procedure. Check again.
+
+Operator review | After any successful Check with an active profile
+
 Inspect the actual clearance and field_241/sessions/round1/last_check.png.
 Only after "241 Geometry ready" and operator approval, click Run within 120 s.
 Keep Stop available. Recheck before every Run. Never override a mismatch.
@@ -65,6 +80,6 @@ Status from the stack241 directory
 
 python field_241/field.py status round1
 
-Use the same session name in all commands. The original guide --quick is also available.
+Use the same session name in all commands. A saved report never authorizes motion.
 After closing the GUI, use a new name in both terminals and collect again.
 Keep logs in field_241/sessions. Do not reuse calibration across stations.

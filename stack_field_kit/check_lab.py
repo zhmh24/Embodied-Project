@@ -18,7 +18,7 @@ def stub(name, **items):
     sys.modules[name] = module
 
 
-def trial(kit, console, adapter, project):
+def trial(kit, console, adapter, project, quick=False):
     sys.path.insert(0, str(kit))
     import field as f
     import field_units
@@ -91,7 +91,43 @@ def trial(kit, console, adapter, project):
             return
         raise AssertionError('Run was allowed without a recent Check')
     blocked()
-    args = SimpleNamespace(mode='collect',quick=False,full=False,top=False,
+    q = quant(np.array(arm.REF['demo_initial'])-np.array([0,.4,-.7,-.4,0,0]))
+    frames.update(front=img,wrist=points[-1]['wrist'])
+    def attempt():
+        try:
+            c.execute('check','stack')
+        except RuntimeError as exc:
+            if 'No active Stack calibration' not in str(exc): raise
+        else:
+            raise AssertionError('Uncalibrated attempt should not authorize motion')
+        return {r['name']:r['status'] for r in b.read(root/'check_report.json')['rows']}
+    results=attempt()
+    assert results['Driver signature and scales']=='PASS'
+    assert results['Front camera to base']=='MISSING' and results['Stack policy preflight']=='UNCHECKED'
+    assert not (root/'progress.json').exists() and not (root/'last.json').exists()
+    assert not list((root/'frames').iterdir())
+    blocked()
+    with patch.object(c,'match_lighting',True):
+        try:
+            c.execute('check','stack')
+        except ValueError as exc:
+            assert 'Normalized' in str(exc)
+        else:
+            raise AssertionError('Lighting correction should block Check')
+    assert b.read(root/'check_report.json')['rows'][0]['status']=='FAIL'
+    # An unset driver calibration is a separate fault from missing measurements.
+    motor=calibration[arm.ORDER[0]]
+    with patch.object(motor,'homing_offset',motor.homing_offset+1):
+        try:
+            c.execute('check','stack')
+        except ValueError as exc:
+            assert '标定' in str(exc)
+        else:
+            raise AssertionError('Incorrect driver accepted')
+    failure=b.read(root/'check_report.json')
+    assert '标定' in failure['error'] and failure['rows'][1]['status']=='FAIL'
+    blocked()
+    args = SimpleNamespace(mode='collect',quick=quick,full=False,top=False,
                            repeat=False,levels=None,redo=None)
     seen = []
     def sample(folder,key,label):
@@ -102,7 +138,7 @@ def trial(kit, console, adapter, project):
             raise KeyboardInterrupt()
         seen.append(key)
         i = int(key[1:])-1
-        p = points[i]
+        p = points[i%6]
         frames.update(front=p['front'],wrist=p['wrist'])
         q = np.array(rows[i]['q'])
         if key.startswith('v'): q = np.array(rows[[9,4][i]]['q'])
@@ -128,7 +164,7 @@ def trial(kit, console, adapter, project):
         else:
             raise AssertionError('Incomplete data accepted')
         f.guide(root,meta,args)
-        assert len(seen)==20 and not (root/'candidate.json').exists()
+        assert len(seen)==(20 if quick else 39) and not (root/'candidate.json').exists()
         blocked()
         try:
             version = f.fit_saved(root,meta)
@@ -138,13 +174,17 @@ def trial(kit, console, adapter, project):
             version = f.fit_saved(root,meta)
     data = b.read(root/'progress.json')
     assert b.read(root/'state.json')['current'] is None
+    q = quant(np.array(arm.REF['demo_initial'])-np.array([0,.4,-.7,-.4,0,0]))
+    frames.update(front=img,wrist=points[-1]['wrist'])
+    assert attempt()['Front camera to base']=='PENDING'
     blocked()
     b.switch(root,'activate',meta,version['id'])
     blocked()
-    q = quant(np.array(arm.REF['demo_initial'])-np.array([0,.4,-.7,-.4,0,0]))
-    frames.update(front=img,wrist=points[-1]['wrist'])
     print(c.execute('check','stack'))
     assert c.field_ready and (root/'last_check.png').is_file()
+    assert b.read(root/'check_report.json')['rows'][-1]['status']=='PASS'
+    # Editing the informational report must not create or revoke a token.
+    (root/'check_report.json').unlink()
     targets = []
     noise = np.random.default_rng(241)
     class EndTrial(Exception): pass
@@ -163,14 +203,15 @@ def trial(kit, console, adapter, project):
         pass
     assert len(targets)==8 and np.max(abs(np.array(targets)-q/scale)) > 0.1
     blocked()
-    print('PASS |',len(data['samples']),'quick samples, activation, Check, eight offline Run targets, stale Run blocked.')
+    print('PASS | diagnostic Check,',len(data['samples']),'samples, activation, Check, eight offline Run targets, stale Run blocked.')
     print('Largest change from initial state (native units):',np.max(abs(np.array(targets)-q/scale)))
 
 
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--quick',action='store_true')
     for key in ('kit','console','adapter'):
         parser.add_argument('--'+key,type=Path,required=True)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        trial(args.kit.resolve(),args.console,args.adapter,Path(folder))
+        trial(args.kit.resolve(),args.console,args.adapter,Path(folder),args.quick)

@@ -184,6 +184,62 @@ def checkpoint(root,v,ctx):
     atomic(root/'last_check.json',dict(version=v['id'],time=time.time(),**{
         k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc')}))
 
+def check_report(root,meta,record,error):
+    """Describe one Check. This file never supplies readiness or calibration."""
+    from station241 import top
+    state=read(root/'state.json')
+    version=state['current']
+    rows=[]
+    def note(name,status,detail=''):
+        rows.append(dict(name=name,status=status,detail=detail))
+    note('Stack settings and ports','PASS' if record.get('binding') else
+         'FAIL' if record.get('binding_attempted') else 'UNCHECKED')
+    note('Driver signature and scales','PASS' if 'raw' in record else
+         'FAIL' if record.get('driver_attempted') else 'UNCHECKED')
+    images=record.get('images',{})
+    for view in ('front','wrist'):
+        note(view+' RGB','PASS' if view in images else 'UNCHECKED')
+    if 'front' in images:
+        for color in ('red','green'):
+            # A raw contour is a visibility hint only. The calibrated policy
+            # also has occlusion handling and remains authoritative.
+            visible=top.hull(images['front'],color) is not None
+            note(color+' contour','SEEN' if visible else 'UNCLEAR','raw front image only')
+    mismatch=error.startswith('Starting pose mismatch.')
+    note('Console starting pose','FAIL' if mismatch else
+         'PASS' if record.get('home_ok') else 'UNCHECKED')
+    candidate=(root/'candidate.json').is_file()
+    if version:
+        calibration='ACTIVE' if record.get('profile') else 'UNCHECKED'
+        detail=version['id'][:8]
+    elif candidate:
+        calibration,detail='PENDING','candidate has not been activated'
+    elif (root/'progress.json').exists():
+        calibration,detail='INACTIVE','survey in progress or paused'
+    else:
+        calibration,detail='MISSING','no measured profile in this session'
+    for name in ('Table and joint offsets','Gripper opening','Front camera to base','Wrist camera to hand'):
+        note(name,calibration,detail)
+    if record.get('gap_mm') is not None:
+        note('Table / shoulder / block gaps','INFO',str(record['gap_mm'])+' mm')
+    if record.get('path_mm') is not None:
+        note('Unfolding path minimum gaps','INFO',str(record['path_mm'])+' mm')
+    if record.get('checked') is not None:
+        note('Red / green XY','INFO',str(record['checked'])+' mm')
+    if error:note('Console Check','BLOCKED',error)
+    note('Stack policy preflight','PASS' if not error else
+         'FAIL' if record.get('profile') and record.get('home_ok') else 'UNCHECKED')
+    report=dict(session=meta['session'],time=time.time(),station=meta['station'],
+                version=version['id'] if version else None,rows=rows,error=error)
+    atomic(root/'check_report.json',report)
+    print_report(report)
+
+def print_report(report):
+    print('Stack Check',report['station'],time.strftime('%H:%M:%S',time.localtime(report['time'])))
+    for row in report['rows']:
+        print(f"  [{row['status']}] {row['name']}",row['detail'])
+    print('Snapshot only. Use the current GUI readiness indicator.',flush=True)
+
 def install(mod,root,meta):
     """No changes to the course bus, trajectory, Reset, Release or Stop methods."""
     require(list(mod.JOINTS)==arm.ORDER,'课程关节顺序已变')
@@ -207,10 +263,11 @@ def install(mod,root,meta):
         result=state(self,robots)
         if CTX.get('mode') and 'raw' not in CTX:
             CTX['when']=time.monotonic()
+            CTX['driver_attempted']=True
             driver(self,robots)
             CTX.update(scales=self.scales,raw=result['right_arm'].tolist())
         return result
-    def guarded(self,operation,name):
+    def guarded(self,operation,name,record):
         token=getattr(self,'field_ready',None)
         self.field_ready=None
         if operation not in ('check','run'):
@@ -223,7 +280,9 @@ def install(mod,root,meta):
             return execute(self,operation,name)
         require(name=='stack' and ((self.simulation is None)==(meta['domain']=='measured')),
                 '现场启动器只支持对应会话的 Stack')
+        record['binding_attempted']=True
         dev=binding(self)
+        record['binding']=dev
         with locked(root):
             s=read(root/'state.json')
             v=s['current']
@@ -233,18 +292,22 @@ def install(mod,root,meta):
                 require(v and token and token[0]==s['token'] and time.monotonic()-token[1]<120,
                         '请先启用现场标定并重新 Check，未发送动作')
             path=verify(root,v,meta) if v else None
+            collecting=not v and (root/'progress.json').is_file() and not (root/'candidate.json').exists()
             CTX.clear()
             CTX.update(mode=operation,profile=path,meta=meta,binding=dev,started=time.time(),
                        generation=s['generation'],expected=token[2] if operation=='run' else None)
             try:
                 try: result=execute(self,operation,name)
                 except RuntimeError as error:
-                    if operation=='check' and not v and str(error).startswith('Starting pose mismatch.') and 'raw' in CTX:
+                    if operation=='check' and collecting and str(error).startswith('Starting pose mismatch.') and 'raw' in CTX:
                         save_frame(root,meta,CTX,True)
                         raise RuntimeError('241 sample saved. Survey only. Run disabled. Non-Home pose.') from error
                     raise
                 if operation=='check':
+                    CTX['home_ok']=True
                     if not v:
+                        if not collecting:
+                            raise RuntimeError('No active Stack calibration. See Check report in terminal A. No motion.')
                         save_frame(root,meta,CTX,False)
                         raise RuntimeError('241 sample saved. Survey only. Run disabled.')
                     require(CTX.get('checked'),'未完成 Geometry 首帧检查')
@@ -260,14 +323,23 @@ def install(mod,root,meta):
                     if operation=='check' and v and 'images' in CTX:
                         try:checkpoint(root,v,CTX)
                         except Exception as exc:print('Check 图未保存',exc,flush=True)
-                finally: CTX.clear()
+                finally:
+                    if operation=='check':record.update(CTX)
+                    CTX.clear()
     def status(self,operation,name):
-        try:return guarded(self,operation,name)
+        record={}
+        error=''
+        try:return guarded(self,operation,name,record)
         except Exception as e:
+            error=str(e) or type(e).__name__
             if operation=='check' and not str(e).startswith('241 sample saved.'):
                 try:atomic(root/'last_error.json',dict(time=time.time(),message=str(e)))
                 except OSError:pass
             raise
+        finally:
+            if operation=='check' and not error.startswith('241 sample saved.'):
+                try:check_report(root,meta,record,error)
+                except Exception as exc:print('Could not write Check report',exc,flush=True)
     cls.camera_samples,cls.images,cls.read_state,cls.execute=frames,capture,reading,status
 
 def load_console(project):
@@ -297,6 +369,6 @@ def console(root,project,extra):
         self.select_task()
     mod.Console.__init__=select
     sys.argv=[mod.__file__,*cli]
-    print('241 采集模式，请在另一终端启动 guide。未激活标定时 Run 不可用。',flush=True)
+    print('241 Stack，请先点 Check readiness 查看诊断。需要标定时在另一终端运行 collect。',flush=True)
     try:return mod.main()
     finally:atomic(root/'closed.json',dict(time=time.time()))

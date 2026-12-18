@@ -90,3 +90,33 @@ fit and blocked Run after collection and again after fitting. 241 requested only
 v1 and v2 after its initial 20 samples. 233 accepted 20. Both produced eight
 finite targets in the mock controller after activation and a fresh Check.
 Logs are in runs/enhanced/trial{241,233}.txt and runs/enhanced/rehearse{241,233}.txt.
+
+## Check before collecting
+
+Follow-up to `a79ce62`. Use the build and test commands above with
+`runs/check-first` as the output directory. See the updated START files.
+Open the GUI and click Check readiness first. The lab GUI requires a successful
+Check before Run. Without a measured profile the existing policy can only
+return the current position during Check. The launcher records no survey
+sample on this attempt and does not send an action. A fresh session lacks
+an approved front camera pose. Existing active sessions use normal preflight.
+
+Terminal A and sessions/round1/check_report.json show the last readiness
+attempt. The report lists the four profile sections together because they
+are activated together. Camera contours are visibility hints only. The
+report cannot select a mode, modify a profile or authorize motion. Read it
+again with status. Staff and operator control the actual survey and motion.
+
+When calibration is needed use collect round1 --full in terminal B for
+17 contact, 4 gripper, 6 alignment, 6 front and 6 wrist samples. Additional
+verification may be requested. New collect sessions default to full. Use
+fit and activate as above. Keep the session open and Check again after Reset.
+
+WSL Linux 3.12.9 with the same simulated setup passed both 39-sample
+console trials. The harness checked an initial attempt with no samples,
+wrong lighting settings, mismatched motor offset, interrupted collection,
+an inactive candidate, activation and Check. The mock controller emitted
+eight changing targets with the report removed and refused a second Run.
+Logs are runs/check-first/trial{241,233}.txt. Windows 3.13.2 passed both
+rehearsals and the optional --quick integration trials (22 and 20 samples).
+See rehearse{241,233}.txt and quick{241,233}.txt in the same directory.
