@@ -235,12 +235,51 @@ def report_blocked_arc(probe):
     best=probe.closest_rejected
     if best is None:
         return
-    detail=(f"STOP. No unfolding path passed. Closest rejected arc {best['degrees']} deg, "
+    detail=(f"STOP. No unfolding path passed. Closest rejected arc {best['degrees']:.3f} deg, "
             f"{best['obstacle']} gap {best['gap_mm']:.3f} mm, required {best['required_mm']:.3f} mm.")
     bridge.CTX['path_mm']=np.round(best['minimum_mm'],2).tolist()
     bridge.CTX['trace'].log('no_clear_path',closest_rejected=best,message=detail)
     print(detail,flush=True)
     raise ValueError(detail)
+
+
+def placement_hint(impl,q,xy):
+    """Only on a failed Check. Test alternative layouts without changing the scene or plan."""
+    from station241 import COURSE_URDF,review_camera
+    from track1.stack_startup import FoldedStart
+    c=impl.controller
+    model=review_camera(bridge.CTX['estimate'])
+    low=impl.backend.station_fk.transform(q[:5])[2,3]<=.030
+    # Candidate centers in the right region, in base mm. No assumed cube yaw.
+    for centers in ([[215,52],[228,-53]],[[230,44],[245,-44]],[[245,54],[250,-54]]):
+        candidate=np.array(centers,float)/1000
+        if not all(map(c.inside,candidate)):continue
+        pixels=model.project(np.c_[centers,[15.,15.]])
+        if not np.all((pixels>30)&(pixels<[610,450])):continue
+        probe=FoldedStart(c,COURSE_URDF,c.arm)
+        gaps=probe.clearance(q,candidate)
+        if not np.isfinite(gaps).all() or not np.all(gaps>=[.005,1e-9,.010]):continue
+        if low:
+            if not probe.plan(q,candidate) or probe.minimum[2]<.010:continue
+            gaps=probe.minimum
+        info=dict(observed_mm=(1000*xy).round(1).tolist(),suggested_mm=centers,
+                  gap_mm=np.round(gaps*1000,2).tolist(),unfold_checked=bool(low))
+        bridge.CTX['placement_hint']=info
+        bridge.CTX['trace'].log('placement_hint',**info)
+        return info
+
+
+def suggest_on_check(impl,q,xy):
+    ctx=bridge.CTX
+    if ctx.get('mode')!='check' or not ctx.get('first'):return
+    try:
+        hint=placement_hint(impl,q,xy)
+    except Exception as exc:
+        ctx['trace'].log('placement_hint_error',error=str(exc))
+        return
+    if hint:
+        raise ValueError('Block clearance. See the proposed layout in last_check.png. '
+                         'Use staff-approved placement and Check again.')
 
 
 def preflight(impl,inputs):
@@ -275,6 +314,13 @@ def preflight(impl,inputs):
     print('241 estimated clearance table,shoulder,cubes mm',np.round(gap,2),flush=True)
     bridge.CTX['gap_mm']=np.round(gap,2).tolist()
     clearance_warning('home',gap,[5,0,5 if partial else 3])
+    if np.isfinite(gap).all() and gap[0]<5:
+        raise ValueError(f'Home table gap {gap[0]:.2f} mm. Block placement cannot fix this. '
+                         'Check the stationary pose and station with staff. Review table and joint calibration.')
+    if np.isfinite(gap).all() and gap[1]<=0:
+        raise ValueError(f'Home shoulder gap {gap[1]:.2f} mm. Check the actual starting pose with staff.')
+    if np.isfinite(gap).all() and gap[2]<(5 if partial else 3):
+        suggest_on_check(impl,q,xy)
     if partial:
         require(gap[2]>=5,'夹爪遮挡处与方块间隙不足 5 mm，请检查布局')
     require(np.isfinite(gap).all() and gap[0]>=5 and gap[1]>0 and gap[2]>=3,
@@ -293,6 +339,9 @@ def preflight(impl,inputs):
         minimum=np.round(probe.minimum*1e3,2)
         if np.isfinite(minimum).all():bridge.CTX['path_mm']=minimum.tolist()
         if not planned:
+            if (np.isfinite(probe.minimum).all() and np.all(probe.minimum[:2]>=probe.MIN_GAPS[:2])
+                    and probe.minimum[2]<probe.MIN_GAPS[2]):
+                suggest_on_check(impl,q,xy)
             report_blocked_arc(probe)
             if not np.isfinite(minimum).all():
                 raise ValueError('低位展开超出已验证的姿态、块距或动作范围，请核对复位和布局')
@@ -371,7 +420,7 @@ class DummyPolicy:
             why=getattr(self.impl.controller,'reason','')
             ctx['reason']=why
             require(why not in ('unverified_fold','unverified_swept_clearance','outside_checked_region',
-                                'invalid_or_frozen_view','check_start_pose'),
+                            'invalid_or_frozen_view','check_start_pose','fold_next_segment'),
                     'Geometry 启动检查未通过 '+str(why))
         elif ctx.get('last_phase')!=self.impl.phase:
             ctx['last_phase']=self.impl.phase

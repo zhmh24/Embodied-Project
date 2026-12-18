@@ -177,6 +177,22 @@ class FoldedStart:
         return (np.all(q[:5] >= p.lower) and np.all(q[:5] <= observed_max)
                 and self.arm.minimum[5] <= q[5] <= self.arm.maximum[5])
 
+    def _endpoints(self, q):
+        yield 16
+        if not getattr(self.policy,'estimated',False):
+            return
+        yield from (14,12,18,20,15,17,13,19)
+        # A fixed endpoint can run beyond the height needed for the next phase.
+        # Find the first elbow tick reaching that height. Verify its entire
+        # trajectory below, including joint limits and the rising-floor test.
+        for ticks in range(1, int(20*4095/360)+1):
+            angle = ticks*360/4095
+            trial = q[:5].copy()
+            trial[2] -= np.deg2rad(angle)
+            if self.policy._tip_transform(trial)[2,3] >= .065:
+                yield angle
+                return
+
     def plan(self, q, xy):
         if self.start is not None or self.blocked:
             return False
@@ -193,9 +209,8 @@ class FoldedStart:
         # Keep the same elbow-only sweep and maximum step. A shorter arc
         # can avoid a late obstacle, a longer one can reach the required height.
         # Search intermediate endpoints only if the original set fails.
-        angles = (16,14,12,18,20,15,17,13,19) if getattr(self.policy,'estimated',False) else (16,)
-        for degrees in angles:
-            path = np.tile(q, (4*degrees+1, 1))
+        for degrees in self._endpoints(q):
+            path = np.tile(q, (2*int(np.ceil(2*degrees))+1, 1))
             t = np.linspace(0., 1., len(path))
             path[:, 2] -= np.deg2rad(degrees)*t*t*(3-2*t)
             if not all(map(self.valid, path)) or self.policy._tip_transform(path[-1, :5])[2, 3] < .065:
@@ -233,6 +248,23 @@ class FoldedStart:
             return True
         return False
 
+    def _next_target(self, q, index):
+        """Check the next command from measured joints, including tracking error."""
+        target = self.path[index]
+        # Sample at least the midpoint and endpoint, and more densely when
+        # lag would make a step longer than the nominal planning spacing.
+        span = np.max(abs(target[:5]-q[:5]))
+        steps = 2*max(1, int(np.ceil(span/np.deg2rad(.75))))
+        for sample in np.linspace(q,target,steps+1)[1:]:
+            gaps = self.clearance(sample,self.xy)
+            if not self.valid(sample) or not np.isfinite(gaps).all() or np.any(gaps < self.MIN_GAPS):
+                self.blocked = "fold_next_segment"
+                self.segment_stop = dict(index=index, gap_mm=(1000*gaps).tolist()
+                                         if np.isfinite(gaps).all() else None)
+                return q.copy()
+        self.index = index
+        return target.copy()
+
     def advance(self, q):
         if self.blocked:
             return q
@@ -247,9 +279,8 @@ class FoldedStart:
             if self.wait > 12:
                 self.blocked = "fold_no_progress"
                 return q
-            return self.path[self.index].copy()
+            return self._next_target(q,self.index)
         self.wait = 0
         if last:
             return None
-        self.index += 1
-        return self.path[self.index].copy()
+        return self._next_target(q,self.index+1)

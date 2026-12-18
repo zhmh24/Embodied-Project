@@ -186,9 +186,17 @@ def checkpoint(root,v,ctx):
     cv2.rectangle(image,(0,0),(640,25),(25,25,25),-1)
     label=(v['id'][:8] if v else 'LIVE ESTIMATE')+'   table/shoulder/cubes mm  '+str(ctx.get('gap_mm','?'))
     cv2.putText(image,label,(5,18),0,.52,(255,255,255),1,cv2.LINE_AA)
+    if ctx.get('placement_hint'):
+        for (x,y),letter,color in zip(ctx['placement_hint']['suggested_mm'],'RG',[(40,40,255),(40,240,50)]):
+            u,w=np.rint(model.project(np.array([[x,y,15.]]))[0]).astype(int)
+            cv2.circle(image,(u,w),18,(15,15,15),-1)
+            cv2.circle(image,(u,w),17,color,2)
+            cv2.putText(image,letter,(u-8,w+7),0,.65,color,2,cv2.LINE_AA)
+        cv2.rectangle(image,(0,452),(640,480),(15,15,15),-1)
+        cv2.putText(image,'SUGGESTED CENTERS ONLY   |   Recheck after placement',(6,472),0,.58,(245,245,245),1,cv2.LINE_AA)
     cv2.imencode('.png',image)[1].tofile(root/'last_check.png')
     atomic(root/'last_check.json',dict(version=v['id'] if v else 'live_estimate',time=time.time(),**{
-        k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc')}))
+        k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc','placement_hint')}))
 
 def check_report(root,meta,record,error,project):
     """Describe one Check. This file never supplies readiness or calibration."""
@@ -271,6 +279,8 @@ def check_report(root,meta,record,error,project):
         note('Unfolding path minimum gaps','INFO',str(record['path_mm'])+' mm')
     for warning in record.get('clearance_warnings',[]):
         note('Predicted clearance','WARNING',str(warning))
+    if record.get('placement_hint'):
+        note('Suggested red / green centers (mm)','INFO',str(record['placement_hint']['suggested_mm'])+' See last_check.png. Recheck required.')
     if record.get('checked') is not None:
         note('Red / green XY','INFO',str(record['checked'])+' mm')
     if error:note('Console Check','BLOCKED',error)

@@ -50,6 +50,14 @@ Watch for image_retry, pickup_refit and pickup_axis_retry in the event log.
 The initial camera poll and first image can retry three times each. Persistent
 feed loss still stops execution. For a folded start Stack can try other elbow
 arcs with the same joint, clearance and tracking checks.
+If the standard arcs fail, the automatic first attempt also tests the first
+elbow increment reaching the 65 mm tip height. Stack samples the motion from
+the current encoder reading to each next unfolding target. fold_next_segment
+means the policy held position instead of advancing to that target.
+This uses the estimated block layout at the start of unfolding. Never reach
+in during a run. After a blocked Check, last_check.png may show proposed R/G
+centers. Use only staff-approved placement with the robot secured, then Check
+again. Moving blocks cannot resolve an incorrect desk or shoulder estimate.
 Stack clearance_warning records a predicted gap in table, shoulder, cube order.
 below_margin means positive but too small. separation_unconfirmed means the
 model cannot establish a positive gap. Neither is a contact sensor reading.

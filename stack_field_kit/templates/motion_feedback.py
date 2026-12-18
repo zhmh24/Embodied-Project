@@ -145,6 +145,8 @@ class Attempt:
         if gate is not None:
             self.detail.update(repeated_frames=dict(gate.age),invalid_views=sorted(gate.invalid),
                                settled=gate.settled,consistent_xy=getattr(c,'consecutive',None))
+        if self.reason=='fold_next_segment' and c.fold is not None:
+            self.detail['segment_stop']=c.fold.segment_stop
         if self.reason=='unverified_swept_clearance' and c.fold is not None:
             best=getattr(c.fold,'closest_rejected',None)
             if best:

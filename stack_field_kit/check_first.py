@@ -33,27 +33,44 @@ def check_motion_retries():
                 assert fold.clearance_warnings[0]['minimum_mm'][2]==2.
         else:
             assert fold.start is None and fold.clearance_warnings
-            assert fold.closest_rejected['degrees']==14
+            assert needed<=fold.closest_rejected['degrees']<=14
     # A longer arc comes closer to the block. The report should choose the
     # shortest qualifying endpoint, not the first or last rejected sample.
     needed=14.5
     fold.clearance=lambda q,xy:np.array([.01,.01,.010-.0002*angle(q)])
     assert not fold.plan(start,centers) and fold.start is None
     best=fold.closest_rejected
-    assert best['degrees']==15 and best['obstacle']=='blocks'
-    assert np.isclose(best['gap_mm'],7.) and np.isclose(best['fraction'],.875)
+    assert needed<=best['degrees']<needed+.09 and best['obstacle']=='blocks'
+    assert np.isclose(best['gap_mm'],10-.2*best['degrees']) and np.isclose(best['fraction'],best['gap_mm']/8)
     from live241 import report_blocked_arc
     import bridge241
     from unittest.mock import Mock
     with patch.dict(bridge241.CTX,{'trace':Mock()},clear=True):
         try:report_blocked_arc(fold)
         except ValueError as exc:
-            assert 'STOP' in str(exc) and '15 deg' in str(exc) and '7.000 mm' in str(exc)
+            assert 'STOP' in str(exc) and f"{best['degrees']:.3f} deg" in str(exc) and 'blocks' in str(exc)
         else:raise AssertionError('Rejected path allowed')
         assert bridge241.CTX['trace'].log.call_args.args[0]=='no_clear_path'
     fold.clearance=lambda q,xy:np.array([.004,.01,.01])
     assert not fold.plan(start,centers) and fold.closest_rejected is None
     assert fold.start is None and not hasattr(fold,'path')
+    # The 14 degree path is too short and the 15 degree path approaches
+    # a block. The actual height threshold lies between the two endpoints.
+    fold.clearance=lambda q,xy:np.array([.01,.01,.01 if angle(q)<14.8 else .002])
+    assert fold.plan(start,centers) and 14.5<=fold.arc_degrees<14.8
+    assert np.all(fold.minimum>=fold.MIN_GAPS)
+    # An encoder deviation moves the arm off the planned arc. Both endpoints
+    # still pass, but the measured-to-command segment crosses a thin obstacle.
+    fold.index=fold.wait=0
+    measured=start.copy()
+    measured[0]+=.010
+    fold.clearance=lambda q,xy:np.array([.01,.01,.002 if .004<q[0]<.006 else .010])
+    assert np.all(fold.clearance(measured,centers)>=fold.MIN_GAPS)
+    assert np.all(fold.clearance(fold.path[1],centers)>=fold.MIN_GAPS)
+    np.testing.assert_array_equal(fold.advance(measured),measured)
+    assert fold.blocked=='fold_next_segment' and fold.index==0 and fold.segment_stop['index']==1
+    assert fold.segment_stop['gap_mm'][2]==2.
+    print('PASS height-limited endpoint and next segment hold')
     # One inconsistent image interleaved with matching frames.
     c=object.__new__(StationStack)
     c.estimated=True
@@ -73,7 +90,7 @@ def check_motion_retries():
     print('PASS alternative elbow arcs, rejected obstruction and frame consensus')
 
 
-def scene(x=232., tape=True, blocks=True):
+def scene(x=232., tape=True, blocks=True, centers=((202.,34.),(248.,-10.))):
     import numpy as np
     from station241 import top, review_camera, PRIORS
     from track1.table_alignment import LINES
@@ -91,7 +108,7 @@ def scene(x=232., tape=True, blocks=True):
         dark &= ~(bands[:,:2].any(axis=1)&bands[:,2:].any(axis=1))
     image = np.repeat(np.where(dark,18,216).astype('uint8').reshape(480,640,1),3,axis=2)
     if blocks:
-        for a,b,color in [(202.,34.,(200,25,25)),(248.,-10.,(25,180,25))]:
+        for (a,b),color in zip(centers,[(200,25,25),(25,180,25)]):
             draw(pose.project(top.cube([a,b,0.])),color,image)
     return image,pose
 
@@ -265,6 +282,22 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
         try:register(project,bare,obs,[222,34,248,-10])
         except ValueError:pass
         else:raise AssertionError('Incorrect reference accepted')
+        q[:]=start
+        frames.update(front=scene(centers=((162,5),(230,60)))[0],wrist=wrist)
+        rejected('check','Block clearance')
+        hint=b.read(root/'last_check.json')['placement_hint']
+        assert hint and hint['gap_mm'][2]>=10 and not c.field_ready
+        if log:shutil.copyfile(root/'last_check.png',log.with_suffix('.png'))
+        frames['front']=scene(centers=hint['suggested_mm'])[0]
+        assert 'Live estimate ready' in c.execute('check','stack')
+        assert not b.read(root/'last_check.json')['placement_hint']
+        print('PASS blocked layout, placement guidance and fresh Check')
+        from track1.stack_startup import FoldedStart
+        for gap, label in [([-.002,.01,.02],'Home table gap'),([.01,-.002,.02],'Home shoulder gap')]:
+            with patch.object(FoldedStart,'clearance',return_value=np.array(gap)):
+                rejected('check',label)
+            assert not c.field_ready and not b.read(root/'last_check.json')['placement_hint']
+        print('PASS table and shoulder failures are distinguished from misplaced blocks')
         trial()
         b.atomic(root/'progress.json',{'in_progress':True})
         rejected('run','Check')
