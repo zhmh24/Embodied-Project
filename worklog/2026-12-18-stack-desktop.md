@@ -165,3 +165,21 @@ six simulated contacts by 127 to 154 mm. This is a mismatch test, not an
 error measurement on hz01. Windows Python 3.13 passed upgrade (33 samples),
 fresh full (39 each) and quick (22 for 241 and 20 for 233) console trials.
 No motor targets were sent. These tests evaluate initial integration only.
+
+## Estimate-only pickup planning
+
+Based on 092f302. Use the same build command with output runs/planning.
+Check readiness now tries the shared Stack pickup planner using the estimated
+arm and camera geometry when both cubes are detected. The report records
+rejections or minimum modeled finger heights by phase. It never exports
+waypoints, authorizes motion or changes the hardware calibration path.
+The preview samples the nominal V2 rate-limited joint sequence and midpoints.
+It omits payload, tracking error, visual corrections and final placement.
+
+Both packaged stations passed check_lab.py with --station-prior on Linux
+Python 3.12 and the full procedure on Windows Python 3.13. Logs are
+runs/planning/prior{241,233}.txt and full{241,233}.txt. In the synthetic
+live-tape fixture the lowest sampled finger heights were 19.94 mm on 241
+during closing and 14.79 mm on 233 during unfolding. These figures describe
+the synthetic scene only. Both tests rejected an out-of-range start in the
+preview. The existing Check and Run authorization tests remained unchanged.

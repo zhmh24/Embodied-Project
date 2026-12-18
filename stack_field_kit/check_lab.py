@@ -48,6 +48,18 @@ def check_live_tape(project,record):
     assert cfg['saved_pose']['source']==str(path)
     assert np.linalg.norm(cfg['camera_center_mm']-truth)<6,cfg['camera_center_mm']
     assert set(cfg['object_xy_mm'])=={'red','green'}
+    plan=cfg['pickup_preview']
+    print('Estimated pickup',plan)
+    heights=plan.get('min_finger_height_mm',{})
+    assert set(heights)-{'unfold'}=={'approach','descend','close','lift'},plan
+    assert np.isfinite(list(heights.values())).all()
+    assert ('unfold' in heights)==('arc_gap_mm' in cfg)
+    if 'unfold' in heights:assert np.isclose(heights['unfold'],cfg['arc_gap_mm'][0])
+    assert not cfg['valid_for_hardware'] and not any(k in plan for k in ('actions','targets','ready'))
+    invalid=dict(record,images={'front':img},raw=np.array(record['raw']).copy())
+    invalid['raw'][0]=150.
+    rejected,_=preview(project,invalid)
+    assert rejected['pickup_preview']['status']=='Start outside estimated joint limits'
     for name,target in [('red',[202.,34.]),('green',[248.,-10.])]:
         assert np.linalg.norm(cfg['object_xy_mm'][name]-target)<3,cfg['object_xy_mm']
     path.write_text('{"front":{"observed":[[1,2]]}}')

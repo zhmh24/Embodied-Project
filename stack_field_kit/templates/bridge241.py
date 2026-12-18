@@ -241,6 +241,12 @@ def check_report(root,meta,record,error,project):
                      for k,x in cfg.get('object_xy_mm',{}).items()}))
                 if 'initial_gap_mm' in cfg:
                     note('Estimated gaps mm','PREVIEW',str(np.round(cfg['initial_gap_mm'],2)))
+                plan=cfg.get('pickup_preview',{})
+                note('Pickup plan without motion','PREVIEW',plan.get('status','Unavailable'))
+                if 'min_finger_height_mm' in plan:
+                    note('Minimum finger height by phase (mm)','PREVIEW',
+                         str({k:round(x,2) for k,x in plan['min_finger_height_mm'].items()}))
+                    note('Limitations','PREVIEW',plan['limitations'])
             if 'live_pose_error' in cfg:note('Live tape fit','UNCHECKED',cfg['live_pose_error'])
             note('Estimate files','PREVIEW',str(dest)+' and '+str(picture))
         except Exception as exc:

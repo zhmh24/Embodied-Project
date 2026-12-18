@@ -44,6 +44,10 @@ the driver and raw front frame are available. Cyan outlines the expected tape op
 Yellow crosses show estimated block centers. The live tape fit is preferred.
 Saved front.observed corners assume the inner central tape opening. They may be stale.
 No estimate can authorize motion or replace the final Check.
+When both blocks are located, the preview attempts nominal pickup planning.
+It shows the lowest modeled finger height for each phase or where planning stopped.
+This samples a geometric model without load, tracking errors or camera corrections.
+The reported height is not a verified clearance or an override for Run.
 
 Terminal B | Verify station values or collect a full calibration
 

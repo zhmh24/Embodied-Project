@@ -6,6 +6,8 @@ from track1.field_table import INNER, DEFAULT_RECT, propose
 from track1.stack_v2 import ConsoleStack
 from track1.stack_startup import FoldedStart
 from track1.console_policy import ArmMap
+from track1.arm_spec import TARGET_DELTA_LIMIT
+from track1.kinematics import UrdfKinematics
 from joint_units import SINGLE_LIMITS_DEG
 
 
@@ -111,13 +113,63 @@ def project_scene(cfg,rgb,canvas,q):
         u,v=np.rint(pose.project(np.array([[*seen[color],15.]]))[0]).astype(int)
         cv2.drawMarker(canvas,(u,v),(0,210,255),cv2.MARKER_CROSS,18,2)
         cv2.putText(canvas,color,(u-16,v-15),0,.5,(0,210,255),2)
-    if len(seen)!=2:return
+    if len(seen)!=2:
+        cfg['pickup_preview']=dict(status='Missing red or green position')
+        return
     mapper=ArmMap(cfg['arms']['right'])
     probe=FoldedStart(model,COURSE_URDF,mapper)
     angles=np.r_[mapper.to_model(q)[:5],q[5]]
     centers=np.asarray([seen['red'],seen['green']])/1000
     cfg['initial_gap_mm']=1000*probe.clearance(angles,centers)
-    if probe.valid(angles) and model._tip_transform(angles[:5])[2,3]<=.030:
-        probe.plan(angles,centers)
-        if np.isfinite(probe.minimum).all():cfg['arc_gap_mm']=probe.minimum*1000
+    model.locator=locator
+    model.rigid_tracking=True
+    try:
+        cfg['pickup_preview']=pickup_preview(model,probe,angles,centers,im,cfg['jaw'])
+    except (ValueError,RuntimeError,cv2.error,np.linalg.LinAlgError) as exc:
+        cfg['pickup_preview']=dict(status='Planning error: '+str(exc))
+    if np.isfinite(probe.minimum).all():cfg['arc_gap_mm']=probe.minimum*1000
     # Never export a trajectory or a readiness flag from the preview.
+
+
+def pickup_preview(model,probe,q,centers,im,jaw):
+    """Evaluate nominal geometry without a controller, motor bus or command output.
+
+    No closed-loop corrections or payload dynamics. Sample joint interpolation
+    including the finger opening, and report minima without certifying motion.
+    """
+    if not probe.valid(q):
+        return dict(status='Start outside estimated joint limits')
+    if np.linalg.norm(centers[0]-centers[1])<.045:
+        return dict(status='Cube separation below 45 mm')
+    folded=UrdfKinematics(COURSE_URDF).transform(q[:5])[2,3]<=.030
+    if folded and not probe.plan(q,centers):
+        return dict(status='Unfolding path rejected by geometry check')
+    start=probe.path[-1] if folded else q
+    red,yaw=model._initial_pose(im,centers[0])
+    if red is None:
+        return dict(status='No refined pickup pose')
+    approach,lift=model._plan_pickup(red,yaw)
+    if not approach or not lift:
+        return dict(status='No feasible pickup and lift waypoints')
+    limit=np.r_[TARGET_DELTA_LIMIT[:5],1.5]
+    state=start.copy()
+    metrics={'unfold':float(probe.minimum[0]*1000)} if folded else {}
+    close,opening=jaw['targets']
+    for waypoint in (*approach,*lift):
+        target=waypoint.target.copy()
+        target[5]=close if waypoint.phase in ('close','lift') else opening
+        if not probe.valid(target):
+            return dict(status='Waypoint outside joint limits: '+waypoint.phase)
+        for _ in range(waypoint.steps):
+            next_state=state+np.clip(target-state,-limit,limit)
+            for sample in (state,(state+next_state)/2,next_state):
+                floor=1000*probe.floor_height(sample)
+                metrics[waypoint.phase]=min(metrics.get(waypoint.phase,np.inf),float(floor))
+            state=next_state
+            if np.allclose(state,target,rtol=0,atol=1e-10):break
+        if not np.allclose(state,target,rtol=0,atol=1e-6):
+            return dict(status='Target not reached in nominal step budget: '+waypoint.phase)
+    low=min(metrics.values())
+    return dict(status='Predicted table contact' if low<=0 else 'Nominal geometry only',
+                min_finger_height_mm=metrics,
+                limitations='Sampled finger positions only. No tracking, load, feedback or calibration error modeled.')
