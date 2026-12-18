@@ -23,14 +23,16 @@ def shared_camera(bench, project, controller, task, rgb, run):
     meta = b.new_session(folder)
     cfg = dict(PRIORS, station=meta['station'], domain=meta['domain'], valid_for_hardware=True,
                urdf=str(b.COURSE_URDF), offline_only=False, visual_feedback=True, auto_table=True,
-               stack_station=dict(station=meta['station'], session=meta['session'], verified=True),
+               stack_station=dict(station=meta['station'], session=meta['session'], verified=True,
+                                  view='raw', check_mm=[1.1, 1.4]),
                front_from_base=np.c_[top.AXES, -top.AXES@[.232,.179,.420]].tolist())
     pose = review_camera(cfg)
     y,x = np.mgrid[0:480,0:640]
     uv = np.stack([x,y],axis=-1).reshape(-1,2)
     rays = np.c_[pose.rays(uv),np.ones(len(uv))]@pose.rot
     xy = pose.pos[:2]/1000-.42*rays[:,:2]/rays[:,2:]
-    tape = (abs(xy@LINES[:,:2].T+LINES[:,2])<.009).any(axis=1)
+    stripes = abs(xy@LINES[:,:2].T+LINES[:,2])<.009
+    tape = stripes.any(axis=1)
     image = np.repeat(np.where(tape,18,216).astype('uint8').reshape(480,640,1),3,axis=2)
     draw(pose.project(top.cube([230.,140. if task=='sort' else 0.,0.])),(210,25,25),image)
     if task=='sort':
@@ -45,8 +47,9 @@ def shared_camera(bench, project, controller, task, rgb, run):
     b.atomic(folder/'state.json',dict(current=version))
     args = SimpleNamespace(stack='fixture',task=task)
     with patch.object(bench,'session',return_value=folder):
-        camera,_ = bench.camera(args,controller)
+        camera,_,backup = bench.camera(args,controller)
         assert 'stack_station' not in camera and camera['auto_table']
+        assert backup['check_mm']==[1.1,1.4]
         with patch.dict(controller.camera_ports,front='different'):
             try:
                 bench.camera(args,controller)
@@ -59,7 +62,36 @@ def shared_camera(bench, project, controller, task, rgb, run):
         with patch.object(bench,'camera',side_effect=lambda a,c:original(args,c)):
             assert 'passed' in controller.execute('check',task)
             run()
-        assert controller.policy.policy.table_fit
+            assert 'count' in controller.policy.policy.table_fit
+            # Remove only the dark tape. Keep camera, cubes and state identical.
+            bare = image.copy()
+            bare[tape.reshape(480,640)] = 216
+            rgb[:] = bare
+            with patch.object(bench,'camera',return_value=(camera,files/'profile.json',None)):
+                try:
+                    controller.execute('check',task)
+                except ValueError as exc:
+                    assert 'Insufficient tape' in str(exc)
+                else:
+                    raise AssertionError('Used a backup without measured evidence')
+            # Hide one stripe, then displace the others by 10 mm.
+            partial = stripes[:, :3].any(axis=1).reshape(480,640)
+            rgb[partial] = 18
+            assert 'passed' in controller.execute('check',task)
+            assert controller.policy.policy.table_fit['source']=='stack_block_calibration'
+            rgb[:] = bare
+            moved = (abs(xy@LINES[:3,:2].T+LINES[:3,2]-.010)<.009).any(axis=1)
+            rgb[moved.reshape(480,640)] = 18
+            try:
+                controller.execute('check',task)
+            except ValueError as exc:
+                assert 'conflicts with Stack camera' in str(exc), str(exc)
+            else:
+                raise AssertionError('Ignored conflicting stripe evidence')
+            rgb[:] = bare
+            assert 'passed' in controller.execute('check',task)
+            run()
+            assert controller.policy.policy.table_fit['source']=='stack_block_calibration'
 
 
 def trial(kit, console, adapter, project, task, log):
@@ -153,6 +185,7 @@ def trial(kit, console, adapter, project, task, log):
     c = None
     def run():
         # Advance only the fake Sort deadline once the whole policy has completed.
+        writes.clear()
         clock = SimpleNamespace(time=time.time, monotonic=lambda: time.monotonic() +
                                 (46 if dual and c.policy.policy.done else 0))
         with patch.object(desktop, 'time', clock):
@@ -193,8 +226,14 @@ def trial(kit, console, adapter, project, task, log):
     rows = [json.loads(line) for line in path.read_text(encoding='utf8').splitlines()]
     assert not any(r['event'] in ('diagnostic_error','console_copy_error') for r in rows)
     ends = [r for r in rows if r['event']=='end']
-    assert len(ends)==7 and 'FileNotFoundError' in ends[0]['error']
-    assert ends[4]['done'] and ends[4]['status']=='returned'
+    assert 'FileNotFoundError' in ends[0]['error']
+    backups = [r for r in rows if r['event']=='camera_fallback']
+    assert [r['op'] for r in backups]==['check','check','run']
+    assert backups[-1]['stripe_offset_px']==[None]*4
+    runs = [r for r in ends if r['op']=='run']
+    assert len(runs)==3 and all(r['done'] and r['status']=='returned' for r in runs)
+    assert all(runs[1]['arms'][s]['motion']=='encoder_change' for s in sides)
+    assert runs[1]['id']==backups[-1]['id']
     assert ends[-2]['status']=='returned'
     final = ends[-1]
     assert final['status']=='returned' and final['done']

@@ -33,6 +33,14 @@ reuse just the measured front camera from that session. Verify the layout first.
 python field_241/bench.py lift lift1 --stack round1
 python field_241/bench.py sort sort1 --stack round1
 
+With --stack, missing tape can fall back automatically to the approved camera
+pose measured using four red cube positions and checked at two others.
+Keep the camera, table, arm bases and raw view unchanged. Check readiness again
+if the view changes. A camera bump can go undetected with no visible tape.
+If the setup moved, collect a fresh calibration. The log records camera_fallback.
+Conflicting stripe evidence or a rejected alignment must be investigated.
+This backup does not apply to --camera or to an unapproved Stack preview.
+
 Use a new session name on each launch. Keep bench_policy.py selected.
 Confirm the task, Normalized ON, Align views OFF, Match lighting OFF,
 the three camera ports and the raw 640x480 views. Confirm right so101_rf

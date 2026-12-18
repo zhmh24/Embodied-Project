@@ -24,6 +24,7 @@ def session(name):
 
 
 def camera(args, controller):
+    backup = None
     if args.stack:
         folder = session(args.stack)
         meta = b.read(folder / 'boot.json')
@@ -41,6 +42,11 @@ def camera(args, controller):
         # Use the field tape detector's output grid. The Stack crop can make
         # 18 mm tape wider than the 21 px limit of the standalone detector.
         cfg['rectified_K'] = DEFAULT_RECT.tolist()
+        station = source['stack_station']
+        checks = station.get('check_mm', [])
+        if (station.get('view') == 'raw' and len(checks) == 2
+                and all(0 <= error <= 3 for error in checks)):
+            backup = dict(version=version['id'], check_mm=checks)
     else:
         path = args.camera
         cfg = b.read(path)
@@ -51,12 +57,13 @@ def camera(args, controller):
             raise ValueError("Use a matching measured camera JSON or --stack SESSION")
         if not {'front_K', 'front_from_base'} <= cfg.keys():
             raise ValueError("Camera needs front_K and front_from_base. camera_views.json is not sufficient")
-    return cfg, path
+    return cfg, path, backup
 
 
 def install(mod, args, root, ctx):
     cls = mod.Controller
     execute, read_state, action = cls.execute, cls.read_state, cls.action
+    checked = None
 
     def reading(self, robots):
         state = read_state(self, robots)
@@ -71,12 +78,15 @@ def install(mod, args, root, ctx):
         trace = ctx['trace']
         policy = self.policy.policy
         if not policy.arms:
-            cfg, path = camera(args, self)
+            cfg, path, backup = camera(args, self)
             trace.log('configuration', camera=str(path), scales=self.scales,
                       calibration_ids={k: self.arms[k][1] for k in ctx['arms']})
             if list(observation['state']) != list(ctx['arms']):
                 raise ValueError("Unexpected arm order in lab observation")
-            policy.prepare(cfg, self.scales)
+            if backup and trace.operation == 'run':
+                if checked != backup['version']:
+                    backup = None  # No fallback after a changed profile or corrected Check pose.
+            policy.prepare(cfg, self.scales, backup, trace)
         targets = action(self, observation, count)
         if (policy.phase, policy.done) != trace.last_event:
             trace.phase = policy.phase
@@ -86,6 +96,9 @@ def install(mod, args, root, ctx):
         return targets
 
     def status(self, operation, name):
+        nonlocal checked
+        if operation != 'run':
+            checked = None
         trace = Attempt(root, operation, name)
         arms = {}
         if name == 'sort':
@@ -103,12 +116,16 @@ def install(mod, args, root, ctx):
                 if not self.normalized or self.match_lighting or getattr(self.views, 'enabled', False):
                     raise ValueError("Use Normalized ON, Align views OFF, Match lighting OFF")
             result = execute(self, operation, name)
+            if operation == 'check':
+                checked = self.policy.policy.backup_version
             return result
         except (Exception, SystemExit) as exc:
             error = repr(exc)
             trace.log('exception', traceback=traceback.format_exc())
             raise
         finally:
+            if operation == 'run':
+                checked = None
             if tracking:
                 for item in arms.values():
                     if item.first is not None:

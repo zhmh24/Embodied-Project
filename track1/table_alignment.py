@@ -9,6 +9,10 @@ from scipy.spatial.transform import Rotation
 LINES = np.array([[1., 0., -.141], [1., 0., -.323], [0., 1., -.092], [0., 1., -.266]])
 
 
+class InsufficientTape(ValueError):
+    """Too few stripe samples for a fit, distinct from a rejected pose."""
+
+
 def _project_lines(k, pose):
     h = k @ pose[:, [0, 1, 3]]
     lines = np.linalg.solve(h.T, LINES.T).T
@@ -64,7 +68,7 @@ def align_table(locator, rgb, *, wide=False):
     count = np.bincount(group, minlength=4)
     if (np.any(count < [21, 21, 12, 12]) or np.any(np.bincount(group[test], minlength=4) < 3)
             or np.any(np.bincount(group[~test], minlength=4) < 6)):
-        raise ValueError(f"Insufficient tape for auto alignment {count.tolist()}. Check front view")
+        raise InsufficientTape(f"Insufficient tape for auto alignment {count.tolist()}. Check front view")
 
     def transform(delta):
         dr = Rotation.from_rotvec(delta[3:]).as_matrix()
