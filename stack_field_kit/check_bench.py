@@ -88,6 +88,13 @@ def shared_camera(bench, project, controller, task, rgb, run):
                 assert 'conflicts with Stack camera' in str(exc), str(exc)
             else:
                 raise AssertionError('Ignored conflicting stripe evidence')
+            # A crooked fourth edge is different from a camera shift.
+            crooked = abs(xy @ LINES[3,:2] + LINES[3,2] - .009 - .035*(xy[:,0]-.23)) < .009
+            rgb[:] = bare
+            rgb[partial | crooked.reshape(480,640)] = 18
+            assert 'passed' in controller.execute('check',task)
+            assert controller.policy.policy.table_fit['supported']==[True,True,True,False]
+            run()
             rgb[:] = bare
             assert 'passed' in controller.execute('check',task)
             run()
@@ -228,12 +235,12 @@ def trial(kit, console, adapter, project, task, log):
     ends = [r for r in rows if r['event']=='end']
     assert 'FileNotFoundError' in ends[0]['error']
     backups = [r for r in rows if r['event']=='camera_fallback']
-    assert [r['op'] for r in backups]==['check','check','run']
+    assert [r['op'] for r in backups]==['check','check','run','check','run']
     assert backups[-1]['stripe_offset_px']==[None]*4
     runs = [r for r in ends if r['op']=='run']
-    assert len(runs)==3 and all(r['done'] and r['status']=='returned' for r in runs)
-    assert all(runs[1]['arms'][s]['motion']=='encoder_change' for s in sides)
-    assert runs[1]['id']==backups[-1]['id']
+    assert len(runs)==4 and all(r['done'] and r['status']=='returned' for r in runs)
+    assert all(r['arms'][s]['motion']=='encoder_change' for r in runs for s in sides)
+    assert [r['id'] for r in runs[1:3]]==[r['id'] for r in backups if r['op']=='run']
     assert ends[-2]['status']=='returned'
     final = ends[-1]
     assert final['status']=='returned' and final['done']

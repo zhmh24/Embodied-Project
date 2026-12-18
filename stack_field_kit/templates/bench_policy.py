@@ -2,7 +2,7 @@
 import numpy as np
 
 from lift_sort_v2_policy import DummyPolicy as Standalone, DummyPolicyConfig
-from track1.table_alignment import InsufficientTape, _project_lines, _samples
+from track1.table_alignment import InsufficientTape, RejectedTapeFit, _project_lines, _samples
 from track1.xy_calibration import corrected
 
 
@@ -11,13 +11,18 @@ def check_visible_stripes(arm, frame):
     k, pose = arm.locator.intrinsics, arm.locator.world_to_camera
     hits = _samples(arm.rectify['front'](frame), k, pose, wide=True)
     offsets = []
+    supported = []
     for index, line in enumerate(_project_lines(k, pose)):
         points = hits[hits[:, 0] == index, 2:]
-        # Same minimum support and pixel tolerance as the alignment holdout.
-        offsets.append(float(np.median(abs(points @ line))) if len(points) >= 3 else None)
-    if any(d is not None and d > 1.8 for d in offsets):
+        distances = abs(points @ line)
+        offsets.append(float(np.median(distances)) if len(points) >= 3 else None)
+        supported.append(len(points) >= (21 if index < 2 else 12)
+                         and np.percentile(distances, 90) <= 1.8)
+    # One misplaced stripe cannot override three independently well-supported
+    # edges of the approved projection. Do not extrapolate a new pose from it.
+    if sum(supported) < 3 and any(d is not None and d > 1.8 for d in offsets):
         raise ValueError(f"Visible tape conflicts with Stack camera, stripe offsets in px {offsets}")
-    return offsets
+    return offsets, supported
 
 
 class DummyPolicy(Standalone):
@@ -37,14 +42,16 @@ class DummyPolicy(Standalone):
         def align_with_backup(cfg, frame, task):
             try:
                 report = align(cfg, frame, task)
-            except InsufficientTape as exc:
+            except (InsufficientTape, RejectedTapeFit) as exc:
                 # The failed fit did not replace the locator. It still holds the
                 # measured projection from the four anchors and two check points.
-                offsets = check_visible_stripes(arm, frame)
+                offsets, supported = check_visible_stripes(arm, frame)
+                if isinstance(exc, RejectedTapeFit) and sum(supported) < 3:
+                    raise
                 report = dict(source='stack_block_calibration', applied=False,
-                              reason=str(exc), stripe_offset_px=offsets, **backup)
+                              reason=str(exc), stripe_offset_px=offsets, supported=supported, **backup)
                 trace.log('camera_fallback', **report)
-                print('Tape incomplete. Using measured Stack camera. Verify unchanged setup.', flush=True)
+                print('Using measured Stack camera. Verify unchanged setup.', flush=True)
             if report and not report['applied']:
                 self.backup_version = backup['version']
             return report

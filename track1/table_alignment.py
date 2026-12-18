@@ -13,6 +13,10 @@ class InsufficientTape(ValueError):
     """Too few stripe samples for a fit, distinct from a rejected pose."""
 
 
+class RejectedTapeFit(ValueError):
+    """Stripe observations did not support the proposed pose correction."""
+
+
 def _project_lines(k, pose):
     h = k @ pose[:, [0, 1, 3]]
     lines = np.linalg.solve(h.T, LINES.T).T
@@ -102,10 +106,10 @@ def align_table(locator, rgb, *, wide=False):
         report["wide"] = True
     if (not fit.success or report["p90_px"] > 1.8 or shift.max() > (25 if wide else 12)
             or np.linalg.norm(fit.x[3:]) > np.deg2rad(2.5) or np.linalg.norm(fit.x[:3]) > .018):
-        raise ValueError("Inconsistent or excessive front shift. Check calibration before moving")
+        raise RejectedTapeFit("Inconsistent or excessive front shift. Check calibration before moving")
     if before-after < .35 or after > .7*before:
         if before > 1.3 or np.percentile(initial, 90) > 2.5:
-            raise ValueError("Unconfirmed table alignment. Check calibration before moving")
+            raise RejectedTapeFit("Unconfirmed table alignment. Check calibration before moving")
         return locator, report
     report["applied"] = True
     return type(locator)(k, updated), report

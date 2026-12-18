@@ -38,7 +38,9 @@ pose measured using four red cube positions and checked at two others.
 Keep the camera, table, arm bases and raw view unchanged. Check readiness again
 if the view changes. A camera bump can go undetected with no visible tape.
 If the setup moved, collect a fresh calibration. The log records camera_fallback.
-Conflicting stripe evidence or a rejected alignment must be investigated.
+One crooked edge can be ignored when three stripes support the measured pose.
+Conflicting evidence of camera movement still requires investigation. If Check
+corrected the pose and the tape then vanishes, recheck the setup before Run.
 This backup does not apply to --camera or to an unapproved Stack preview.
 
 Use a new session name on each launch. Keep bench_policy.py selected.
