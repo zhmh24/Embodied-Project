@@ -15,7 +15,6 @@ import threading
 import time
 from uuid import uuid4
 
-import av
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -75,6 +74,7 @@ def summary(root):
 
 class Video:
     def __init__(self, path):
+        import av
         self.file = av.open(str(path), "w")
         self.stream = self.file.add_stream("libx264", rate=30)
         codec = self.stream.codec_context
@@ -86,6 +86,7 @@ class Video:
         codec.thread_count = 1
 
     def add(self, image, ms):
+        import av
         frame = av.VideoFrame.from_ndarray(image, format="rgb24")
         frame.pts, frame.time_base = ms, Fraction(1,1000)
         for packet in self.stream.encode(frame):

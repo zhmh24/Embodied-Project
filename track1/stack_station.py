@@ -81,6 +81,8 @@ class StationStack(FieldStack):
         self.consecutive = 0
         self.last_xy = None
         self.next_arc_check = 0
+        self.reobserve_fold = False
+        self.view_retries = 0
 
     def _tip_transform(self, angles):
         pose = super()._tip_transform(angles)
@@ -139,6 +141,33 @@ class StationStack(FieldStack):
         # six samples + wrist consistency + short test lift even at the median.
         self.held_ticks = 0
 
+    def request_clear_view(self, q):
+        """Only before the first waypoint. Retry from a checked rising arc once."""
+        self.view_retries += 1
+        if (self.fold is None or self.fold.start is not None or self.reobserve_fold
+                or self.frame_gate is None
+                or self.view_retries < 2
+                or self.pickup_xy is not None or self.phase != "ready"
+                or self.reason == "outside_checked_region" or not self.fold.valid(q)
+                or self._tip_transform(q[:5])[2, 3] >= .065):
+            return
+        self.reobserve_fold = True
+        self.start_checked = False
+        self.last_xy = None
+        self._log("request_clear_view")
+
+    def start_centers(self, image):
+        rgb = self.rectify["front"](image)
+        items = []
+        for color in ("red", "green"):
+            xy = self.locator.locate(rgb, color, max_residual_px=5)
+            if xy is None:
+                xy = self.locator.locate_oriented(rgb, color, max_residual_px=3)
+            if not self.inside(xy):
+                return None
+            items.append(xy)
+        return np.asarray(items)
+
     def startup(self, q, image, fk):
         """Return a hold/arc command until the original start gate has passed."""
         from policy_v2 import check_start
@@ -148,7 +177,12 @@ class StationStack(FieldStack):
             if target is not None:
                 self.status(fold.blocked or "unfold")
                 return target
-        elif fk.transform(q[:5])[2, 3] <= .030:
+            if self.reobserve_fold and self.frame_gate:
+                gate = self.frame_gate
+                if gate.settled < 2 or gate.age["front"] > 0 or gate.invalid:
+                    self.status("settling_after_unfold")
+                    return q
+        elif self.reobserve_fold or fk.transform(q[:5])[2, 3] <= .030:
             if not fold or not fold.valid(q):
                 self.status("unverified_fold")
                 return q
@@ -159,13 +193,12 @@ class StationStack(FieldStack):
                 if not self.reason:
                     self.status("need_fresh_start")
                 return q
-            rgb = self.rectify["front"](image)
-            items = [self.locator.locate(rgb, col, max_residual_px=5) for col in ("red", "green")]
-            if not all(map(self.inside, items)):
+            xy = self.start_centers(image)
+            if xy is None:
                 self.last_xy = None
+                self.reobserve_fold = False
                 self.status("need_visible_cubes")
                 return q
-            xy = np.array(items)
             if self.last_xy is None or np.max(np.linalg.norm(xy-self.last_xy, axis=1)) > .003:
                 self.consecutive = 1
             else:
@@ -175,6 +208,7 @@ class StationStack(FieldStack):
                 self.status("confirm_cube_positions")
                 return q
             if not fold.plan(q, xy):
+                self.reobserve_fold = False
                 if self.reason != "unverified_swept_clearance" and np.isfinite(fold.minimum).all():
                     self._log("fold_margin", minimum_mm=(fold.minimum*1000).tolist())
                 self.status("unverified_swept_clearance")

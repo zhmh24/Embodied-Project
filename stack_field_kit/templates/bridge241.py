@@ -1,0 +1,302 @@
+"""Run the unmodified course GUI with an in-process read-only Check observer."""
+import hashlib, importlib.util, os, re, time, uuid
+from contextlib import contextmanager
+from pathlib import Path
+from station241 import HERE, COURSE_URDF, np, json, sys, j, arm, require
+
+POLICY=HERE/'live241.py'
+CTX={}
+def read(path):return json.loads(path.read_bytes())
+def key():return uuid.uuid4().hex
+def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
+
+def atomic(path,body):
+    tmp=path.with_name('.'+key())
+    try:
+        j.write(tmp,body)
+        os.replace(tmp,path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+@contextmanager
+def locked(root):
+    lock=root/'operation.lock'
+    try: lock.mkdir()
+    except FileExistsError: raise ValueError('控制台操作中，等完成后重试')
+    try: yield
+    finally: lock.rmdir()
+
+def new_session(root,offline=False):
+    require(not root.exists(),'会话目录已存在。保留该目录，换一个新会话名。')
+    root.mkdir(parents=True,exist_ok=False)
+    for name in ('frames','logs','versions'): (root/name).mkdir()
+    meta=dict(session=key(),boot=time.time(),domain='offline' if offline else 'measured',
+              station=arm.REF['station'],reference=j.REFERENCE,
+              urdf=digest(COURSE_URDF))
+    require(meta['urdf']==arm.REF['urdf_hash'],'URDF 与指尖模型不符')
+    atomic(root/'boot.json',meta)
+    atomic(root/'state.json',dict(current=None,previous=None,token=key(),generation=0))
+    return meta
+
+def verify(root,version,meta):
+    require(version and re.fullmatch('[0-9a-f]{32}',version['id']),'尚未启用标定')
+    folder=root/'versions'/version['id']
+    path=folder/'profile.json'
+    require(version['sha']==digest(path) and version['report']==digest(folder/'report.json'),'版本校验失败')
+    if 'preview' in version:
+        require(version['preview']==digest(folder/'review.png'),'轮廓图被修改，请重新核对')
+    cfg=read(path)
+    station=cfg['stack_station']
+    hardware=meta['domain']=='measured'
+    require(read(root/'boot.json')==meta and station['session']==meta['session']
+        and station['station']==cfg['station']==meta['station']==arm.REF['station']
+        and meta['reference']==j.REFERENCE
+        and cfg['domain']==meta['domain'] and cfg['valid_for_hardware'] is hardware
+        and cfg['offline_only'] is (not hardware) and station['verified'] is hardware
+        and not station.get('sim_survey') and Path(cfg['urdf']).resolve()==COURSE_URDF.resolve()
+        and digest(COURSE_URDF)==meta['urdf'],'当前控制台与标定不匹配')
+    return path
+
+def stage(root,profile,report,meta,binding,generation):
+    uid=key()
+    folder=root/'versions'/uid
+    folder.mkdir()
+    j.write(folder/'profile.json',profile)
+    j.write(folder/'report.json',report)
+    version=dict(id=uid,sha=digest(folder/'profile.json'),report=digest(folder/'report.json'),
+                 binding=binding,generation=generation)
+    path=verify(root,version,meta)
+    backend(path,meta,{'right_arm':arm.SCALE})
+    return version
+
+def switch(root,action,meta,expected=None):
+    with locked(root):
+        s=read(root/'state.json')
+        if action=='activate':
+            require((root/'candidate.json').is_file(),'无待启用的候选')
+            v=read(root/'candidate.json')
+            require(expected==v['id'] and s['generation']==v['generation'] and v.get('preview'),'候选已改变，请重新核对')
+        elif action=='rollback':
+            v=s['previous']
+            require(v and v['generation']==s['generation'] and v['id']==expected,'当前机位无上个可用版本或版本已变')
+        elif action in ('pause','moved'):
+            v=None
+        else:raise ValueError(action)
+        if v:verify(root,v,meta)
+        if action=='moved':
+            (root/'candidate.json').unlink(missing_ok=True)
+            s['previous']=None
+            s['generation']+=1
+        elif s['current']!=v and s['current'] is not None:
+            s['previous']=s['current']
+        s.update(current=v,token=key())
+        atomic(root/'state.json',s)
+    return v
+
+def scale_check(scales):
+    require(set(scales)=={'right_arm'} and np.shape(scales['right_arm'])==(6,)
+            and np.allclose(scales['right_arm'],arm.SCALE,rtol=0,atol=2e-7),'241 右臂量程不匹配')
+
+def backend(path,meta,scales):
+    from policy_v2 import DummyPolicy, DummyPolicyConfig
+    scale_check(scales)
+    os.environ['TRACK1_V2_PROFILE']=str(path)
+    os.environ['STACK_241_SESSION']=meta['session']
+    if meta['domain']=='offline': os.environ['TRACK1_V2_OFFLINE']='1'
+    else: os.environ.pop('TRACK1_V2_OFFLINE',None)
+    policy=DummyPolicy(DummyPolicyConfig(policy_type='single_arm'))
+    policy.reset()
+    policy.enable_normalized()
+    policy.set_normalized_scales(scales)
+    policy.configure('stack')
+    from station241 import StationLocator
+    loc=policy.controller.locator
+    policy.controller.locator=StationLocator(loc.intrinsics,loc.world_to_camera)
+    return policy
+
+def binding(controller):
+    port,ident=controller.arms['right_arm']
+    views=getattr(controller,'views',None)
+    aligned=views.active_for('stack') if callable(getattr(views,'active_for',None)) else getattr(views,'enabled',False)
+    require(controller.normalized and not getattr(controller,'match_lighting',False)
+        and not aligned and not getattr(controller,'wrist_lighting',{}).get('right_wrist',False),
+        '请选择 Normalized，关闭 Stack 视图对齐、顶摄和腕摄 Match lighting')
+    require(port and ident=='so101_rf' and controller.submission and Path(controller.submission).resolve()==POLICY,
+            '请选 241 右臂 so101_rf 和 live241.py')
+    cams=[str(controller.camera_ports[k] or '') for k in ('front','right_wrist')]
+    require(all(cams) and len(set(cams))==2,'请核对顶摄和右腕摄端口')
+    return [str(port),ident,*cams]
+
+def driver(controller,robots):
+    scale_check(controller.scales)
+    actual=robots['right_arm'].calibration
+    fields=('id','range_min','range_max','homing_offset','drive_mode')
+    found=[[int(getattr(actual[k],f)) for f in fields] for k in arm.ORDER]
+    require(found==arm.REF['signature'],'实际驱动读到的右臂标定与 241 不一致，禁止套用')
+
+def save_frame(root,meta,op,mismatch):
+    stamp=time.time()
+    stamps=op['stamps']
+    require(set(stamps)=={'front','wrist'} and max(abs(op['when']-v) for v in stamps.values())<=.45
+            and abs(stamps['front']-stamps['wrist'])<=.3,'图像与读数相隔过久，请静止后重试')
+    raw=op['raw']
+    head=dict(operation='check',task='stack',simulated=False,joint_order=arm.ORDER,joint_units='normalized',
+              arms={'right_arm':dict(calibration_id='so101_rf')},time=op['started'])
+    decoded=arm.decode(head,list(raw)) if meta['domain']=='measured' else np.array(raw)*arm.SCALE
+    require(all(a.shape==(480,640,3) and a.dtype==np.uint8 for a in op['images'].values()),'课程图像分辨率或格式异常')
+    record=dict(id=key(),time=stamp,started=op['started'],session=meta['session'],domain=meta['domain'],
+                binding=op['binding'],generation=op['generation'],raw=raw,q=decoded,skew_ms={k:(op['when']-v)*1000 for k,v in stamps.items()},
+                mismatch=mismatch)
+    path=root/'frames'/(record['id']+'.npz')
+    np.savez_compressed(path,front=op['images']['front'],wrist=op['images']['wrist'])
+    record['sha']=digest(path)
+    atomic(path.with_suffix('.json'),record)
+    atomic(root/'last.json',dict(id=record['id'],started=op['started']))
+    print('241 Check 已保存',record['id'][:8],flush=True)
+
+def checkpoint(root,v,ctx):
+    """Save the last preflight separately from arm calibration observations."""
+    from station241 import cv2,top
+    front=ctx['images']['front']
+    cfg=read(verify(root,v,ctx['meta']))
+    from station241 import review_camera
+    model=review_camera(cfg)
+    image=front[:,:,::-1].copy()
+    region=cv2.convexHull(np.array(cfg['stack_station']['region_mm'],'f')).reshape(-1,2)
+    outline=[]
+    # Raw top frames are distorted. Draw sampled boundaries at cube center height.
+    for a,z in zip(region,np.roll(region,-1,axis=0)):
+        outline.extend(np.linspace(a,z,24,endpoint=False))
+    xy=np.asarray(outline)
+    uv=model.project(np.c_[xy,np.full(len(xy),15.)])
+    cv2.polylines(image,[np.rint(uv).astype('i')],True,(0,200,255),2)
+    for i,clr in enumerate(('red','green')):
+        if ctx.get('checked'):
+            x,y=ctx['checked'][i]
+            pt=model.project(np.array([[x,y,15.]]))[0]
+            cv2.drawMarker(image,tuple(np.rint(pt).astype(int)),(255,255,0),cv2.MARKER_CROSS,18,2)
+        hull=top.hull(front,clr)
+        if hull is not None:cv2.polylines(image,[hull.astype('i')],True,(255,130,20),1)
+    cv2.rectangle(image,(0,0),(640,25),(25,25,25),-1)
+    label=v['id'][:8]+'   table/shoulder/cubes mm  '+str(ctx.get('gap_mm','?'))
+    cv2.putText(image,label,(5,18),0,.52,(255,255,255),1,cv2.LINE_AA)
+    cv2.imencode('.png',image)[1].tofile(root/'last_check.png')
+    atomic(root/'last_check.json',dict(version=v['id'],time=time.time(),**{
+        k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc')}))
+
+def install(mod,root,meta):
+    """No changes to the course bus, trajectory, Reset, Release or Stop methods."""
+    require(list(mod.JOINTS)==arm.ORDER,'课程关节顺序已变')
+    cls=mod.Controller
+    execute,images,samples,state=cls.execute,cls.images,cls.camera_samples,cls.read_state
+    def frames(self,task):
+        values=samples(self,task)
+        if CTX.get('mode'):
+            require(all(v[1].shape==(480,640,3) and v[1].dtype==np.uint8 for v in values.values()),
+                    '请检查相机原始图像，需 640×480，避免自动缩放影响内参')
+            if CTX.get('in_images'):CTX['stamps']={k:v[0] for k,v in values.items()}
+        return values
+    def capture(self,name):
+        if CTX.get('mode')!='check':return images(self,name)
+        CTX['in_images']=True
+        try: result=images(self,name)
+        finally: CTX['in_images']=False
+        CTX['images']={k:v.copy() for k,v in result.items()}
+        return result
+    def reading(self,robots):
+        result=state(self,robots)
+        if CTX.get('mode') and 'raw' not in CTX:
+            CTX['when']=time.monotonic()
+            driver(self,robots)
+            CTX.update(scales=self.scales,raw=result['right_arm'].tolist())
+        return result
+    def guarded(self,operation,name):
+        token=getattr(self,'field_ready',None)
+        self.field_ready=None
+        if operation not in ('check','run'):
+            if operation in ('home','reset'):
+                require(name=='stack','请切回 Stack，其他任务请用课程原控制台')
+                with locked(root):
+                    if not read(root/'state.json')['current'] and (root/'progress.json').exists():
+                        raise ValueError('采集中禁止 Reset，请先结束采集并撤离参照物')
+                    return execute(self,operation,name)
+            return execute(self,operation,name)
+        require(name=='stack' and ((self.simulation is None)==(meta['domain']=='measured')),
+                '现场启动器只支持对应会话的 Stack')
+        dev=binding(self)
+        with locked(root):
+            s=read(root/'state.json')
+            v=s['current']
+            require(read(root/'boot.json')==meta,'无效现场会话')
+            if v:require(v['binding']==dev,'端口变化，请重标')
+            if operation=='run':
+                require(v and token and token[0]==s['token'] and time.monotonic()-token[1]<120,
+                        '请先启用现场标定并重新 Check，未发送动作')
+            path=verify(root,v,meta) if v else None
+            CTX.clear()
+            CTX.update(mode=operation,profile=path,meta=meta,binding=dev,started=time.time(),
+                       generation=s['generation'],expected=token[2] if operation=='run' else None)
+            try:
+                try: result=execute(self,operation,name)
+                except RuntimeError as error:
+                    if operation=='check' and not v and str(error).startswith('Starting pose mismatch.') and 'raw' in CTX:
+                        save_frame(root,meta,CTX,True)
+                        raise RuntimeError('241 sample saved. Survey only. Run disabled. Non-Home pose.') from error
+                    raise
+                if operation=='check':
+                    if not v:
+                        save_frame(root,meta,CTX,False)
+                        raise RuntimeError('241 sample saved. Survey only. Run disabled.')
+                    require(CTX.get('checked'),'未完成 Geometry 首帧检查')
+                    self.field_ready=(s['token'],time.monotonic(),CTX['checked'])
+                    edge=' | <9 mm. Verify clearance. Recheck on Run.' if CTX.get('edge_arc') else ''
+                    return '241 Geometry ready '+v['id'][:8]+' | '+str(CTX['checked'])+edge
+                return result
+            except Exception as exc:
+                CTX['error']=str(exc)
+                raise
+            finally:
+                try:
+                    if operation=='check' and v and 'images' in CTX:
+                        try:checkpoint(root,v,CTX)
+                        except Exception as exc:print('Check 图未保存',exc,flush=True)
+                finally: CTX.clear()
+    def status(self,operation,name):
+        try:return guarded(self,operation,name)
+        except Exception as e:
+            if operation=='check' and not str(e).startswith('241 sample saved.'):
+                try:atomic(root/'last_error.json',dict(time=time.time(),message=str(e)))
+                except OSError:pass
+            raise
+    cls.camera_samples,cls.images,cls.read_state,cls.execute=frames,capture,reading,status
+
+def load_console(project):
+    path=project/'scripts'/'robot_console.py'
+    require(path.is_file(),'找不到课程 scripts/robot_console.py，请指定 --project')
+    sys.path[:0]=[str(path.parent),str(project)]
+    spec=importlib.util.spec_from_file_location('_course241',path)
+    mod=importlib.util.module_from_spec(spec)
+    sys.modules[spec.name]=mod
+    spec.loader.exec_module(mod)
+    return mod
+
+def console(root,project,extra):
+    mod=load_console(project)
+    args=mod.build_parser()
+    cli=[str(POLICY),'--normalized','--log-dir',str(root/'logs'),'--right-id','so101_rf','--left-port','']
+    for name in ('match-camera-views','match-front-lighting','match-wrist-lighting'):
+        if '--'+name in args._option_string_actions: cli.append('--no-'+name)
+    cli.extend(extra)
+    args.parse_args(cli)
+    meta=new_session(root)
+    install(mod,root,meta)
+    init=mod.Console.__init__
+    def select(self,*a,**kw):
+        init(self,*a,**kw)
+        self.task.set('stack')
+        self.select_task()
+    mod.Console.__init__=select
+    sys.argv=[mod.__file__,*cli]
+    print('241 采集模式，请在另一终端启动 guide。未激活标定时 Run 不可用。',flush=True)
+    try:return mod.main()
+    finally:atomic(root/'closed.json',dict(time=time.time()))

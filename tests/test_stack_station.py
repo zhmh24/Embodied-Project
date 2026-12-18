@@ -193,3 +193,72 @@ class TestStation(unittest.TestCase):
                 break
         self.assertTrue(c.start_checked)
         self.assertGreater(self.p.backend.station_fk.transform(fold.path[-1,:5])[2,3],.065)
+
+    def test_tilted_plane_preserves_yaw_and_blocked_start(self):
+        from track1.stack_startup import _DOWN, _RADII
+        np.testing.assert_allclose(np.linalg.norm(_DOWN, axis=1), 1.)
+        # For all yaws the furthest vertex cannot exceed the disk's support.
+        for yaw in np.linspace(0, np.pi/2, 23):
+            a = yaw + np.pi/4 + np.arange(4)*np.pi/2
+            corners = .015*np.c_[np.sqrt(2)*np.cos(a), np.sqrt(2)*np.sin(a), -np.ones(4)]
+            self.assertTrue(np.all((corners @ _DOWN.T).max(0) <= _RADII + 1e-12))
+        self.p.configure("stack")
+        c = self.p.controller
+        q = np.r_[np.radians([.44, -92.66, 87.93, 66.27, 4.40]), 23.8]
+        tip = c._tip_transform(q[:5])[:3,3]
+        self.assertFalse(c.fold.plan(q, [tip[:2], [.25,-.045]]))
+        self.assertTrue(c.fold.plan(q, [[.245,.067],[.179,.041]]), c.fold.minimum)
+        self.assertGreaterEqual(c.fold.minimum[2], .008)
+
+    def test_clear_view_needs_fresh_frames_and_confirmed_centers(self):
+        self.p.configure("stack")
+        c = self.p.controller
+        q = np.r_[np.radians([0.,-92.8,79.,72.4,3.2]),24.]
+        c.pickup_xy = None
+        c.start_checked = True
+        c.request_clear_view(q)
+        self.assertTrue(c.start_checked)
+        c.request_clear_view(q)
+        self.assertTrue(c.reobserve_fold)
+        self.assertFalse(c.start_checked)
+        fk = self.p.backend.station_fk
+        stationary = np.array([[.245,.035],[.25,-.045]])
+        with patch.object(c, "start_centers", return_value=stationary) as fit:
+            c.frame_gate.settled = 3
+            c.frame_gate.age["front"] = 1
+            np.testing.assert_array_equal(c.startup(q, None, fk), q)
+            fit.assert_not_called()
+            c.frame_gate.age["front"] = 0
+            for _ in range(2):
+                np.testing.assert_array_equal(c.startup(q, None, fk), q)
+                self.assertIsNone(c.fold.start)
+            target = c.startup(q, None, fk)
+            self.assertEqual(c.reason, "unfold")
+            self.assertLess(target[2], q[2])
+            self.assertEqual(fit.call_count, 3)
+
+    def test_clear_view_never_restarts_after_motion_or_with_missing_target(self):
+        self.p.configure("stack")
+        c = self.p.controller
+        q = np.r_[np.radians([0.,-92.8,79.,72.4,3.2]),24.]
+        c.pickup_xy = None
+        c.phase = "close"
+        for _ in range(3):
+            c.request_clear_view(q)
+        self.assertFalse(c.reobserve_fold)
+        c.phase = "ready"
+        c.request_clear_view(q)
+        c.frame_gate.settled = 3
+        with patch.object(c, "start_centers", return_value=None):
+            np.testing.assert_array_equal(c.startup(q, None, self.p.backend.station_fk), q)
+        self.assertEqual(c.reason, "need_visible_cubes")
+        self.assertIsNone(c.fold.start)
+
+    def test_rotated_center_fallback_must_be_inside_survey(self):
+        self.p.configure("stack")
+        c = self.p.controller
+        frame = np.zeros((480,640,3),np.uint8)
+        with patch.object(c.locator, "locate", return_value=None), patch.object(
+                c.locator, "locate_oriented", side_effect=[[.210,0],[.340,0],[.21,0],None]):
+            self.assertIsNone(c.start_centers(frame))
+            self.assertIsNone(c.start_centers(frame))

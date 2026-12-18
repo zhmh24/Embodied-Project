@@ -304,6 +304,7 @@ class DummyPolicy:
                     self.recheck_after = self.controller.clock + 6
                     if self.controller.reason != "outside_checked_region":
                         self.controller.status("reacquire_targets")
+                        self.controller.request_clear_view(q)
                     return self.wait_native.copy()
                 self.finished = True
                 if self.phase == "ready":

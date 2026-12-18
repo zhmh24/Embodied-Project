@@ -10,6 +10,47 @@ from scipy.spatial.transform import Rotation
 from track1.stack_mount import origin
 
 
+def _separation_axes():
+    az = np.arange(32) * np.pi / 16
+    tilt = np.arange(1, 8)[:, None] * np.pi / 16
+    return np.column_stack(((np.cos(az)*np.cos(tilt)).ravel(),
+                            (np.sin(az)*np.cos(tilt)).ravel(),
+                            np.repeat(-np.sin(tilt), len(az))))
+
+
+_DOWN = _separation_axes()
+_RADII = .015*(np.sqrt(2)*np.linalg.norm(_DOWN[:, :2], axis=1) + abs(_DOWN[:, 2]))
+
+def cylinder_bound(vertices,center,seed):
+    """Tighten a lower bound, without estimating the yaw or assuming a visible face.
+
+    A vector between convex sets suggests a separating axis. Only the support
+    gap along a unit axis, never the distance between two witness points,
+    can certify clearance. Stop early when an upper bound proves it too small.
+    """
+    radius=.015*np.sqrt(2)
+    u=seed
+    best=0.
+    w=None
+    for _ in range(24):
+        idx=np.argmax(vertices@u)
+        block=center.copy()
+        block[2]-=.015*np.sign(u[2])
+        block[:2]-=radius*u[:2]/max(np.linalg.norm(u[:2]),1.e-15)
+        a=block-vertices[idx]
+        support=center@u-np.max(vertices@u)-.015*abs(u[2])-radius*np.linalg.norm(u[:2])
+        best=max(best,support)
+        if best>=.008:break
+        if w is None:w=a
+        else:
+            direction=a-w
+            w=w+np.clip(-(w@direction)/max(direction@direction,1.e-18),0,1)*direction
+        length=np.linalg.norm(w)
+        if length<.008 or length-best<1.e-7:break
+        u=w/length
+    return best
+
+
 def _rz(angle):
     m = np.eye(4)
     m[:3, :3] = Rotation.from_euler("z", angle).as_matrix()
@@ -43,7 +84,7 @@ def meshes(path):
         v = np.unique(np.concatenate(parts), axis=0)
         return v[ConvexHull(v).vertices]
 
-    return (points("shoulder_link")[:, 0].min(), points("gripper_link"),
+    return (points("shoulder_link"), points("gripper_link"),
             points("moving_jaw_so101_v1_link"), origin(tree.find("./joint[@name='gripper']")))
 
 
@@ -52,7 +93,16 @@ class FoldedStart:
 
     def __init__(self, controller, path, arm):
         self.policy, self.arm = controller, arm
-        self.edge, self.fixed, self.moving, self.joint = meshes(Path(path).resolve())
+        self.shoulder, self.fixed, self.moving, self.joint = meshes(Path(path).resolve())
+        self.edge=self.shoulder[:,0].min()
+        # Each unit normal gives a lower bound on separation. Additional
+        # directions may prove clearance, never certify an overlapping pair.
+        a=np.arange(16)*np.pi/8
+        radius=np.tan(np.deg2rad([1,3,6,12,20,32,48,65,80]))[:,None]
+        dirs=np.c_[np.ones(radius.size*len(a)),(radius*np.sin(a)).ravel(),(radius*np.cos(a)).ravel()]
+        self.axes=dirs/np.linalg.norm(dirs,axis=1)[:,None]
+        self.support=(self.shoulder@self.axes.T).min(0)
+        self.refinements=0
         from track1.kinematics import UrdfKinematics
         self.elbow_limit = UrdfKinematics(path).limits[2, 1]
         self.to_hand = np.linalg.inv(controller.tip_frame)
@@ -76,8 +126,16 @@ class FoldedStart:
         hand, finger = self.transforms(q)
         shoulder = p.frames[0] @ _rz(q[0])
         shoulder[2, 3] += p.station_z
-        rel = np.linalg.solve(shoulder, hand)
-        gap = self.edge - (self.fixed @ rel[0, :3]).max() - rel[0, 3]
+        gap=np.inf
+        for m,v in ((hand,self.fixed),(finger,self.moving)):
+            rel=np.linalg.solve(shoulder,m)
+            plane=self.edge-(v@rel[0,:3]).max()-rel[0,3]
+            if plane<.0008:
+                hull=v@rel[:3,:3].T+rel[:3,3]
+                extra=np.max(self.support-(hull@self.axes.T).max(0))
+                if extra>=.0008:self.refinements+=1
+                plane=max(plane,extra)
+            gap=min(gap,plane)
         centers = np.column_stack((xy, [.015, .015]))
         radius = np.array([.015*np.sqrt(2), .015*np.sqrt(2), .015])
         floor = cubes = np.inf
@@ -93,6 +151,17 @@ class FoldedStart:
                 axes = np.stack((np.cos(a), np.sin(a)))
                 margin = (centers[:, :2] @ axes - (v[:, :2] @ axes).max(0)).max(1)
                 distance = np.maximum(distance, margin-radius[0])
+            if distance.min() < .008:
+                # A tilted plane can separate an inclined finger from a cube
+                # even when their horizontal projections overlap. The support
+                # of an enclosing cylinder bounds every possible cube yaw.
+                # Sampling fewer normals can only underestimate the true gap.
+                hull_support = (v @ _DOWN.T).max(0)
+                margins=centers @ _DOWN.T - hull_support - _RADII
+                bound = margins.max(1)
+                distance = np.maximum(distance, bound)
+                for i in np.flatnonzero(distance<.008):
+                    distance[i]=max(distance[i],cylinder_bound(v,centers[i],_DOWN[np.argmax(margins[i])]))
             cubes = min(cubes, distance.min())
             floor = min(floor, lo[2])
         return np.array([floor, gap, cubes])
