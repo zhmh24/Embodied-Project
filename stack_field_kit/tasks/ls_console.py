@@ -10,16 +10,72 @@ for key in ('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS'):
 import numpy as np
 
 import bridge241 as b
-from station241 import HERE, arm, require, silhouette
-from ls_fit import task_profile, solve_sort, LEFT_SPANS, LEFT_233
+from station241 import HERE, arm, require, silhouette, top
+from ls_fit import task_profile, solve_sort, LEFT_SPANS, LEFT_233, left_jaw, contact, PointError
 from ls_session import context
 from ls_policy import scales_for
 from joint_units import normalized_to_degrees
 
 POLICY = HERE/'ls_policy.py'
-STEPS = ['left empty 1','left empty 2','left block 1','left block 2'] + [
+JAWS = ['left empty 1','left empty 2','left block 1','left block 2']
+STEPS = JAWS + [
     f'{side} {i+1} {mode}' for side,n in [('right',6),('left',8)]
     for i in range(n) for mode in ('touch','photo')]
+
+
+def sequence(mode):
+    if mode=='full':
+        return STEPS
+    steps=JAWS.copy() if mode=='solo' else []
+    for i in range(6):
+        extra=' + '+JAWS[i] if mode=='paired' and i<4 else ''
+        role=('near right','near left','far left','far right','inside test','inside test')[i]
+        if i<4:
+            role+=' L roll '+('-' if i in (0,3) else '+')
+        steps.extend([f'{side} touch red {i+1} ({role})'+(extra if side=='right' else '')
+                      for side in ('right','left')])
+    return steps
+
+
+def stable_photo(controller, before, *, clock=time.monotonic, sleep=time.sleep):
+    """Observe only the live display buffer after the official Check disconnected."""
+    port=controller.camera_ports['front']
+    start=last=clock()
+    samples=[]
+    print('Lift the touching finger clear. Keep RED still until both sides saved.',flush=True)
+    while clock()-start<12.:
+        controller.gate.check()
+        sleep(.07)
+        sample=controller.frames.get(port)
+        if sample is None:
+            continue
+        stamp,frame=sample
+        if stamp<=last or stamp-start<.65 or not 0<=clock()-stamp<.4:
+            continue
+        last=stamp
+        rgb=frame[:,:,::-1]
+        uv=top.hull(rgb,'red')
+        if uv is None:
+            samples.clear()
+            continue
+        # A stationary, partially occluded cube can have a plausible hull.
+        # Require a local change from the touch frame before accepting it.
+        x,y=top.center(uv).astype(int)
+        r=int(np.ptp(uv,axis=0).max()*.8)
+        roi=np.s_[max(0,y-r):y+r,max(0,x-r):x+r]
+        diff=np.max(np.abs(rgb[roi].astype('i2')-before[roi]),axis=2)
+        if np.mean(diff>30)<.025:
+            samples.clear()
+            continue
+        if samples and (stamp-samples[-1][0]>.4 or
+                        np.max(abs(top.support(uv)-top.support(samples[0][1])))>2.):
+            samples.clear()
+        samples.append((stamp,uv))
+        if len(samples)>=4 and stamp-samples[0][0]>=.25:
+            controller.gate.check()
+            require(controller.camera_ports['front']==port,'front port changed')
+            return uv
+    raise ValueError('No stable fresh red block after 12 s. Repeat the same touch and withdraw.')
 
 
 def verify_devices(controller, robots, task):
@@ -43,7 +99,9 @@ def verify_devices(controller, robots, task):
 
 
 class Session:
-    def __init__(self, root, task, left_id):
+    def __init__(self, root, task, left_id, mode='paired'):
+        self.mode=mode
+        self.steps=sequence(mode)
         self.root,self.task,self.left_id = root,task,left_id
         self.meta = b.read(root/'boot.json')
         current = b.read(root/'state.json')
@@ -61,6 +119,7 @@ class Session:
         self.out = root/(task+'-'+self.id[:8])
         self.out.mkdir()
         self.samples = []
+        self.pending=[]
         self.binding = self.signatures = self.ready = self.candidate = None
         if task=='lift':
             self.cfg['verified']=True
@@ -92,8 +151,45 @@ class Session:
         b.verify(self.root,self.version,self.meta)
         self.binding=devices
 
-    def sample(self):
-        step=STEPS[len(self.samples)]
+    def shared(self,c):
+        n=len(self.samples)-(4 if self.mode=='solo' else 0)
+        side='right' if n%2==0 else 'left'
+        def read(name):
+            name+='_arm'
+            q=normalized_to_degrees(context['raw'][name],context['scales'][name])
+            require(q.shape==(6,) and np.isfinite(q).all() and 0<=q[5]<=100,'invalid reading')
+            return q
+        q=read(side)
+        require(q[5]>35,'open the touching gripper')
+        item=dict(q=q)
+        if side=='right':
+            z=contact([q],self.cfg['arms']['right']['joint_zero_deg'],
+                      self.cfg['tables']['right'],self.cfg['bases']['right'])[0,2]
+            require(abs(z-30.)<=3,f'right height {z:.1f} mm, repeat touch')
+            if self.mode=='paired' and n<8:
+                item['jaw']=float(read('left')[5])
+                if n==6:
+                    left_jaw([s['jaw'] for s in self.samples[::2]]+[item['jaw']],
+                             LEFT_SPANS[arm.REF['station']][-1])
+        self.withdraw=True
+        try:
+            uv=stable_photo(c,context['front'])
+        finally:
+            self.withdraw=False
+        self.devices(c)
+        if side=='right':
+            offset=4 if self.mode=='solo' else 0
+            require(all(np.linalg.norm(top.center(uv)-top.center(p['uv']))>18
+                        for p in self.samples[offset::2]+self.pending[::2]),'use a new position and repeat right')
+        elif np.max(abs(top.support(uv)-top.support(self.samples[-1]['uv'])))>3.:
+            self.samples.pop()
+            self.persist()
+            raise ValueError('Red moved or obscured. Repeat both arms. '+self.hint())
+        item['uv']=uv
+        return item
+
+    def legacy(self):
+        step=self.steps[len(self.samples)]
         side,idx,mode=step.split()
         if mode=='photo':
             value=silhouette(context['front'])
@@ -110,35 +206,63 @@ class Session:
                 value=q
             else:
                 value=float(q[5])
+        return value
+
+    def persist(self):
+        b.atomic(self.out/'samples.json',dict(mode=self.mode,steps=self.steps[:len(self.samples)],
+                 data=self.samples,pending=self.pending,signature=self.signatures,binding=self.binding))
+
+    def sample(self,c):
+        legacy=self.mode=='full' or (self.mode=='solo' and len(self.samples)<4)
+        value=self.legacy() if legacy else self.shared(c)
+        c.gate.check()
         self.samples.append(value)
-        if len(self.samples)==len(STEPS):
+        if self.pending and (len(self.samples)%2==0 or self.mode=='solo' and len(self.samples)<=4):
+            self.samples.extend(self.pending)
+            self.pending=[]
+        if len(self.samples)==len(self.steps):
             self.fit()
-        b.atomic(self.out/'samples.json',dict(steps=STEPS[:len(self.samples)],data=self.samples,
-                 signature=self.signatures,binding=self.binding))
+        self.persist()
         return self.hint()
 
     def hint(self):
         if self.candidate:
             return 'Review candidate.json. Approve in terminal, then Reset and Check.'
-        return f'{len(self.samples)+1}/{len(STEPS)} next Check = '+STEPS[len(self.samples)]
+        if getattr(self,'review_error',None):
+            return f'Use python ls_console.py redo {self.root.name} {self.out.name} {self.retry_number}'
+        return f'{len(self.samples)+1}/{len(self.steps)} next Check = '+self.steps[len(self.samples)]
 
     def fit(self):
         def rows(i,n):
             return [dict(q=self.samples[k],uv=self.samples[k+1]) for k in range(i,i+2*n,2)]
         try:
-            result,report=solve_sort(self.cfg,rows(4,6),rows(16,8),self.samples[:4],
-                                     LEFT_SPANS[arm.REF['station']])
-        except ValueError:
-            self.samples=self.samples[:-2]
-            print('Retry last pair or request redo in terminal.',self.hint(),flush=True)
-            raise
+            if self.mode=='full':
+                right,left,jaws=rows(4,6),rows(16,8),self.samples[:4]
+            else:
+                right=self.samples[-12::2]
+                left=[dict(q=l['q'],uv=r['uv']) for r,l in zip(right,self.samples[-11::2])]
+                jaws=self.samples[:4] if self.mode=='solo' else [v['jaw'] for v in right[:4]]
+            result,report=solve_sort(self.cfg,right,left,jaws,LEFT_SPANS[arm.REF['station']])
+            report['mode']=self.mode
+        except (ValueError,np.linalg.LinAlgError) as exc:
+            if self.mode=='full':
+                self.samples=self.samples[:-2]
+            else:
+                # Keep every pair for a targeted retry, including the last.
+                self.review_error=str(exc)
+                offset=4 if self.mode=='solo' else 0
+                self.retry_number=(offset+2*exc.point-1 if isinstance(exc,PointError)
+                                   else 'CHECK_NUMBER')
+            self.persist()
+            print('Fit failed.',str(exc),self.hint(),flush=True)
+            raise ValueError(str(exc)+' '+self.hint()) from exc
         self.candidate=result
         path=self.out/'candidate.json'
         b.atomic(path,dict(report=report,session=self.id,signature=self.signatures,
                            profile=result,binding=self.binding))
         self.sha=b.digest(path)
         print('Review',path,report,flush=True)
-        print('python',HERE/'ls_console.py','approve',self.root.name,self.out.name,self.sha,flush=True)
+        print('python ls_console.py approve',self.root.name,self.out.name,self.sha,flush=True)
 
     def requests(self):
         path=self.out/'request.json'
@@ -149,12 +273,24 @@ class Session:
         self.ready=None
         if req['operation']=='redo':
             n=int(req['value'])
-            require(1<=n<=len(self.samples)+1,'invalid redo index')
-            self.samples=self.samples[:n-1]
+            offset=4 if self.mode=='solo' else 0
+            require(not self.pending and 1<=n<=min(len(self.samples)+1,len(self.steps)),
+                    'finish the current pair first or check redo index')
+            if self.mode!='full' and len(self.samples)>offset and len(self.samples)%2:
+                require(n>=len(self.samples),'complete or redo the unfinished pair first')
+            if self.mode!='full':
+                count=1 if n<=offset else 2
+                start=(n-1)//count*count
+                self.pending=self.samples[start+count:]
+                self.samples=self.samples[:start]
+            else:
+                self.samples=self.samples[:n-1]
+            self.review_error=None
             self.candidate=None
             self.cfg['verified']=False
+            self.persist()
             raise RuntimeError(self.hint())
-        require(self.candidate and self.sha==req['value']==b.digest(self.out/'candidate.json'),
+        require(req['operation']=='approve' and self.candidate and self.sha==req['value']==b.digest(self.out/'candidate.json'),
                 'candidate changed')
         self.cfg=self.candidate
         self.cfg['verified']=True
@@ -214,6 +350,8 @@ def install(mod,session):
             if (session.out/'request.json').exists():
                 ready=None
             session.requests()
+            if getattr(session,'review_error',None):
+                raise ValueError(session.hint())
         capture=not session.cfg['verified']
         if operation=='run':
             require(not capture and ready and time.monotonic()-ready[0]<120,'repeat Check before Run')
@@ -231,7 +369,7 @@ def install(mod,session):
             if capture:
                 # GUI marks any normal Check return ready. A status exception
                 # here keeps Run grey during capture. It cannot send a target.
-                message=session.sample()
+                message=session.sample(self)
                 print(message,flush=True)
                 raise RuntimeError('Saved. '+message)
             if operation=='check':
@@ -253,6 +391,8 @@ def main():
     p.add_argument('value',nargs='?')
     p.add_argument('--project',type=Path,default=Path.home()/'2026eai_proj')
     p.add_argument('--left-id')
+    p.add_argument('--survey',choices=['paired','solo','full'],default='paired',
+                   help='Sort only. 12 combined, 16 separate jaw checks, or 32 original checks.')
     for option in ['right-port','left-port','front-camera','left-camera','right-camera']:
         p.add_argument('--'+option)
     args=p.parse_args()
@@ -282,13 +422,20 @@ def main():
         if '--'+name in parser._option_string_actions:
             cli.append('--no-'+name)
     parser.parse_args(cli)
-    session=Session(root,args.task,args.left_id)
+    session=Session(root,args.task,args.left_id,args.survey)
     install(mod,session)
-    init=mod.Console.__init__
+    init,tick=mod.Console.__init__,mod.Console.tick
+    def guide(self):
+        tick(self)
+        if not self.closing and self.busy and getattr(session,'withdraw',False) and not self.controller.gate.latched.is_set():
+            self.status.set('Pose read. Withdraw finger NOW. Keep red cube still. Waiting for photo.')
+    mod.Console.tick=guide
     def select(self,*a,**kw):
         init(self,*a,**kw)
         self.task.set(args.task)
         self.select_task()
+        if args.task=='sort':
+            self.status.set(session.hint())
     mod.Console.__init__=select
     if args.task=='sort':
         print(session.hint(),flush=True)

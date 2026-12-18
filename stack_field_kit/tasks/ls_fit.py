@@ -30,18 +30,65 @@ def contact(q, zero, table, base):
     return xyz @ top.rz(base[2]).T + [*base[:2],0.]
 
 
-def register_left(q, xy):
+# One extreme per independent moving run, Dec 16. Only axes 2..5 matter
+# for table height and the shoulder-local support plane. No Reset→Check
+# samples, no seeded outcomes and no Dec 17 records used to set these.
+MOTION = {
+    '241': ([[46.06593,-27.20879,76.30769,6.54945],
+             [35.42857,-8.83516,72.35165,-10.24176],
+             [43.42857,-22.63736,78.94505,-21.23077],
+             [35.86813,-9.8022,73.23077,11.64835],
+             [27.25275,3.91209,67.25275,46.02198]],
+            [[-89.58242,89.45055,70.50549,.04396],
+             [-92.48352,92.52747,68.65934,-5.84615],
+             [-93.62637,91.03297,70.24176,-1.8022],
+             [-93.62637,91.03297,70.06593,-2.15385],
+             [-93.53846,90.68132,70.24176,-2.15385]]),
+    '233': ([[29.84615,-13.36264,80.74725,41.27473]],
+            [[-91.56044,94.06593,69.84615,-.57143]]),
+}
+
+
+def motion_bounds(x):
+    # A negative support-plane gap is inconclusive. We use it as weak,
+    # one-sided evidence only, never to waive a geometric runtime check.
+    floor, folded = MOTION[arm.REF['station']]
+    q = np.zeros((len(floor)+len(folded),6))
+    q[:,1:5] = np.array(floor+folded)-x[:4]
+    q[:,:5] -= arm.ZERO
+    g = arm.geometry(q, [0.,0.,0.,arm.REF['table']-x[7]])
+    return np.array([g['floor'][:len(floor)].min(),g['gap'][len(floor):].min()])
+
+
+class PointError(ValueError):
+    """Largest observed residual is a retry suggestion, not a diagnosis."""
+    def __init__(self, message, errors):
+        self.point = int(np.argmax(errors))+1
+        super().__init__(f'{message} {np.round(errors,2)}. Inspect point {self.point}.')
+
+
+def register_left(q, xy, *, history=True, use_motion=True):
     # Shoulder pan zero and base yaw are observationally equivalent. Set pan
     # to zero, solve a single effective yaw. A weak prior regularizes roll.
     target = np.c_[xy,np.full(len(xy),30.)]
     prior = np.array([0.,5.,0.,0.,0.,358.,0.,0.])
+    if history:
+        prior[7]=arm.REF['table']
     def residual(x):
         p = contact(q, np.r_[0.,x[:4]], x[7], x[4:7])
         return p-target
+    n = len(q)-2
     def cost(x):
-        return np.r_[residual(x)[:6].ravel(), (x-prior)/[6.,6.,6.,2.,12.,12.,6.,6.]]
-    require(len(q)==8 and np.min(np.ptp(xy[:6],axis=0))>=60 and
-            np.ptp(np.sum(np.asarray(q)[:6,1:4],axis=1))>=17, 'spread left XY and vary wrist pitch')
+        base = np.r_[residual(x)[:n].ravel(), (x-prior)/[6.,6.,6.,2.,12.,12.,6.,2.5 if history else 6.]]
+        if not history or not use_motion:
+            return base
+        # Unknown flex, mounting and incomplete contact labels. Limit
+        # leverage even for a gross disagreement with the current session.
+        penalty = np.minimum(motion_bounds(x)+[2.,1.],0.)/[5.,3.]
+        weight = 1. if arm.REF['station']=='241' else .5
+        return np.r_[base,weight*penalty]
+    require(n in (4,6) and len(xy)==len(q) and np.min(np.ptp(xy[:n],axis=0))>=60 and
+            np.ptp(np.sum(np.asarray(q)[:n,1:4],axis=1))>=17, 'spread left XY and vary wrist pitch')
     fit = least_squares(cost, prior, bounds=([-14,-12,-14,-10,-25,330,-14,-15],
                                            [14,18,14,10,25,386,14,15]),
                         loss='soft_l1', x_scale='jac', max_nfev=100)
@@ -50,14 +97,16 @@ def register_left(q, xy):
     # A robust solver rescales its Jacobian according to residual size.
     # Check identifiability from physical derivatives only. Keep the
     # independent 3 mm position checks and all parameter bounds unchanged.
-    jac=np.stack([((residual(x+v)[:6]-residual(x-v)[:6])/.002).ravel()
+    jac=np.stack([((residual(x+v)[:n]-residual(x-v)[:n])/.002).ravel()
                   for v in np.eye(len(x))*.001],axis=1)
     singular = np.linalg.svd(jac,compute_uv=False)
-    require(fit.success and not fit.active_mask.any() and singular[-1]>.035 and
-            max(errors[:6])<=3 and max(errors[6:])<=3,
-            'left registration failed (fit 1-6, validation 7-8) mm '+str(errors.round(2))
-            +f', min singular {singular[-1]:.4f}, bound {bool(fit.active_mask.any())}')
-    return x, dict(errors_mm=errors.tolist(), min_singular=float(singular[-1]))
+    require(fit.success and not fit.active_mask.any() and singular[-1]>.035,
+            f'left registration geometry weak, min singular {singular[-1]:.4f}, '
+            f'bound {bool(fit.active_mask.any())}. Vary wrist roll and pitch at the corners.')
+    if max(errors)>3:
+        raise PointError(f'left registration (fit 1-{n}, validation {n+1}-{n+2}) mm',errors)
+    return x, dict(errors_mm=errors.tolist(), min_singular=float(singular[-1]),
+                   history=history and use_motion, motion_floor_plane_mm=motion_bounds(x).tolist())
 
 
 def left_jaw(samples, span):
@@ -80,7 +129,11 @@ def solve_sort(profile, right, left, jaws, left_span):
     Last two placements per arm are strictly excluded from both fits.
     """
     cfg = copy.deepcopy(profile)
-    require(cfg['task']=='sort' and len(right)==6 and len(left)==8,'need 6 right + 8 left')
+    shared = len(left)==6
+    require(cfg['task']=='sort' and len(right)==6 and len(left) in (6,8),'need 6 shared or 6 right + 8 left')
+    if shared:
+        require(all(np.array_equal(a['uv'],b['uv']) for a,b in zip(right,left)),
+                'shared contacts require one common photo per pair')
     require(list(left_span)==LEFT_SPANS[cfg['station']], 'verify left motor ranges')
     for rows in [right,left]:
         centers = np.array([top.center(p['uv']) for p in rows])
@@ -89,23 +142,28 @@ def solve_sort(profile, right, left, jaws, left_span):
             require(not i or np.linalg.norm(p-centers[:i],axis=1).min()>18,'use distinct locations')
     pts = contact([r['q'] for r in right], cfg['arms']['right']['joint_zero_deg'],
                   cfg['tables']['right'], cfg['bases']['right'])
-    require(abs(pts[:,2]-30.).max()<=3, 'right contact Z mismatch')
+    if abs(pts[:,2]-30.).max()>3:
+        raise PointError('right contact Z error mm',abs(pts[:,2]-30.))
     refs = [top.Anchor(np.r_[p[:2],0.],r['uv']) for p,r in zip(pts[:4],right)]
     model = top.MeasuredPose(cfg['front_K'],cfg['front_dist']).fit(refs)
     require(model.ok,'Sort top fit failed')
     def locate(rows):
         poses = [model.locate(r['uv']) for r in rows]
-        require(all(err<2.5 for _,err in poses),'cube shape residual')
+        if not all(err<2.5 for _,err in poses):
+            raise PointError('cube shape residual px',[err for _,err in poses])
         return np.array([p[:2] for p,_ in poses])
-    err = np.linalg.norm(locate(right)-pts[:,:2],axis=1)
-    require(err.max()<=3, 'right fit/validation mm '+str(err.round(2)))
-    xy = locate(left)
+    centers = locate(right)
+    err = np.linalg.norm(centers-pts[:,:2],axis=1)
+    if err.max()>3:
+        raise PointError('right fit/validation mm',err)
+    xy = centers if shared else locate(left)
     for points in [pts[:,:2],xy]:
         hull=cv2.convexHull(points[:-2].astype('f'))
-        require(all(cv2.pointPolygonTest(hull,tuple(p),True)>=-1. for p in points[-2:]),
-                'choose both validation points inside the fitted area')
-    x, report = register_left([r['q'] for r in left],xy)
-    region = cv2.convexHull(np.vstack([pts[:4,:2],xy[:6]]).astype('f'))[:,0]
+        outside = [-cv2.pointPolygonTest(hull,tuple(p),True) for p in points[-2:]]
+        if max(outside)>1.:
+            raise PointError('validation outside fitted area mm',np.r_[np.zeros(len(points)-2),outside])
+    x, report = register_left([r['q'] for r in left],xy,history=shared)
+    region = cv2.convexHull(np.vstack([pts[:4,:2],xy[:-2]]).astype('f'))[:,0]
     require(cv2.contourArea(region)>10500,'cover more of the middle region')
     jaw, mapping = left_jaw(jaws,left_span[-1])
     cfg['bases']['left'] = x[4:7].tolist()

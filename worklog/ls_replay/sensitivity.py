@@ -28,13 +28,14 @@ for sd in [0.,.5,1.,2.]:
     dq=delta@perturb*100
     q2=q+np.rint(dq/(360/4095))*(360/4095)
     try:
-        x,d=register_left(q2,xy)
+        x,d=register_left(q2,xy,history=len(q)==6,use_motion=not os.getenv('NO_MOTION'))
         def predict(a):return contact(a,[0.,*x[:4]],x[7],x[4:7])
         e=np.linalg.norm(predict(starts)-fk(starts),axis=1)
-        report.append(dict(passed=True,check=max(d['errors_mm'][6:]),median=np.median(e),worst=e.max()))
+        report.append(dict(passed=True,check=max(d['errors_mm'][-2:]),median=np.median(e),worst=e.max()))
     except ValueError as ex: report.append(dict(passed=False,reason=str(ex)))
  a=[v for v in report if v['passed']]
  print(sid,sd,len(a),len(report),np.round(np.percentile([v['worst'] for v in a],[50,90,100]),2) if a else '-')
  out.append(dict(sd_mm=sd,trials=report))
 results.mkdir(exist_ok=True,parents=True)
-save(results/('sensitivity_'+sid+'.json'),out)
+name='_full' if len(q)==8 else ('_ablation' if os.getenv('NO_MOTION') else '_shared')
+save(results/('sensitivity_'+sid+name+'.json'),out)

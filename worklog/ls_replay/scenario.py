@@ -29,10 +29,13 @@ def rig(sid,task):
         # Left absolute zeros were not logged. Use an explicit, separately labelled test hypothesis.
         delta=np.array([1.,-1.2,5.,1.4,-1.]) if sid=='241' else np.array([-.6,.7,6.,1.2,.8])
         mode=os.environ.get('LEFT_MODEL','symmetric')
-        if mode not in ('first','symmetric','prior','clearance'):raise ValueError(mode)
+        if mode not in ('first','symmetric','prior','clearance','motion'):raise ValueError(mode)
         if mode=='symmetric':delta=zero.copy()
         if mode=='clearance':delta=np.array([1.,-1.,10.,2.,-1.]) if sid=='241' else np.array([-.6,.7,8.,3.,.8])
         if mode=='prior':delta=np.array([2.93,.8,5.56,-.23,.12])
+        if mode=='motion':
+            # Offline sensitivity scenario only. See motion_audit.py.
+            delta=np.array([0.,-1.978022,15.610635,.254639,0.]) if sid=='241' else np.array([0.,1.218617,6.99715,2.640368,0.])
         n=cfg['spans']['left'][-1]
         opening=(9.1 if sid=='241' else 7.5)-2*4095/(360*n)*100
         bounds=np.array([opening,opening+110*4095/(360*n)*100])
