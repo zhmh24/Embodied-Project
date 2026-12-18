@@ -18,7 +18,45 @@ def stub(name, **items):
     sys.modules[name] = module
 
 
-def trial(kit, console, adapter, project, quick=False):
+def check_live_tape(project,record):
+    from first_run import station_prior, preview, cv2, np
+    from station241 import top, review_camera
+    from track1.table_alignment import LINES
+    from track1.field_table import INNER
+    from rehearse241 import draw
+    # Draw a different mount from the saved hint. No pose is passed to the estimator.
+    cam=station_prior()
+    truth=np.array([232.,179.,420.])
+    cam['front_from_base']=np.c_[top.AXES,-top.AXES@truth/1000]
+    pose=review_camera(cam)
+    y,x=np.mgrid[0:480,0:640]
+    uv=np.stack([x,y],axis=-1).reshape(-1,2)
+    rays=np.c_[pose.rays(uv),np.ones(len(uv))]@pose.rot
+    xy=pose.pos[:2]/1000-.42*rays[:,:2]/rays[:,2:]
+    tape=(abs(xy@LINES[:,:2].T+LINES[:,2])<.009).any(axis=1)
+    img=np.repeat(np.where(tape,18,216).astype('uint8').reshape(480,640,1),3,axis=2)
+    for x,y,color in [(202.,34.,(200,25,25)),(248.,-10.,(25,180,25))]:
+        draw(pose.project(top.cube([x,y,0.])),color,img)
+    # Simulate a readable but stale camera_views.json on this PC.
+    path=project/'calibration'/'camera_views.json'
+    path.parent.mkdir()
+    observed=pose.project(INNER*1000)[[0,1,3,2]]+[16.,4.]
+    import json
+    path.write_text(json.dumps(dict(front=dict(observed=observed.tolist()))))
+    cfg,_=preview(project,dict(record,images={'front':img}))
+    assert cfg['front_source'].startswith('live tape'),cfg.get('live_pose_error')
+    assert cfg['saved_pose']['source']==str(path)
+    assert np.linalg.norm(cfg['camera_center_mm']-truth)<6,cfg['camera_center_mm']
+    assert set(cfg['object_xy_mm'])=={'red','green'}
+    for name,target in [('red',[202.,34.]),('green',[248.,-10.])]:
+        assert np.linalg.norm(cfg['object_xy_mm'][name]-target)<3,cfg['object_xy_mm']
+    path.write_text('{"front":{"observed":[[1,2]]}}')
+    assert 'rejected' in station_prior(project)
+    path.unlink()
+    print('PASS | live tape over stale file, camera center mm',cfg['camera_center_mm'])
+
+
+def trial(kit, console, adapter, project, quick=False, station_prior=False, upgrade=False):
     sys.path.insert(0, str(kit))
     import field as f
     import field_units
@@ -68,7 +106,8 @@ def trial(kit, console, adapter, project, quick=False):
     q = np.arange(6.)+1.
     np.testing.assert_allclose(field_units.normalized_to_degrees(q,scale),q*scale)
     np.testing.assert_allclose(field_units.degrees_to_normalized(q*scale,scale),q)
-    rows,jaws,points,_,img = simulate(400,[.4,-.7,-.4,-1.6])
+    delta=[0.,0.,0.,0.] if station_prior else [.4,-.7,-.4,-1.6]
+    rows,jaws,points,_,img = simulate(400,delta)
     frames = {}
     class Feed:
         def get(self, key):
@@ -91,7 +130,7 @@ def trial(kit, console, adapter, project, quick=False):
             return
         raise AssertionError('Run was allowed without a recent Check')
     blocked()
-    q = quant(np.array(arm.REF['demo_initial'])-np.array([0,.4,-.7,-.4,0,0]))
+    q = quant(np.array(arm.REF['demo_initial'])-np.r_[0.,delta[:3],0.,0.])
     frames.update(front=img,wrist=points[-1]['wrist'])
     def attempt():
         try:
@@ -103,9 +142,19 @@ def trial(kit, console, adapter, project, quick=False):
         return {r['name']:r['status'] for r in b.read(root/'check_report.json')['rows']}
     results=attempt()
     assert results['Driver signature and scales']=='PASS'
-    assert results['Front camera to base']=='MISSING' and results['Stack policy preflight']=='UNCHECKED'
+    assert results['Stack policy preflight']=='UNCHECKED'
+    assert results['Table and joint offsets']=='ESTIMATED'
+    draft=b.read(root/'estimate.json')
+    assert not draft['valid_for_hardware'] and draft['domain']=='estimate'
+    assert (root/'estimate.png').is_file() and not (root/'candidate.json').exists()
+    if arm.REF['station']=='241':
+        assert max(draft['corner_residual_px'])<2.4
+        assert abs(draft['camera_center_mm'][2]-386.64)<.1
+    else:
+        assert 'front_from_base' not in draft
     assert not (root/'progress.json').exists() and not (root/'last.json').exists()
     assert not list((root/'frames').iterdir())
+    check_live_tape(project,dict(raw=q/scale,binding=['test']))
     blocked()
     with patch.object(c,'match_lighting',True):
         try:
@@ -127,7 +176,7 @@ def trial(kit, console, adapter, project, quick=False):
     failure=b.read(root/'check_report.json')
     assert '标定' in failure['error'] and failure['rows'][1]['status']=='FAIL'
     blocked()
-    args = SimpleNamespace(mode='collect',quick=quick,full=False,top=False,
+    args = SimpleNamespace(mode='collect',quick=quick,station_prior=station_prior,full=False,top=False,
                            repeat=False,levels=None,redo=None)
     seen = []
     def sample(folder,key,label):
@@ -164,7 +213,12 @@ def trial(kit, console, adapter, project, quick=False):
         else:
             raise AssertionError('Incomplete data accepted')
         f.guide(root,meta,args)
-        assert len(seen)==(20 if quick else 39) and not (root/'candidate.json').exists()
+        assert len(seen)==(18 if station_prior else 20 if quick else 39) and not (root/'candidate.json').exists()
+        if upgrade:
+            args.station_prior=False
+            args.full=True
+            f.guide(root,meta,args)
+            assert len(seen)==33 and set(seen[-15:])=={f'j{i}' for i in range(3,18)}
         blocked()
         try:
             version = f.fit_saved(root,meta)
@@ -174,7 +228,16 @@ def trial(kit, console, adapter, project, quick=False):
             version = f.fit_saved(root,meta)
     data = b.read(root/'progress.json')
     assert b.read(root/'state.json')['current'] is None
-    q = quant(np.array(arm.REF['demo_initial'])-np.array([0,.4,-.7,-.4,0,0]))
+    if station_prior:
+        from station241 import verify_station
+        shifted,_,bad_points,_,_=simulate(400,[0.,0.,0.,3.])
+        try:
+            verify_station(shifted[:2],bad_points)
+        except ValueError as exc:
+            assert 'offsets failed' in str(exc)
+        else:
+            raise AssertionError('Incorrect table height accepted')
+    q = quant(np.array(arm.REF['demo_initial'])-np.r_[0.,delta[:3],0.,0.])
     frames.update(front=img,wrist=points[-1]['wrist'])
     assert attempt()['Front camera to base']=='PENDING'
     blocked()
@@ -210,8 +273,11 @@ def trial(kit, console, adapter, project, quick=False):
 if __name__=='__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--quick',action='store_true')
+    parser.add_argument('--station-prior',action='store_true')
+    parser.add_argument('--upgrade',action='store_true')
     for key in ('kit','console','adapter'):
         parser.add_argument('--'+key,type=Path,required=True)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
-        trial(args.kit.resolve(),args.console,args.adapter,Path(folder),args.quick)
+        trial(args.kit.resolve(),args.console,args.adapter,Path(folder),args.quick,
+              args.station_prior or args.upgrade,args.upgrade)

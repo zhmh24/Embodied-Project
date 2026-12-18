@@ -13,7 +13,7 @@ MODULES = """__init__ arm_spec stack_mount stack_top front_cube stack_inspection
 front_policy stack_v2 stack_recovery table_alignment stack_selfcal stack_field kinematics console_policy
 stack_startup stack_station v2_rig swap_motion swap_v2 stack_record real_front
 stack_place scripted_sort feedback_policy feedback_v2 stack_feedback field_table""".split()
-SCRIPTS = """bridge241 field joint241 live241 occlusion241 quick241 rehearse241 station241 test_contacts""".split()
+SCRIPTS = """bridge241 field first_run joint241 live241 occlusion241 quick241 rehearse241 station241 test_contacts""".split()
 SCIPY_SHA = '9eeb9b5f5997f75507814ed9d298ab23f62cf79f5a3ef90031b1ee2506abdb5b'
 
 
@@ -52,6 +52,7 @@ def build(args, station):
     if ref['station'] != station or ref['valid_for_hardware']:
         raise ValueError('Expected a station prior with hardware activation disabled')
     sources = {f'{n}.py': HERE / 'templates' / f'{n}.py' for n in SCRIPTS}
+    sources['initial.json'] = HERE/station/'initial.json'
     for n in ['jaw241.npz', 'sim_truth.json']:
         sources[n] = HERE / 'templates' / n
     for n in ['README.md', 'reference.json', 'priors241.json', 'reset_reference.json', 'synthetic_geometries.npz']:

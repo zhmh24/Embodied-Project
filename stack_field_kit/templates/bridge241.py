@@ -184,7 +184,7 @@ def checkpoint(root,v,ctx):
     atomic(root/'last_check.json',dict(version=v['id'],time=time.time(),**{
         k:ctx.get(k) for k in ('checked','reason','gap_mm','path_mm','raw','error','partial','limit_detail','edge_arc')}))
 
-def check_report(root,meta,record,error):
+def check_report(root,meta,record,error,project):
     """Describe one Check. This file never supplies readiness or calibration."""
     from station241 import top
     state=read(root/'state.json')
@@ -218,8 +218,37 @@ def check_report(root,meta,record,error):
         calibration,detail='INACTIVE','survey in progress or paused'
     else:
         calibration,detail='MISSING','no measured profile in this session'
-    for name in ('Table and joint offsets','Gripper opening','Front camera to base','Wrist camera to hand'):
-        note(name,calibration,detail)
+    estimates={}
+    if calibration=='MISSING' and 'raw' in record and 'front' in images:
+        from first_run import preview,cv2
+        dest=root/'estimate.json'
+        picture=root/'estimate.png'
+        dest.unlink(missing_ok=True)
+        picture.unlink(missing_ok=True)
+        try:
+            cfg,canvas=preview(project,record)
+            cfg.update(session=meta['session'],time=time.time())
+            atomic(dest,cfg)
+            cv2.imencode('.png',canvas)[1].tofile(picture)
+            estimates.update(table=f"{cfg['table_z_mm']:.2f} mm, stored offsets",
+                             grip=f"{cfg['jaw']['held_width_pct']:.3f}% historical width",
+                             wrist='station optics and mount')
+            if 'front_source' in cfg:
+                estimates['front']=cfg['front_source']
+                if 'live_pose_error' in cfg:
+                    note('Front pose','UNVERIFIED','saved corners only, current camera may have moved')
+                note('Estimated block XY mm','PREVIEW',str({k:np.round(x,1).tolist()
+                     for k,x in cfg.get('object_xy_mm',{}).items()}))
+                if 'initial_gap_mm' in cfg:
+                    note('Estimated gaps mm','PREVIEW',str(np.round(cfg['initial_gap_mm'],2)))
+            if 'live_pose_error' in cfg:note('Live tape fit','UNCHECKED',cfg['live_pose_error'])
+            note('Estimate files','PREVIEW',str(dest)+' and '+str(picture))
+        except Exception as exc:
+            note('Estimate','FAIL',str(exc))
+    for key,name in [('table','Table and joint offsets'),('grip','Gripper opening'),
+                     ('front','Front camera to base'),('wrist','Wrist camera to hand')]:
+        if key in estimates:note(name,'ESTIMATED',estimates[key])
+        else:note(name,calibration,detail)
     if record.get('gap_mm') is not None:
         note('Table / shoulder / block gaps','INFO',str(record['gap_mm'])+' mm')
     if record.get('path_mm') is not None:
@@ -338,7 +367,7 @@ def install(mod,root,meta):
             raise
         finally:
             if operation=='check' and not error.startswith('241 sample saved.'):
-                try:check_report(root,meta,record,error)
+                try:check_report(root,meta,record,error,mod.ROOT)
                 except Exception as exc:print('Could not write Check report',exc,flush=True)
     cls.camera_samples,cls.images,cls.read_state,cls.execute=frames,capture,reading,status
 

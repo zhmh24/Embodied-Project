@@ -32,26 +32,35 @@ Place the two blocks for Stack. Click Check readiness before collecting anything
 The console requires a passing Check before it enables Run. Read terminal A or
 field_241/sessions/round1/check_report.json. The list is informational only.
 PASS and FAIL refer to tested conditions. UNCHECKED means the test did not run.
-MISSING means the session lacks a measured profile. ACTIVE means a profile is loaded.
+ESTIMATED means a station prior is available. MISSING means no estimate is available.
+ACTIVE means an accepted profile is loaded.
 SEEN or UNCLEAR describes raw image contours only. It does not establish a 3D position.
 If an active profile passes, proceed to the operator review below. No survey is needed.
 New sessions start without a measured front camera pose. No motion is sent on Check.
 Fix any hardware, settings or scene problems with staff before taking measurements.
 
-Terminal B | Full calibration when needed, same desktop and session
+The initial Check saves estimate.json and estimate.png in the session folder when
+the driver and raw front frame are available. Cyan outlines the expected tape opening.
+Yellow crosses show estimated block centers. The live tape fit is preferred.
+Saved front.observed corners assume the inner central tape opening. They may be stale.
+No estimate can authorize motion or replace the final Check.
 
-Confirm staff permit static positioning and can support the arm. See the full survey
-section in field_241/README.md. Prepare a bare table, 30 mm red block, stable 60 mm
-reference surface and near/far marks. Leave the GUI open.
+Terminal B | Verify station values or collect a full calibration
+
+Confirm staff permit static positioning and can support the arm. Prepare a bare
+table and a 30 mm red block. Leave the GUI open.
 
 cd ~/2026eai_proj/student_env_files/emb/stack241
 source ~/2026eai_proj/.venv/bin/activate
-python field_241/field.py collect round1 --full
+python field_241/field.py collect round1 --station-prior
 
 Wait for each prompt in B. Once still, click Check once in the GUI.
 "sample saved. Survey only. Run disabled." is expected. B confirms each accepted sample.
-Allow 39 valid Checks plus any requested repeats or verification points.
-Ctrl+C pauses collection. Repeat collect round1 --full in the same session to resume.
+The station option checks the stored offsets and table height against two bare table
+contacts (near and far, reach difference at least 45 mm) and six red block contacts.
+Also take four gripper samples and six paired front/wrist views. Expect 18 accepted
+Checks plus extra front views when occluded. Keep each block still until prompted.
+Ctrl+C pauses collection. Repeat the same command to resume.
 Data stays in field_241/sessions/round1/frames and progress.json.
 Leave the console open. Keep the camera, arm base and ports unchanged.
 
@@ -59,6 +68,14 @@ Terminal B | Fit a candidate from saved samples only
 
 python field_241/field.py fit round1
 
+Full alternative if the priors disagree or you prefer a fresh fit
+
+python field_241/field.py collect round1 --full
+python field_241/field.py fit round1
+
+See the full survey section in field_241/README.md. Prepare a stable 60 mm reference
+and near/far marks. Expect 39 Checks from scratch. In the same unchanged session,
+the full option keeps accepted paired images and adds the missing contact samples.
 If asked for v1 and v2, repeat collect round1 --full then fit round1.
 After a successful fit, review the displayed report.json and review.png paths.
 Check the camera alignment, coverage and fit before continuing.

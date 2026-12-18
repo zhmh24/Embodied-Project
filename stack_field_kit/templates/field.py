@@ -50,6 +50,7 @@ def checklist(data):
     seq=tasks(data['levels'],data['fast'],data.get('repeat'),data.get('compact'),data.get('paired'))
     result=[]
     for k,label in seq:
+        if data.get('station_prior') and k in ('j3','j4'):continue
         result.append((k,label))
         if k.startswith('w') and data.get('paired') and k[1:] in data.get('extra_top',[]):
             result.append(('t'+k[1:],'红块保持不动，手臂移开，只补顶图'))
@@ -192,6 +193,7 @@ def joint_rows(data):
     seq=j.plan('joint',data['levels'])
     rows=[]
     for i,(spec,_) in enumerate(seq,1):
+        if data.get('station_prior') and i>2:break
         if data.get('compact') and i>4:break
         q=data['samples'][f'j{i}']['q']
         j.pose_quality(np.asarray(q),spec['kind'],rows)
@@ -226,9 +228,24 @@ def solve(root,meta,data):
         prior=(read(path)['wrist_from_tip'],old_report['wrist'])
     compact=data.get('compact',False)
     profile,report=survey(rows,jaws,points,meta['session'],live=meta['domain']=='measured',prior_hand=prior,
+            station_prior=data.get('station_prior',False),
             compact=compact,prior_joints=old_report['joints'] if data['fast'] else None,confirm=confirmations(data))
+    # Compare the original estimate against measured points. Never mix a
+    # first-frame projection or trial jaw widths into the actual observations.
+    if (root/'estimate.json').is_file():
+        try:
+            from station241 import review_camera
+            initial=read(root/'estimate.json')
+            if initial['session']==meta['session'] and initial['binding']==data['binding'] and 'front_from_base' in initial:
+                model=review_camera(initial)
+                report['initial_front_error_mm']=[
+                    float(np.linalg.norm(model.locate(silhouette(p['front']))[0][:2]-
+                          report['top'][str(i)]['xyz_mm'][:2])) for i,p in enumerate(points,1)]
+        except (OSError,ValueError,TypeError,KeyError,cv2.error) as exc:
+            print('Initial estimate comparison unavailable',exc)
     report.update(samples={k:r['id'] for k,r in records.items()},source=data.get('source'),
-                  levels=data['levels'],top_only=data['fast'],compact=compact,paired=data.get('paired',False))
+                  levels=data['levels'],top_only=data['fast'],compact=compact,paired=data.get('paired',False),
+                  station_prior=data.get('station_prior',False))
     with b.locked(root):
         s=read(root/'state.json')
         require(not s['current'] and s['generation']==data['generation'],'机位已变，请重新采集')
@@ -278,6 +295,10 @@ def preview(root,version,meta):
     for message in diag['warnings']:print('提醒',message,'。核对当前机台，Reset 后必须重新 Check。')
     if rep['joints'].get('confirmation'):print('独立验收 v1/v2 误差 mm',rep['joints']['confirmation']['fit_mm'])
     print('桌面 mm',round(cfg['stack_station']['table_z_mm'],3),'夹持读数',cfg['jaw_profile']['width'])
+    if rep['joints']['method']=='station_prior_checked':
+        print('Station prior errors mm, table then block',np.round(rep['joints']['errors_mm']['height_check'],2))
+    if 'initial_front_error_mm' in rep:
+        print('Initial camera estimate vs contacts mm',np.round(rep['initial_front_error_mm'],2))
     print('顶摄光心 XYZ mm',np.round(rep['mount_mm'],2))
     print('顶图验收范围四角 XY mm',np.round(cfg['stack_station']['region_mm'],1).tolist())
     print('腕摄焦距 px',round(cfg['wrist_K'][0][0],2),'多距离拟合' if rep['wrist'].get('variable_focus') else '沿用针孔先验')
@@ -326,11 +347,15 @@ def guide(root,meta,args):
     file=root/'progress.json'
     s=read(root/'state.json')
     collect=args.mode=='collect'
-    quick=args.quick
+    station_prior=getattr(args,'station_prior',False)
+    require(not (station_prior and args.quick),'Choose either --station-prior or --quick')
+    quick=args.quick or station_prior
     full=getattr(args,'full',False)
     require(not quick or not (args.repeat or args.top or full),'--quick 单独使用，重复对中请走完整模式')
     data=read(file) if file.exists() else dict(levels=j.check_levels([0,*(args.levels or [30,60])]),
-        samples={},generation=0,fast=False,repeat=args.repeat,compact=quick,paired=quick,extra_top=[])
+        samples={},generation=0,fast=False,repeat=args.repeat,compact=quick,paired=quick,extra_top=[],
+        station_prior=station_prior)
+    if quick:require(data.get('station_prior',False)==station_prior,'Resume the existing mode or use --full')
     if quick:require(data.get('compact') and not data['fast'],'已有其他模式进度，请用 guide 续采')
     if full and data.get('compact'):
         require(not s['current'] and not data['fast'] and not args.top and not args.repeat,
@@ -338,6 +363,7 @@ def guide(root,meta,args):
         require(not args.levels or args.levels[0]==30,'补测时保留已测 30 mm 触点')
         if args.levels:data['levels']=j.check_levels([0,*args.levels])
         data['compact']=False
+        data['station_prior']=False
         data['verify']=False
         for name in ('v1','v2'):data['samples'].pop(name,None)
         atomic(file,data)
@@ -354,7 +380,7 @@ def guide(root,meta,args):
         old=read(b.verify(root,src,meta).with_name('report.json'))
         require(not args.levels or old['levels']==[0,*args.levels],'仅重标顶摄时沿用原来的参考高度')
         data=dict(source=src,levels=old['levels'],fast=True,repeat=args.repeat,generation=s['generation']+1,
-                  compact=old.get('compact',False),paired=False,extra_top=[],
+                  compact=old.get('compact',False),station_prior=old.get('station_prior',False),paired=False,extra_top=[],
                   binding=src['binding'],samples={k:read(root/'frames'/(v+'.json'))
                   for k,v in old['samples'].items() if k[0] in 'ja'})
         b.switch(root,'moved',meta)
@@ -402,7 +428,9 @@ def guide(root,meta,args):
     print('仅在现场允许的静态摆姿下操作，先支撑机械臂。采集时不用 Run 或 Reset。')
     print('采集时窗口提示 241 sample saved，以下方回执为准。')
     print('参考高度 mm',data['levels'][:2] if data.get('compact') else data['levels'],'剩余',sum(k not in data['samples'] for k,_ in seq),'个 Check。')
-    if data.get('compact') and not data['fast']:
+    if data.get('station_prior'):
+        print('先验复核。只触两次裸桌，近远伸展距离差至少 45 mm。随后检查夹爪、六处对中和双摄。')
+    elif data.get('compact') and not data['fast']:
         print('快速标定。前三次碰裸桌，第 4 次碰红块顶面。相机每点先触再拍，遇遮挡按提示补顶图。')
     elif not data['fast']:print('裸桌上近、远两处各自四次对准同一点。')
     for ix,(k,label) in enumerate(seq,1):
@@ -533,6 +561,7 @@ def main():
             for opt in ('right-port','front-camera','right-camera','left-camera'):
                 a.add_argument('--'+opt)
         if k in ('guide','collect'):
+            a.add_argument('--station-prior',action='store_true',help='Verify stored joint and table values against eight contacts')
             a.add_argument('--quick',action='store_true',help='20 次起，遇遮挡仅补该位置顶图')
             a.add_argument('--full',action='store_true',help='快速模式未通过时再补齐 13 次关节采样')
             a.add_argument('--levels',type=float,nargs=2)

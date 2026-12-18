@@ -120,3 +120,48 @@ eight changing targets with the report removed and refused a second Run.
 Logs are runs/check-first/trial{241,233}.txt. Windows 3.13.2 passed both
 rehearsals and the optional --quick integration trials (22 and 20 samples).
 See rehearse{241,233}.txt and quick{241,233}.txt in the same directory.
+
+## First-run estimates and verification
+
+Follow-up to 24761ec. Rebuild as above with output runs/first-run. Both kits
+include the existing station joint zeros, table height, lens and wrist mount
+priors. Initial gripper width comes from the Dec 16 candidate median for
+241 and the powered carry prior for 233. The hardware path still requires
+fresh empty/loaded readings. Do not use demo_jaw to populate a survey.
+
+The first Check reads raw RGB and verified right follower settings. It
+tries the local camera_views.json front.observed corners and then the
+station-specific saved hint, available only for 241. Assume TL TR BL BR
+of the inner central tape opening. On 241 the Dec 17 points give a camera
+height of 386.64 mm and 2.37 px maximum undistorted reprojection residual.
+These are in-sample values. No independent reference confirms the identity
+of the corners. A successful current tape fit takes priority. Use the tape
+detector's own 330 px focal length for rectification, then the station's
+520 px rectified intrinsics for cube localization. The model projects
+the nominal tape and estimates block XY and finger clearance when possible.
+estimate.json and estimate.png are for inspection only. They cannot authorize
+motion. The final report compares any initial pose against the contact points.
+
+The optional collect round1 --station-prior path starts from stored joint
+zeros and table height. No new parameters are fit to the height checks.
+Require two bare contacts at least 45 mm apart in reach with height error
+at most 1 mm, plus six block contacts within 1.5 mm. Keep the four jaw
+samples and existing six-position camera fit with two held-out checks.
+The same six cube contacts serve both height and camera verification.
+The 18-sample count assumes both cameras see each block during the wrist
+capture. In the same unchanged session, collect round1 --full adds the
+remaining 15 joint samples and retains the paired images. Fresh full
+surveys remain the default. Review, activation and readiness are unchanged.
+
+For each extracted kit run check_lab.py as above with --station-prior,
+--upgrade, --quick or no flag. Logs are runs/first-run/{prior,upgrade,quick,full}{241,233}.txt.
+On Linux Python 3.12 both station-prior trials passed with 18 samples and
+eight finite mock Run targets. The matching synthetic trial used zero
+injected drift. A separate 3 mm table shift failed verification. In the
+synthetic tape scene the live result replaced a deliberately stale file
+and both recovered cube centers were within 3 mm. In the no-tape fixture
+with a different camera position, 241's saved estimate differed from the
+six simulated contacts by 127 to 154 mm. This is a mismatch test, not an
+error measurement on hz01. Windows Python 3.13 passed upgrade (33 samples),
+fresh full (39 each) and quick (22 for 241 and 20 for 233) console trials.
+No motor targets were sent. These tests evaluate initial integration only.

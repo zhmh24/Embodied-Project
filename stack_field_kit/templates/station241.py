@@ -270,11 +270,34 @@ def compact_offsets(rows,points,confirm=None):
                   for i,p in enumerate(points)]
     return contact_review(samples,True,confirm)
 
-def survey(rows,jaws,points,session,*,live=False,rig=None,prior_hand=None,compact=False,prior_joints=None,confirm=None):
-    require(len(points)==6 and len(rows)==(4 if compact else 17) and len(jaws)==4,'采集不完整')
+def verify_station(rows, points):
+    """Test the unchanged joint and table priors. No parameters are fitted here."""
+    require(len(rows)==2 and all(r['kind']=='height' and r['mm']==0 for r in rows)
+            and len(points)==6,'Need near/far table contacts and six block contacts')
+    q=np.asarray([r['q'] for r in rows]+[p['q'] for p in points],float)
+    require(q.shape==(8,6) and np.isfinite(q).all(),'Invalid contact positions')
+    d=np.zeros(4)
+    g,mask=j.marks(q,d)
+    require(not mask.any() and np.all(g['gap']>0) and np.all(g['distal']) and np.all(g['tilt']<=45)
+            and np.all(j.moving_floor(q,d)>=g['floor']+1.),'Invalid contact geometry. Check poses before repeating')
+    xyz=j.contact(q,d)
+    require(np.ptp(np.linalg.norm(xyz[:2,:2],axis=1))>=45,'Near and far table contacts need 45 mm reach difference')
+    errors=abs(xyz[:,2]-[0,0,30,30,30,30,30,30])
+    require(max(errors[:2])<=1 and max(errors[2:])<=1.5,
+            'Station offsets failed. Table and cube errors mm '+str(errors.round(2))+' Use collect --full')
+    return d,dict(method='station_prior_checked',delta=d,errors_mm=dict(height_check=errors),
+                  diagnostics=dict(selected_reset=j.reset_comparison(d),warnings=[]))
+
+def survey(rows,jaws,points,session,*,live=False,rig=None,prior_hand=None,compact=False,prior_joints=None,confirm=None,station_prior=False):
+    require(len(points)==6 and len(rows)==(2 if station_prior else 4 if compact else 17) and len(jaws)==4,'采集不完整')
     require(not live or rig is None,'实机不能传入仿真先验')
     rig=PRIORS if rig is None else rig
-    if prior_joints is not None:
+    if station_prior:
+        require(compact and ((prior_hand is None and prior_joints is None) or
+                (prior_hand is not None and prior_joints is not None and
+                 prior_joints.get('method')=='station_prior_checked')),'Invalid station verification inputs')
+        d,joints=verify_station(rows,points)
+    elif prior_joints is not None:
         require(prior_hand is not None,'仅限同会话顶摄重测沿用关节')
         joints=prior_joints
         d=np.asarray(joints['delta'])
