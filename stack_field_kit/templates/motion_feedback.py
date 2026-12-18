@@ -1,4 +1,4 @@
-"""Append-only Stack diagnostics. Never read by the controller."""
+"""Append-only benchmark diagnostics. Never read by the controller."""
 import json
 import logging
 import time
@@ -22,7 +22,7 @@ def emit(root,event,**data):
             stream.write(line+'\n')
     except Exception as exc:
         # Logging is never a reason to change the result of Check or Run.
-        try:print('Stack log error',exc,flush=True)
+        try:print('Session log error',exc,flush=True)
         except Exception:pass
 
 
@@ -83,11 +83,12 @@ def mirror(mod,root,ctx):
 
 
 class Attempt:
-    def __init__(self,root,operation,task):
+    def __init__(self,root,operation,task,side='right_arm',parent=None):
         self.root=root
+        self.side=side
         self.operation=operation
-        self.started=time.monotonic()
-        self.id=uuid.uuid4().hex[:12]
+        self.started=parent.started if parent else time.monotonic()
+        self.id=parent.id if parent else uuid.uuid4().hex[:12]
         self.first=self.last=None
         self.sent=self.observations=0
         self.arm_target=self.arm_read=self.jaw_target=self.jaw_read=0.
@@ -98,16 +99,19 @@ class Attempt:
         self.last_event=None
         self.last_print=self.started
         self.sent_available=False
-        self.log('start',task=task)
+        if not parent:self.log('start',task=task)
 
     def log(self,event,**data):
-        emit(self.root,event,op=self.operation,id=self.id,elapsed_s=round(time.monotonic()-self.started,3),**data)
+        if event in ('initial_state','driver_return','encoder_change'):
+            data['arm']=self.side
+        emit(self.root,event,op=self.operation,id=self.id,
+             elapsed_s=round(time.monotonic()-self.started,3),**data)
 
     def capture(self,controller,reading=None):
         # Observe ActionValues after the console's existing send_policy_target.
         # Do not wrap motor writes or request additional reads.
-        values=getattr(controller,'action_values',{}).get('right_arm')
-        scale=np.asarray(controller.scales['right_arm'])
+        values=getattr(controller,'action_values',{}).get(self.side)
+        scale=np.asarray(controller.scales[self.side])
         if self.first is None:
             if reading is None:return
             self.first=np.asarray(reading)*scale
@@ -158,7 +162,7 @@ class Attempt:
                     peak_target_jaw_pct=round(self.jaw_target,4) if self.sent else None,
                     peak_encoder_jaw_pct=round(self.jaw_read,4) if self.observations else None)
 
-    def finish(self,error,result,ctx):
+    def motion(self):
         # 0.2 degrees is a reporting threshold only, not a controller setting.
         if self.operation!='run':motion='not_applicable'
         elif not self.sent_available:motion='no_send_evidence'
@@ -167,10 +171,13 @@ class Attempt:
         elif self.arm_read>.2:motion='encoder_change'
         elif self.arm_target>.2:motion='target_changed_no_encoder_change'
         else:motion='hold'
+        return motion
+
+    def finish(self,error,result,ctx):
         status='error' if error else 'returned'
         if error and 'sample saved.' in error:status='sample_saved'
         info={k:ctx[k] for k in ('binding','checked','expected','gap_mm','path_mm','limit_detail',
                                   'partial','edge_arc','home_ok','driver_attempted') if k in ctx}
-        self.log('end',status=status,motion=motion,issue=self.issue,phase=self.phase,
+        self.log('end',status=status,motion=self.motion(),issue=self.issue,phase=self.phase,
                  reason=self.reason or ctx.get('reason',''),error=error,result=result,
                  **self.stats(),**self.detail,context=info)

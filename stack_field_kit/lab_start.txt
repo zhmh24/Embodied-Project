@@ -1,4 +1,4 @@
-Stack on 241 | Right arm so101_rf | Use only the matching station ZIP.
+Lift, Stack and Sort on 241 | Use only the matching station ZIP.
 
 Copy field_241_lab.zip to the team's folder on the lab PC.
 Use the lab desktop for the GUI. Run the following blocks separately.
@@ -15,6 +15,36 @@ python field_241/field.py doctor
 Stop if doctor fails. Confirm station 241 and the full saved right-arm calibration.
 If the file is elsewhere, verify the actual configuration with staff.
 Optional offline check: python field_241/field.py rehearse
+
+Lift and Sort | Use one GUI at a time. Close it before switching tasks.
+
+With separate measured raw camera files, use the matching command from stack241.
+Replace the example filenames with the actual JSON paths. These need front_K
+and front_from_base in the right base frame, plus front_dist if applicable.
+Do not use camera_views.json, a preview, or simulated calibration.
+
+python field_241/bench.py lift lift1 --camera lift-camera.json
+python field_241/bench.py sort sort1 --camera sort-camera.json
+
+Alternatively, after completing and activating the Stack calibration below,
+close Stack. With the SAME station, front camera, raw view and base registration,
+reuse just the measured front camera from that session. Verify the layout first.
+
+python field_241/bench.py lift lift1 --stack round1
+python field_241/bench.py sort sort1 --stack round1
+
+Use a new session name on each launch. Keep bench_policy.py selected.
+Confirm the task, Normalized ON, Align views OFF, Match lighting OFF,
+the three camera ports and the raw 640x480 views. Confirm right so101_rf
+and for Sort also left so101_lf, distinct serial ports and parallel bases
+358 mm apart. Both followers need their own saved calibration for Sort.
+The launcher uses live console scales. No separate joint file paths are needed.
+Follow staff instructions for Reset and placement. Check readiness, review
+clearance and only then Run. Keep Stop available. Lift holds its final target.
+Check evaluates the first action only. Sort handles red before green.
+Logs are field_241/sessions/lift1/events.jsonl and field_241/sessions/sort1/events.jsonl.
+
+Stack only | Continue below for the Stack calibration and trial.
 
 Terminal A | Start the GUI and leave it open
 
@@ -113,3 +143,5 @@ Use the actual host, extraction folder and session name. Pick a new local filena
 if you want to retain an earlier copy.
 
 scp eai2026@183.173.132.241:/home/eai2026/2026eai_proj/student_env_files/emb/stack241/field_241/sessions/round1/events.jsonl .\stack241-round1.jsonl
+scp eai2026@183.173.132.241:/home/eai2026/2026eai_proj/student_env_files/emb/stack241/field_241/sessions/lift1/events.jsonl .\lift241-lift1.jsonl
+scp eai2026@183.173.132.241:/home/eai2026/2026eai_proj/student_env_files/emb/stack241/field_241/sessions/sort1/events.jsonl .\sort241-sort1.jsonl

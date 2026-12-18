@@ -66,6 +66,11 @@ def build(args, station):
     files = {}
     if args.lab:
         sources['geometry/field_units.py'] = HERE/'templates'/'field_units.py'
+        for name in ('bench.py', 'bench_policy.py'):
+            sources[name] = HERE/'templates'/name
+        sources['geometry/lift_sort_v2_policy.py'] = ROOT/'lift_sort_v2_policy.py'
+        for name in ('xy_calibration.py', 'pickup_feedback.py'):
+            sources['geometry/track1/'+name] = ROOT/'track1'/name
     for name, sha in assets.items():
         if args.lab and name == 'joint_units.py':
             continue
