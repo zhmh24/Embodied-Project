@@ -34,16 +34,39 @@ def shared_camera(bench, project, controller, task, rgb, run, first=False):
         draw(pose.project(top.cube([230.,218.,0.])),(25,180,25),image)
     if first:
         rgb[:] = image
-        assert 'passed' in controller.execute('check',task)
+        get=controller.frames.get
+        reads=[]
+        def missing_once(key):
+            if not reads:
+                reads.append(key)
+                return None
+            return get(key)
+        with patch.object(controller.frames,'get',side_effect=missing_once):
+            assert 'passed' in controller.execute('check',task)
+        assert reads
         run()
+        # Isolate the fallback from motion. Simulate an empty first IK plan.
+        policy=controller.policy.policy
+        with patch.object(policy,'trace') as trace, patch('lift_sort_v2_policy.DummyPolicy._path',
+                                                        side_effect=[iter(()),iter(['alt'])]) as plan:
+            assert list(policy._path(None,'red','right',np.array([.23,.05]),np.array([1,0,0])))==['alt']
+            assert plan.call_args.args[-1] is None
+            trace.log.assert_called_once_with('pickup_axis_retry',side='right',color='red')
+        with patch('lift_sort_v2_policy.DummyPolicy._path',return_value=iter(['started'])) as plan:
+            assert list(policy._path(None,'red','right',np.array([.23,.05]),np.array([1,0,0])))==['started']
+            assert plan.call_count==1
         from track1.field_table import INNER
         path = project/'calibration'/'camera_views.json'
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(dict(front=dict(observed=pose.project(INNER*1000)[[0,1,3,2]].tolist()))))
         rgb[:] = image
         rgb[tape.reshape(480,640)] = 216
-        assert 'unverified' in controller.execute('check',task)
-        run()
+        rgb[rgb[:,:,0]==210] = (50,21,21)
+        rgb[rgb[:,:,1]==180] = (19,50,19)
+        with patch('live_start.stripe_evidence',return_value=[5.]):
+            message = controller.execute('check',task)
+            assert 'unverified' in message and 'Camera fit uncertain' in message
+            run()
         return
     meta = b.new_session(folder)
     cfg.update(station=meta['station'],domain=meta['domain'],valid_for_hardware=True,
@@ -253,7 +276,12 @@ def trial(kit, console, adapter, project, task, log, first_attempt=False):
     ends = [r for r in rows if r['event']=='end']
     if first_attempt:
         assert [r['op'] for r in ends]==['check','run']*2
+        assert any(r['event']=='image_retry' and r['reason']=='missing_frame' for r in rows)
         assert [r['source'] for r in rows if r['event']=='live_registration']==['live_tape']*2+['saved_corners']*2
+        assert any(r['event']=='camera_quality_warning' and r['id']==ends[-1]['id']
+                   and r['stripe_errors_mm']==[5.] for r in rows)
+        assert any(r['event']=='pickup_refit' and r['id']==ends[-1]['id']
+                   and r['xy_mm'] is not None for r in rows)
         for end in ends[1::2]:
             assert end['done'] and all(end['arms'][s]['motion']=='encoder_change' for s in sides)
         if log:shutil.copyfile(path,log)

@@ -42,7 +42,9 @@ class StationLocator(FieldLocator):
             if min(size)>=14 and max(size)<=125 and min(size)>=.44*max(size):
                 return pixels
         hull=top.hull(rgb,color)
-        if hull is None:return None
+        if hull is None:
+            from startup_view import ContrastLocator
+            return ContrastLocator._colored_pixels(rgb,color)
         mask=np.zeros(rgb.shape[:2],np.uint8)
         cv2.fillConvexPoly(mask,hull.astype(np.int32),1)
         y,x=np.where(mask)

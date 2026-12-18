@@ -4,6 +4,49 @@ import shutil
 from unittest.mock import patch
 
 
+def check_motion_retries():
+    """Isolate planner choices with synthetic geometry, never send targets."""
+    from types import SimpleNamespace
+    import numpy as np
+    from track1.stack_startup import FoldedStart
+    from track1.stack_station import StationStack
+    start=np.r_[np.deg2rad([0,-90,85,67,0]),0.]
+    centers=np.array([[.20,.03],[.25,-.01]])
+    for needed,blocked,expected in [(14,17,16),(13,15,14),(17,22,18),(14,10,None)]:
+        fold=object.__new__(FoldedStart)
+        fold.start=fold.blocked=None
+        fold.arm=SimpleNamespace(offset=np.zeros(6),scale=np.ones(6))
+        def angle(q):return np.rad2deg(start[2]-q[2])
+        def tip(q):
+            t=np.eye(4)
+            t[2,3]=.065+.002*(angle(q)-needed)
+            return t
+        fold.policy=SimpleNamespace(estimated=True,upper=np.ones(5)*2,_tip_transform=tip)
+        fold.valid=lambda q:True
+        fold.clearance=lambda q,xy:np.array([.01,.01,.01 if angle(q)<blocked else .002])
+        assert fold.plan(start,centers)==(expected is not None)
+        if expected:
+            assert fold.arc_degrees==expected and np.all(fold.minimum>=[.005,.0008,.008])
+        else:assert fold.start is None
+    # One inconsistent image interleaved with matching frames.
+    c=object.__new__(StationStack)
+    c.estimated=True
+    c.reobserve_fold=True
+    c.frame_gate=c.last_xy=None
+    c.recent_centers=[]
+    c.clock=c.next_arc_check=0
+    c.status=lambda *a:None
+    c._log=lambda *a,**kw:None
+    c.start_centers=lambda xy:xy
+    planned=[]
+    c.fold=SimpleNamespace(start=None,valid=lambda q:True,minimum=np.ones(3),
+                           arc_degrees=16,plan=lambda q,xy:planned.append(xy) or True,advance=lambda q:q)
+    for shift in [0,.006,0,-.006,0]:
+        c.startup(start,centers+shift,None)
+    assert len(planned)==1 and np.array_equal(planned[0],centers)
+    print('PASS alternative elbow arcs, rejected obstruction and frame consensus')
+
+
 def scene(x=232., tape=True, blocks=True):
     import numpy as np
     from station241 import top, review_camera, PRIORS
@@ -32,6 +75,7 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
     from track1.field_table import INNER
     from live_start import register
     from motion_feedback import Attempt
+    check_motion_retries()
     front,pose = scene()
     start = q.copy()
     writes = []
@@ -65,8 +109,16 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
         assert not any((root/name).exists() for name in ['progress.json','candidate.json'])
         assert not list((root/'frames').iterdir()) and not list((root/'versions').iterdir())
     with b.mirror(mod,root,b.CTX):
-        trial()
-        assert not writes
+        get=c.frames.get
+        reads=[]
+        def transient(key):
+            if key=='front' and not reads:
+                reads.append(key)
+                return None
+            return get(key)
+        with patch.object(c.frames,'get',side_effect=transient):
+            trial()
+        assert reads and not writes
         try:c.execute('run','stack')
         except EndTrial:pass
         assert 14 <= len(writes)<=70
@@ -74,6 +126,7 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
         assert travel>.2,travel
         rows = [json.loads(x) for x in (root/'events.jsonl').read_text(encoding='utf8').splitlines()]
         end = rows[-1]
+        assert any(r['event']=='image_retry' and r['reason']=='missing_frame' for r in rows)
         assert end['motion']=='encoder_change' and end['phase']=='approach',end
         print('PASS first movement',end['phase'],travel,'degrees, 0 samples')
         rejected('run','Check')
@@ -84,11 +137,41 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
         assert c.field_ready[4]['stack_station']['source']=='live_stripes'
         print('PASS open corners with no saved camera file')
         trial()
-        frames['front'] = scene(244.)[0]
-        rejected('run','registration changed')
+        # The camera moved but the new live fit still finds both reviewed targets.
+        original = front
+        front = scene(244.)[0]
+        frames['front'] = front
+        writes.clear()
+        try:c.execute('run','stack')
+        except EndTrial:pass
+        drift_rows = [json.loads(x) for x in (root/'events.jsonl').read_text(encoding='utf8').splitlines()]
+        assert drift_rows[-1]['motion']=='encoder_change' and drift_rows[-1]['phase']=='approach'
+        assert any(r['event']=='camera_quality_warning' and r['id']==drift_rows[-1]['id']
+                   and r['drift_mm']>4 and 'registration_drift' in r['warnings'] for r in drift_rows)
+        front = original
+        trial()
+        moved = scene(240.,tape=True,blocks=False)[0]
+        mask = (front.max(axis=2)!=front.min(axis=2))
+        moved[mask] = front[mask]
+        front = moved
+        frames['front'] = front
+        writes.clear()
+        try:c.execute('run','stack')
+        except EndTrial:pass
+        replanned = [json.loads(x) for x in (root/'events.jsonl').read_text(encoding='utf8').splitlines()]
+        assert replanned[-1]['motion']=='encoder_change' and replanned[-1]['phase']=='approach'
+        assert any(r['event']=='pickup_replanned' and r['id']==replanned[-1]['id']
+                   and max(r['shift_mm'])>4 for r in replanned)
+        front=original
+        q[:] = start
+        print('PASS camera drift warning, current targets passed new preflight')
         frames['front'] = scene(blocks=False)[0]
         rejected('check','红绿块')
         bare = scene(tape=False)[0]
+        previous,_,_=register(project,front,Attempt(root,'good_view','stack'))
+        reused,source,_=register(project,bare,Attempt(root,'lost_tape','stack'),previous=previous)
+        assert source=='check_view'
+        np.testing.assert_allclose(reused['front_from_base'],previous['front_from_base'])
         frames['front'] = bare
         if b.arm.REF['station']=='233':
             rejected('check','map')
@@ -115,26 +198,35 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(dict(front=dict(observed=pose.project(INNER*1000)[[0,1,3,2]].tolist()))))
         obs = Attempt(root,'reference_test','stack')
-        with patch('live_start.stripe_evidence',return_value=[5.]):
+        with patch('live_start.stripe_evidence',return_value=[float('nan')]):
             try:register(project,bare,obs)
-            except ValueError as exc:assert 'conflict' in str(exc)
-            else:raise AssertionError('Conflicting visible stripe accepted')
+            except ValueError as exc:assert 'Invalid stripe' in str(exc)
+            else:raise AssertionError('Nonfinite residual accepted')
         original = front
         front = bare
+        # Dim cubes below the normal absolute RGB thresholds.
+        front = front.copy()
+        front[front[:,:,0]==200] = (50,21,21)
+        front[front[:,:,1]==180] = (19,50,19)
         frames.update(front=front,wrist=wrist)
         writes.clear()
         q[:] = start
-        assert 'Saved camera ready' in c.execute('check','stack')
-        assert c.field_ready[4]['stack_station']['source']=='saved_corners'
-        try:c.execute('run','stack')
-        except EndTrial:pass
+        with patch('live_start.stripe_evidence',return_value=[5.]):
+            result = c.execute('check','stack')
+            assert 'Saved camera ready' in result and 'Camera fit uncertain' in result
+            assert c.field_ready[4]['stack_station']['source']=='saved_corners'
+            assert c.field_ready[4]['stack_station']['projection_errors_mm']==[5.]
+            try:c.execute('run','stack')
+            except EndTrial:pass
         events = [json.loads(x) for x in (root/'events.jsonl').read_text(encoding='utf8').splitlines()]
         assert events[-1]['motion']=='encoder_change' and events[-1]['phase']=='approach'
+        assert any(r['event']=='camera_quality_warning' and r['id']==events[-1]['id']
+                   and r['stripe_errors_mm']==[5.] for r in events)
         assert any(r['event']=='camera_fallback' and r['op']=='run' and not r['live_verified']
                    and r['origin']==str(path) for r in events)
         first=b.read(root/'first_run_camera.json')
         assert first['source']=='live_tape' and first['run_id']==end['id']
-        print('PASS saved camera approach without tape, first Run preserved')
+        print('PASS dim cubes and saved camera approach without tape, first Run preserved')
         front=original
         _,source,errors=register(project,bare,obs,[202,34,248,-10])
         assert source=='known_blocks' and max(errors)<=3

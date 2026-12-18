@@ -72,7 +72,7 @@ class StationStack(FieldStack):
         self.region = np.asarray(opts["region_mm"], dtype=np.float32)
         saved = self.estimated and opts.get("source") == "saved_corners"
         if self.estimated:
-            if (opts.get("source") not in ("live_tape", "live_stripes", "known_blocks", "saved_corners")
+            if (opts.get("source") not in ("live_tape", "live_stripes", "known_blocks", "saved_corners", "check_view")
                     or opts.get("verified") is not False or not opts["low_start"]):
                 raise ValueError("Expected a first-attempt camera estimate")
             if saved:
@@ -87,15 +87,18 @@ class StationStack(FieldStack):
                 raise ValueError("Unverified measured profile")
             errors = np.asarray(opts["check_mm"], float)
         if (self.region.ndim != 2 or self.region.shape[1] != 2 or len(self.region) < 4
-                or not np.isfinite(self.region).all() or errors.ndim != 1 or (not saved and len(errors) < 2)
-                or not np.all((errors >= 0) & (errors <= 3))):
-            raise ValueError("Invalid work region or projection checks outside 3 mm")
+                or not np.isfinite(self.region).all() or errors.ndim != 1
+                or not np.isfinite(errors).all() or np.any(errors < 0)):
+            raise ValueError("Invalid work region or projection errors")
+        if (not self.estimated or opts["source"] == "known_blocks") and (len(errors) < 2 or np.any(errors > 3)):
+            raise ValueError("Reference checks missing or outside 3 mm")
         self.region = cv2.convexHull(self.region)
         if cv2.contourArea(self.region) < 2000:
             raise ValueError("Insufficient surveyed area")
         self.fold = FoldedStart(self, urdf, self.arm) if opts["low_start"] else None
         self.consecutive = 0
         self.last_xy = None
+        self.recent_centers = []
         self.next_arc_check = 0
         self.reobserve_fold = False
         self.view_retries = 0
@@ -179,7 +182,7 @@ class StationStack(FieldStack):
         items = []
         for color in ("red", "green"):
             xy = self.locator.locate(rgb, color, max_residual_px=5)
-            if xy is None:
+            if not self.inside(xy):
                 xy = self.locator.locate_oriented(rgb, color, max_residual_px=3)
             if not self.inside(xy):
                 return None
@@ -217,11 +220,24 @@ class StationStack(FieldStack):
                 self.reobserve_fold = False
                 self.status("need_visible_cubes")
                 return q
+            if self.last_xy is None:
+                self.recent_centers.clear()
             if self.last_xy is None or np.max(np.linalg.norm(xy-self.last_xy, axis=1)) > .003:
                 self.consecutive = 1
             else:
                 self.consecutive += 1
             self.last_xy = xy
+            # A single noisy observation need not restart confirmation. Keep
+            # the latest centers for collision checks, never a stale average.
+            if self.estimated and self.consecutive < 3:
+                self.recent_centers = (self.recent_centers + [xy.copy()])[-5:]
+                if len(self.recent_centers) >= 3:
+                    dist = np.linalg.norm(np.asarray(self.recent_centers)-xy, axis=2)
+                    if np.count_nonzero(dist.max(axis=1) <= .003) >= 3:
+                        self.consecutive = 3
+                        self._log("startup_consensus",samples=len(self.recent_centers))
+            else:
+                self.recent_centers.clear()
             if self.consecutive < 3:
                 self.status("confirm_cube_positions")
                 return q
@@ -232,7 +248,7 @@ class StationStack(FieldStack):
                 self.status("unverified_swept_clearance")
                 self.next_arc_check = self.clock + 9
                 return q
-            self._log("fold_checked", minimum_mm=(fold.minimum*1000).tolist())
+            self._log("fold_checked", minimum_mm=(fold.minimum*1000).tolist(),degrees=fold.arc_degrees)
             self.status("unfold")
             return fold.advance(q)
         try:

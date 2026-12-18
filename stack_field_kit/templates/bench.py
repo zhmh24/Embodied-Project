@@ -63,7 +63,21 @@ def camera(args, controller):
 def install(mod, args, root, ctx):
     cls = mod.Controller
     execute, read_state, action = cls.execute, cls.read_state, cls.action
+    images = cls.images
+    samples = cls.camera_samples
     checked = None
+
+    def frames(self,task):
+        if ctx.get('tracking'):
+            from startup_view import startup_samples
+            return startup_samples(samples,self,task,ctx)
+        return samples(self,task)
+
+    def capture(self,name):
+        if ctx.get('tracking'):
+            from startup_view import first_images
+            return first_images(images,self,name,ctx)
+        return images(self,name)
 
     def reading(self, robots):
         state = read_state(self, robots)
@@ -135,6 +149,8 @@ def install(mod, args, root, ctx):
                 checked = ctx.get('registration',self.policy.policy.backup_version)
                 if ctx.get('camera_source')=='saved_corners':
                     result += ' Using saved front camera. Current placement unverified.'
+                if 'registration' in ctx and ctx['registration'][1].get('camera_warnings'):
+                    result += ' Camera fit uncertain.'
             return result
         except (Exception, SystemExit) as exc:
             error = repr(exc)
@@ -156,6 +172,8 @@ def install(mod, args, root, ctx):
             ctx.clear()
 
     cls.execute, cls.read_state, cls.action = status, reading, predict
+    cls.images = capture
+    cls.camera_samples = frames
 
 
 def launch(mod, args, root):

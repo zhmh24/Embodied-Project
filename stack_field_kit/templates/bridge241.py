@@ -291,16 +291,22 @@ def install(mod,root,meta,*,first_attempt=False,known=None):
     cls=mod.Controller
     execute,images,samples,state=cls.execute,cls.images,cls.camera_samples,cls.read_state
     def frames(self,task):
-        values=samples(self,task)
+        if CTX.get('first'):
+            from startup_view import startup_samples
+            values=startup_samples(samples,self,task,CTX)
+        else:values=samples(self,task)
         if CTX.get('mode'):
             require(all(v[1].shape==(480,640,3) and v[1].dtype==np.uint8 for v in values.values()),
                     '请检查相机原始图像，需 640×480，避免自动缩放影响内参')
             if CTX.get('in_images'):CTX['stamps']={k:v[0] for k,v in values.items()}
         return values
     def capture(self,name):
-        if CTX.get('mode')!='check':return images(self,name)
+        from startup_view import first_images
+        def read():
+            return first_images(images,self,name,CTX) if CTX.get('first') else images(self,name)
+        if CTX.get('mode')!='check':return read()
         CTX['in_images']=True
-        try: result=images(self,name)
+        try: result=read()
         finally: CTX['in_images']=False
         CTX['images']={k:v.copy() for k,v in result.items()}
         return result
@@ -373,9 +379,10 @@ def install(mod,root,meta,*,first_attempt=False,known=None):
                     self.field_ready=(s['token'],time.monotonic(),CTX['checked'])
                     if first:
                         self.field_ready+= (dev,CTX['estimate'])
+                        warning=' Camera fit uncertain.' if CTX['estimate'].get('camera_warnings') else ''
                         if CTX['estimate']['stack_station']['source']=='saved_corners':
-                            return 'Saved camera ready. Placement unverified. Review last_check.png. '+str(CTX['checked'])
-                        return 'Live estimate ready. Review last_check.png and clearance. '+str(CTX['checked'])
+                            return 'Saved camera ready. Placement unverified.'+warning+' Review last_check.png. '+str(CTX['checked'])
+                        return 'Live estimate ready.'+warning+' Review last_check.png and clearance. '+str(CTX['checked'])
                     edge=' | <9 mm. Verify clearance. Recheck on Run.' if CTX.get('edge_arc') else ''
                     return '241 Geometry ready '+v['id'][:8]+' | '+str(CTX['checked'])+edge
                 return result

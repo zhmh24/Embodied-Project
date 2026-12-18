@@ -113,6 +113,11 @@ class DummyPolicy:
                 axis = face_axis(xy - arm.origins[side][:2], yaw)
             lo, hi = (.101, .257) if self.dual else (-.083, .083)
             if xy is None or not (.15 <= xy[0] <= .314 and lo <= xy[1] <= hi):
+                retry = getattr(self, 'retry_center', None)
+                if retry is not None:
+                    xy = retry(arm.locator, self.rgb, color)
+                    axis = pose = None
+            if xy is None or not (.15 <= xy[0] <= .314 and lo <= xy[1] <= hi):
                 raise RuntimeError(f"Check {color} RGB and front calibration")
             path = self._path(arm, color, side, xy, axis)
             if pose is not None:

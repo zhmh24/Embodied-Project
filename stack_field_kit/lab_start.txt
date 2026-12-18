@@ -37,10 +37,19 @@ Check reads sensors and evaluates startup. It never commands motion.
 The first attempt uses live images and station estimates. The camera fit assumes
 the desk markings are correctly registered to the right base. Check and Run
 each estimate the pose again. Disconnected corners can use separate stripes.
-If both fits fail, the launcher tries front.observed from the lab project's
+If both fits fail on Run, a live fit from the matching Check can be reused.
+Otherwise the launcher tries front.observed from the lab project's
 calibration/camera_views.json using the station lens model. Keep Align views OFF.
 This kit also includes the historical hz01 corners as a final backup.
 The GUI flags unverified placement. See camera_fallback in the session events.jsonl.
+For automatic first attempts, stripe errors over 3 mm or a camera estimate
+changing over 4 mm between Check and Run now log camera_quality_warning.
+Review the view and clearance. The fit may miss a cube. On Run, Stack checks
+the current targets and path again. A change over 4 mm logs pickup_replanned.
+Watch for image_retry, pickup_refit and pickup_axis_retry in the event log.
+The initial camera poll and first image can retry three times each. Persistent
+feed loss still stops execution. For a folded start Stack can try other elbow
+arcs with the same joint, clearance and tracking checks.
 With no live references, a shifted camera or base may go undetected. Use the
 survey below if the setup has changed or no usable view is available.
 If the setup or clearance is uncertain, stop.

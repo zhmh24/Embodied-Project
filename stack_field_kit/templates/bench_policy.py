@@ -26,11 +26,30 @@ def check_visible_stripes(arm, frame):
 
 
 class DummyPolicy(Standalone):
+    def retry_center(self, locator, image, color):
+        from startup_view import retry_center
+        xy = retry_center(locator,image,color)
+        self.trace.log('pickup_refit',color=color,xy_mm=None if xy is None else (1000*xy).tolist())
+        return xy
+
+    def _path(self, arm, color, side, xy, axis):
+        # Only select an alternative before yielding the first waypoint.
+        # Never restart a path that stopped during execution.
+        path = super()._path(arm,color,side,xy,axis)
+        first = next(path,None)
+        if first is not None:
+            yield first
+            yield from path
+        elif axis is not None:
+            self.trace.log('pickup_axis_retry',side=side,color=color)
+            yield from super()._path(arm,color,side,xy,None)
+
     def enable_normalized(self):
         # The lab adapter resets before the console connects to the followers.
         self.normalized = True
 
     def prepare(self, camera, scales, backup, trace):
+        self.trace = trace
         self.cfg = corrected(camera)
         self.set_normalized_scales(scales)
         self.backup_version = None

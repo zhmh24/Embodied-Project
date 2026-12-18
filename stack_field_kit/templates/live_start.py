@@ -89,12 +89,13 @@ def grid(camera):
     return (DEFAULT_RECT @ pose[:, [0, 1, 3]])
 
 
-def check_same_camera(previous, current):
+def camera_drift_mm(previous, current):
     # Compare where rays through the working regions intersect the desk.
     xy = np.array([[x, y, 1.] for x in (.15, .314) for y in (-.083, .092, .266, .441)])
     moved = np.linalg.solve(grid(current), grid(previous) @ xy.T).T
     drift = 1000*np.linalg.norm(moved[:, :2]/moved[:, 2:] - xy[:, :2], axis=1)
-    require(np.max(drift) <= 4, f'Camera registration changed {max(drift):.1f} mm. Check again.')
+    require(np.isfinite(drift).all(), 'Invalid camera projection')
+    return float(np.max(drift))
 
 
 def known_blocks(rgb, camera, known):
@@ -126,34 +127,54 @@ def register(project, rgb, trace, known=None, previous=None):
         # An outline can fail while individual stripes remain visible.
         try:
             camera['front_from_base'] = broken_outline(rgb,camera)
+            source = 'live_stripes'
         except (ValueError, cv2.error, np.linalg.LinAlgError) as err:
             trace.log('stripe_fit_unavailable', reason=str(err))
-            saved = station_prior(project)
-            require('front_from_base' in saved, 'No live map or saved front corners. Use enhanced calibration.')
-            camera['front_from_base'] = saved['front_from_base']
-            camera['saved_view'] = dict(origin=saved['front_source'], station=arm.REF['station'],
-                                        residual_px=saved['corner_residual_px'])
-        source = 'live_stripes'
-    errors = stripe_evidence(rgb, camera)
-    good = [d for d in errors if d <= 3.]
+            # Both launchers check the device binding before passing the Check map.
+            # Prefer today's successful live fit to historical station corners.
+            if previous is not None and previous.get('registration_source') in ('live_tape','live_stripes'):
+                camera['front_from_base'] = previous['front_from_base']
+                source = 'check_view'
+                trace.log('camera_fallback',source=source,origin=previous['registration_source'],live_verified=False)
+            else:
+                saved = station_prior(project)
+                require('front_from_base' in saved, 'No live map or saved front corners. Use enhanced calibration.')
+                camera['front_from_base'] = saved['front_from_base']
+                camera['saved_view'] = dict(origin=saved['front_source'], station=arm.REF['station'],
+                                            residual_px=saved['corner_residual_px'])
+                source = 'live_stripes'
+    # These residuals describe the fit, not the feasibility of a trajectory.
+    # Keep the actual values, including outliers, for post-run diagnosis.
+    stripes = stripe_evidence(rgb, camera)
+    require(np.isfinite(stripes).all() and all(d >= 0 for d in stripes), 'Invalid stripe residual')
+    good = sum(d <= 3. for d in stripes)
+    errors = stripes
     if known is not None:
-        require(len(errors)-len(good)<2,'Multiple visible stripes disagree with the candidate camera')
         errors = known_blocks(rgb, camera, known)
         source = 'known_blocks'
     elif saved is not None:
         # Corner reprojection only tests the stored geometry. It does not
         # establish that the camera is still in that position today.
-        require(len(good)==len(errors), f'Visible stripes conflict with saved camera, errors mm {errors}')
-        if len(good) < 3:
+        if good < 3 or good < len(stripes):
             source = 'saved_corners'
             trace.log('camera_fallback',source=source,live_verified=False,**camera['saved_view'])
             print('Using saved front camera. Current placement unverified.',flush=True)
-    else:
-        require(len(good) >= 3, f'Cannot verify camera from stripes, errors mm {errors}. Use references or survey.')
-        errors = good
-    if previous is not None:
-        check_same_camera(previous, camera)
+    drift = camera_drift_mm(previous, camera) if previous is not None else None
+    warnings = []
+    if good < len(stripes):
+        warnings.append('stripe_disagreement')
+    if known is None and saved is None and good < 3:
+        warnings.append('weak_stripe_support')
+    if drift is not None and drift > 4:
+        warnings.append('registration_drift')
+    if warnings:
+        camera['camera_warnings'] = warnings
+        trace.log('camera_quality_warning', source=source, warnings=warnings,
+                  stripe_errors_mm=stripes, drift_mm=drift)
+        print('Camera estimate uncertain.', source, warnings, 'stripe mm', stripes, 'drift mm', drift, flush=True)
+    camera['registration_source'] = source
     trace.log('live_registration', source=source, projection_errors_mm=errors,
+              drift_mm=drift,
               saved_view=camera.get('saved_view'),
               front_from_base=camera['front_from_base'])
     return camera, source, errors

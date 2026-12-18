@@ -254,6 +254,8 @@ def preflight(impl,inputs):
         model=None if bridge.CTX.get('partial') else square_model(c,xy,inputs['images']['front'])
         check_arc(probe,model)
         planned=probe.plan(q,xy)
+        if planned and probe.arc_degrees!=16:
+            bridge.CTX['trace'].log('unfold_retry',degrees=probe.arc_degrees)
         minimum=np.round(probe.minimum*1e3,2)
         if np.isfinite(minimum).all():bridge.CTX['path_mm']=minimum.tolist()
         if not planned:
@@ -312,8 +314,14 @@ class DummyPolicy:
             recheck_grasp(self.impl.controller)
             xy=preflight(self.impl,inputs)
             if ctx.get('expected') is not None:
-                require(np.max(np.linalg.norm(1000*xy-np.asarray(ctx['expected']),axis=1))<=4,
-                        'Check 后定位变化超过 4 mm，请确认机位并重新 Check')
+                delta=np.linalg.norm(1000*xy-np.asarray(ctx['expected']),axis=1)
+                require(np.isfinite(delta).all(),'Invalid target shift')
+                if ctx.get('first') and np.max(delta)>4:
+                    # preflight already rechecked the entire start using the new centers.
+                    ctx['trace'].log('pickup_replanned',shift_mm=delta.tolist(),
+                                     checked_mm=ctx['expected'],current_mm=(1000*xy).tolist())
+                else:
+                    require(np.max(delta)<=4,'Check 后定位变化超过 4 mm，请确认机位并重新 Check')
             ctx['checked']=np.round(xy*1000,1).tolist()
             print('241 Geometry | red,green mm',ctx['checked'],flush=True)
         elif self.impl.backend.phase=='ready':

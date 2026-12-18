@@ -10,7 +10,10 @@ The console can enable Run after checking only the first prediction.
 
 The team chose to allow an estimated camera pose on the first attempt and
 verify later if needed. See the [saved view tests](2026-12-19-saved-view.md).
-Items 2 through 11 are still open.
+For automatic attempts see the [current retry behavior](2026-12-19-startup-retries.md).
+The table below records the original failure analysis. Quality problems
+should trigger another estimate or plan. Record an unsuccessful attempt
+if the underlying task still fails. The measured routes are separate.
 
 | ID | What can prevent the first movement today | What could recover it |
 |---|---|---|
@@ -18,7 +21,7 @@ Items 2 through 11 are still open.
 | 2 | A map exists but the camera, base, station, profile or raw view differs. Several visible stripes may disagree with the saved map. A correction applied during Check may be unavailable during Run. | Verify fixed landmarks in a fresh view or measure again. The current code cannot tell a physically shifted mount from some changes to the tape. |
 | 3 | The policy cannot locate the red cube for Lift or the first Sort pickup, or both cubes for Stack. Examples include glare, an obscured cube or ambiguous colors. | Alternate image processing and more fresh frames. Some contour and oriented-cube retries are present. A completely hidden target needs another observation. Green is needed later in Sort. |
 | 4 | A detected center is outside the allowed pickup area or the measured Stack region. | Re-estimate the position and uncertainty with another view. A truly misplaced target needs another layout or a separately verified reach plan. |
-| 5 | Stack sees unstable positions. Run differs from Check by over 4 mm, or a folded start never gets three consecutive consistent readings within 3 mm. | Automatic multi-frame confirmation before planning. Replan from current observations if the scene actually changed. |
+| 5 | Stack sees unstable positions. | Automatic Run recomputes the start using current positions. Changes over 4 mm are logged. Folded starts can confirm the current positions using two more matching frames from the last five. |
 | 6 | Stack sees invalid, repeated or unsettled images, including a wrist image. The camera can still have a fresh timestamp. | Retry fresh samples and distinguish a stationary scene from a stalled source. A dead camera cannot supply evidence. |
 | 7 | The active station, follower signature, gripper range or modeled joint positions fail the policy's own checks, even when the console recognizes the device. | Load a matching measured profile and reconcile the readings. Do not guess joint directions or spans. |
 | 8 | Stack starts folded outside the modeled unfolding range, or the two cube centers are less than 45 mm apart for that maneuver. | Plan and verify a different unfolding path. The current start has a restricted joint range and a fixed elbow trajectory. |

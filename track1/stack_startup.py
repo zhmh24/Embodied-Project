@@ -185,19 +185,24 @@ class FoldedStart:
         xy = np.asarray(xy, float)
         if xy.shape != (2, 2) or not np.isfinite(xy).all() or np.linalg.norm(xy[0]-xy[1]) < .045:
             return False
-        path = np.tile(q, (65, 1))
-        t = np.linspace(0., 1., len(path))
-        path[:, 2] -= np.deg2rad(16)*t*t*(3-2*t)
-        if not all(map(self.valid, path)) or self.policy._tip_transform(path[-1, :5])[2, 3] < .065:
-            return False
-        distances = np.array([self.clearance(a, xy) for a in path])
-        self.minimum = distances.min(axis=0)
-        if not np.all(self.minimum >= [.005, .0008, .008]) or np.any(np.diff(distances[:, 0]) < -1e-6):
-            return False
-        self.start, self.path, self.xy = q.copy(), path[::2], xy.copy()
-        # Send only bounded targets along the already checked rising arc.
-        self.path[:, 2] = np.minimum(self.path[:, 2], self.policy.upper[2])
-        return True
+        # Keep the same elbow-only sweep and maximum step. A shorter arc
+        # can avoid a late obstacle, a longer one can reach the required height.
+        angles = (16,14,12,18,20) if getattr(self.policy,'estimated',False) else (16,)
+        for degrees in angles:
+            path = np.tile(q, (4*degrees+1, 1))
+            t = np.linspace(0., 1., len(path))
+            path[:, 2] -= np.deg2rad(degrees)*t*t*(3-2*t)
+            if not all(map(self.valid, path)) or self.policy._tip_transform(path[-1, :5])[2, 3] < .065:
+                continue
+            distances = np.array([self.clearance(a, xy) for a in path])
+            self.minimum = distances.min(axis=0)
+            if not np.all(self.minimum >= [.005, .0008, .008]) or np.any(np.diff(distances[:, 0]) < -1e-6):
+                continue
+            self.start, self.path, self.xy = q.copy(), path[::2], xy.copy()
+            self.path[:, 2] = np.minimum(self.path[:, 2], self.policy.upper[2])
+            self.arc_degrees = degrees
+            return True
+        return False
 
     def advance(self, q):
         if self.blocked:
