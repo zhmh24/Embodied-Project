@@ -17,8 +17,7 @@ If the file is elsewhere, verify the actual configuration with staff.
 Optional offline check: python field_241/field.py rehearse
 
 FIRST ATTEMPT | Pick ONE command from stack241. Close the GUI before switching.
-Use a fresh name on every launch. No manual survey or external camera JSON is
-required when the desk markings can be fitted to the course layout.
+Use a fresh name on every launch. No manual survey is required to try Check.
 
 python field_241/bench.py lift lift1
 python field_241/field.py console round1
@@ -30,16 +29,21 @@ procedure. Put the red cube in the right region for Lift. For Stack place both
 in the right region with clearly visible tops and centers over 60 mm apart.
 For Sort place both in the middle. Confirm course table and base placement.
 Click Check readiness. Review the view, targets and actual clearance. For Stack
-inspect field_241/sessions/round1/last_check.png and look for Live estimate ready.
+inspect field_241/sessions/round1/last_check.png. A passing Check can say
+Live estimate ready or Saved camera ready. The latter assumes an unchanged view.
 Only then click Run with staff approval. Keep Stop available. Recheck for each Run.
 Check reads sensors and evaluates startup. It never commands motion.
 
 The first attempt uses live images and station estimates. The camera fit assumes
 the desk markings are correctly registered to the right base. Check and Run
 each estimate the pose again. Disconnected corners can use separate stripes.
-Saved front corners alone cannot enable Run. Without enough live references
-use the optional calibration below. No software can identify a misplaced mat
-from its stripes alone. If the setup or clearance is uncertain, stop.
+If both fits fail, the launcher tries front.observed from the lab project's
+calibration/camera_views.json using the station lens model. Keep Align views OFF.
+This kit also includes the historical hz01 corners as a final backup.
+The GUI flags unverified placement. See camera_fallback in the session events.jsonl.
+With no live references, a shifted camera or base may go undetected. Use the
+survey below if the setup has changed or no usable view is available.
+If the setup or clearance is uncertain, stop.
 
 Optional reference for Stack or Sort when the station has saved front corners
 but the outline is unreadable. Append --blocks-mm RED_X RED_Y GREEN_X GREEN_Y
@@ -147,6 +151,10 @@ and near/far marks. Expect 39 Checks from scratch. In the same unchanged session
 the full option keeps accepted paired images and adds the missing contact samples.
 If asked for v1 and v2, repeat collect round1 --full then fit round1.
 After a successful fit, review the displayed report.json and review.png paths.
+For Stack, first_run_camera.json stores the first Run projection once commands
+have been sent. In the same session, the fit compares it with the six block
+contacts. See initial_front_error_mm, initial_front_source and initial_front_run_id
+in report.json. Without a Run snapshot the comparison may use a Check preview.
 Check the camera alignment, coverage and fit before continuing.
 
 Terminal B | Enable the reviewed candidate

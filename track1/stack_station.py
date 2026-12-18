@@ -70,17 +70,24 @@ class StationStack(FieldStack):
             raise ValueError("Confirm this 241 calibration and raw camera session at launch")
         self.arm = ArmMap(c["arms"]["right"])
         self.region = np.asarray(opts["region_mm"], dtype=np.float32)
+        saved = self.estimated and opts.get("source") == "saved_corners"
         if self.estimated:
-            if (opts.get("source") not in ("live_tape", "live_stripes", "known_blocks")
+            if (opts.get("source") not in ("live_tape", "live_stripes", "known_blocks", "saved_corners")
                     or opts.get("verified") is not False or not opts["low_start"]):
-                raise ValueError("Expected live projection evidence, not a surveyed profile")
+                raise ValueError("Expected a first-attempt camera estimate")
+            if saved:
+                view = c["saved_view"]
+                residual = np.asarray(view["residual_px"], float)
+                if (view["station"] != opts["station"] or not view["origin"]
+                        or residual.shape != (4,) or not np.all((residual >= 0) & (residual <= 3.5))):
+                    raise ValueError("Invalid station camera corners")
             errors = np.asarray(opts["projection_errors_mm"], float)
         else:
             if self.live and opts.get("verified") is not True:
                 raise ValueError("Unverified measured profile")
             errors = np.asarray(opts["check_mm"], float)
         if (self.region.ndim != 2 or self.region.shape[1] != 2 or len(self.region) < 4
-                or not np.isfinite(self.region).all() or errors.ndim != 1 or len(errors) < 2
+                or not np.isfinite(self.region).all() or errors.ndim != 1 or (not saved and len(errors) < 2)
                 or not np.all((errors >= 0) & (errors <= 3))):
             raise ValueError("Invalid work region or projection checks outside 3 mm")
         self.region = cv2.convexHull(self.region)

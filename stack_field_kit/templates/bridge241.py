@@ -373,6 +373,8 @@ def install(mod,root,meta,*,first_attempt=False,known=None):
                     self.field_ready=(s['token'],time.monotonic(),CTX['checked'])
                     if first:
                         self.field_ready+= (dev,CTX['estimate'])
+                        if CTX['estimate']['stack_station']['source']=='saved_corners':
+                            return 'Saved camera ready. Placement unverified. Review last_check.png. '+str(CTX['checked'])
                         return 'Live estimate ready. Review last_check.png and clearance. '+str(CTX['checked'])
                     edge=' | <9 mm. Verify clearance. Recheck on Run.' if CTX.get('edge_arc') else ''
                     return '241 Geometry ready '+v['id'][:8]+' | '+str(CTX['checked'])+edge
@@ -388,6 +390,15 @@ def install(mod,root,meta,*,first_attempt=False,known=None):
                 finally:
                     if operation=='run' and record['trace'].first is not None:
                         observe(record['trace'].capture,self)
+                        if CTX.get('estimate') and record['trace'].sent and not (root/'first_run_camera.json').exists():
+                            try:
+                                cfg=CTX['estimate']
+                                atomic(root/'first_run_camera.json',dict(
+                                    session=meta['session'],binding=dev,run_id=record['trace'].id,
+                                    source=cfg['stack_station']['source'],front_K=cfg['front_K'],
+                                    front_dist=cfg['front_dist'],front_from_base=cfg['front_from_base']))
+                            except Exception as exc:
+                                record['trace'].log('camera_snapshot_error',error=repr(exc))
                     record.update(CTX)
                     CTX.clear()
     def status(self,operation,name):

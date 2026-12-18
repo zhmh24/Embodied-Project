@@ -232,12 +232,16 @@ def solve(root,meta,data):
             compact=compact,prior_joints=old_report['joints'] if data['fast'] else None,confirm=confirmations(data))
     # Compare the original estimate against measured points. Never mix a
     # first-frame projection or trial jaw widths into the actual observations.
-    if (root/'estimate.json').is_file():
+    original=root/'first_run_camera.json'
+    if not original.is_file():original=root/'estimate.json'
+    if original.is_file():
         try:
             from station241 import review_camera
-            initial=read(root/'estimate.json')
+            initial=read(original)
             if initial['session']==meta['session'] and initial['binding']==data['binding'] and 'front_from_base' in initial:
                 model=review_camera(initial)
+                report['initial_front_source']=initial.get('source',initial.get('front_source','preview'))
+                report['initial_front_run_id']=initial.get('run_id')
                 report['initial_front_error_mm']=[
                     float(np.linalg.norm(model.locate(silhouette(p['front']))[0][:2]-
                           report['top'][str(i)]['xyz_mm'][:2])) for i,p in enumerate(points,1)]
@@ -298,7 +302,8 @@ def preview(root,version,meta):
     if rep['joints']['method']=='station_prior_checked':
         print('Station prior errors mm, table then block',np.round(rep['joints']['errors_mm']['height_check'],2))
     if 'initial_front_error_mm' in rep:
-        print('Initial camera estimate vs contacts mm',np.round(rep['initial_front_error_mm'],2))
+        print('Initial camera estimate vs contacts mm',np.round(rep['initial_front_error_mm'],2),
+              rep.get('initial_front_source'),rep.get('initial_front_run_id'))
     print('顶摄光心 XYZ mm',np.round(rep['mount_mm'],2))
     print('顶图验收范围四角 XY mm',np.round(cfg['stack_station']['region_mm'],1).tolist())
     print('腕摄焦距 px',round(cfg['wrist_K'][0][0],2),'多距离拟合' if rep['wrist'].get('variable_focus') else '沿用针孔先验')

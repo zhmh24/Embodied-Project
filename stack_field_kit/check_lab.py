@@ -119,7 +119,7 @@ def trial(kit, console, adapter, project, quick=False, station_prior=False, upgr
     np.testing.assert_allclose(field_units.normalized_to_degrees(q,scale),q*scale)
     np.testing.assert_allclose(field_units.degrees_to_normalized(q*scale,scale),q)
     delta=[0.,0.,0.,0.] if station_prior else [.4,-.7,-.4,-1.6]
-    rows,jaws,points,_,img = simulate(400,delta)
+    rows,jaws,points,rig,img = simulate(400,delta)
     frames = {}
     class Feed:
         def get(self, key):
@@ -233,6 +233,10 @@ def trial(kit, console, adapter, project, quick=False, station_prior=False, upgr
             raise AssertionError('Incomplete data accepted')
         f.guide(root,meta,args)
         assert len(seen)==(18 if station_prior else 20 if quick else 39) and not (root/'candidate.json').exists()
+        # A later preview must not replace the projection used by the first Run.
+        b.atomic(root/'first_run_camera.json',dict(session=meta['session'],
+                 binding=b.read(root/'progress.json')['binding'],run_id='fixture',source='saved_corners',
+                 **{k:rig[k] for k in ('front_K','front_dist','front_from_base')}))
         if upgrade:
             args.station_prior=False
             args.full=True
@@ -246,6 +250,9 @@ def trial(kit, console, adapter, project, quick=False, station_prior=False, upgr
             assert seen[-2:]==['v1','v2']
             version = f.fit_saved(root,meta)
     data = b.read(root/'progress.json')
+    report=b.read(root/'versions'/version['id']/'report.json')
+    assert report['initial_front_run_id']=='fixture' and report['initial_front_source']=='saved_corners'
+    assert len(report['initial_front_error_mm'])==6 and max(report['initial_front_error_mm'])<3
     assert b.read(root/'state.json')['current'] is None
     if station_prior:
         from station241 import verify_station

@@ -46,7 +46,10 @@ def station_prior(project=None):
         path=project/'calibration'/'camera_views.json'
         if path.is_file():
             try:
-                sources.append((str(path),json.loads(path.read_text(encoding='utf-8-sig'))['front']['observed']))
+                view=json.loads(path.read_text(encoding='utf-8-sig'))
+                if isinstance(view,dict) and 'station' in view:
+                    require(str(view['station'])==ref['station'],'Different station in camera_views.json')
+                sources.append((str(path),view['front']['observed']))
             except (ValueError,KeyError,TypeError,OSError) as exc:
                 result['views_error']=str(exc)
     if init['observed'] is not None:sources.append((init['source'],init['observed']))

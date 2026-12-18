@@ -90,11 +90,52 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
         rejected('check','红绿块')
         bare = scene(tape=False)[0]
         frames['front'] = bare
-        rejected('check','camera' if b.arm.REF['station']=='241' else 'map')
+        if b.arm.REF['station']=='233':
+            rejected('check','map')
+        else:
+            # Project the same targets with the actual packaged hz01 estimate.
+            from first_run import station_prior
+            from station241 import review_camera, top
+            from rehearse241 import draw
+            saved = review_camera(station_prior(project))
+            frames['front'] = np.full_like(front,216)
+            for x,y,color in [(202.,34.,(200,25,25)),(248.,-10.,(25,180,25))]:
+                draw(saved.project(top.cube([x,y,0.])),color,frames['front'])
+            assert 'Saved camera ready' in c.execute('check','stack')
+            original=front
+            front=frames['front']
+            writes.clear()
+            try:c.execute('run','stack')
+            except EndTrial:pass
+            assert len(writes)>=14
+            front=original
+            q[:] = start
+            print('PASS historical hz01 corners with no local camera file')
         path=project/'calibration'/'camera_views.json'
         path.parent.mkdir(exist_ok=True)
         path.write_text(json.dumps(dict(front=dict(observed=pose.project(INNER*1000)[[0,1,3,2]].tolist()))))
         obs = Attempt(root,'reference_test','stack')
+        with patch('live_start.stripe_evidence',return_value=[5.]):
+            try:register(project,bare,obs)
+            except ValueError as exc:assert 'conflict' in str(exc)
+            else:raise AssertionError('Conflicting visible stripe accepted')
+        original = front
+        front = bare
+        frames.update(front=front,wrist=wrist)
+        writes.clear()
+        q[:] = start
+        assert 'Saved camera ready' in c.execute('check','stack')
+        assert c.field_ready[4]['stack_station']['source']=='saved_corners'
+        try:c.execute('run','stack')
+        except EndTrial:pass
+        events = [json.loads(x) for x in (root/'events.jsonl').read_text(encoding='utf8').splitlines()]
+        assert events[-1]['motion']=='encoder_change' and events[-1]['phase']=='approach'
+        assert any(r['event']=='camera_fallback' and r['op']=='run' and not r['live_verified']
+                   and r['origin']==str(path) for r in events)
+        first=b.read(root/'first_run_camera.json')
+        assert first['source']=='live_tape' and first['run_id']==end['id']
+        print('PASS saved camera approach without tape, first Run preserved')
+        front=original
         _,source,errors=register(project,bare,obs,[202,34,248,-10])
         assert source=='known_blocks' and max(errors)<=3
         try:register(project,bare,obs,[222,34,248,-10])

@@ -98,7 +98,7 @@ def check_same_camera(previous, current):
 
 
 def known_blocks(rgb, camera, known):
-    # A saved view is only a candidate. Verify it with two real placement references.
+    # Explicit placement references take precedence over assuming a stable camera.
     model = review_camera(camera)
     positions = np.asarray(known, float).reshape(2, 2)
     require(np.linalg.norm(positions[0]-positions[1]) >= 60, 'Separate references by at least 60 mm')
@@ -116,6 +116,7 @@ def known_blocks(rgb, camera, known):
 def register(project, rgb, trace, known=None, previous=None):
     require(rgb.shape == (480, 640, 3) and rgb.dtype == np.uint8, 'Need raw 640x480 front RGB')
     camera = {k: PRIORS[k] for k in ('front_K', 'front_dist', 'rectified_K')}
+    saved = None
     try:
         live, _ = propose(rgb, dict(camera, rectified_K=DEFAULT_RECT))
         camera['front_from_base'] = live['front_from_base']
@@ -130,6 +131,8 @@ def register(project, rgb, trace, known=None, previous=None):
             saved = station_prior(project)
             require('front_from_base' in saved, 'No live map or saved front corners. Use enhanced calibration.')
             camera['front_from_base'] = saved['front_from_base']
+            camera['saved_view'] = dict(origin=saved['front_source'], station=arm.REF['station'],
+                                        residual_px=saved['corner_residual_px'])
         source = 'live_stripes'
     errors = stripe_evidence(rgb, camera)
     good = [d for d in errors if d <= 3.]
@@ -137,12 +140,21 @@ def register(project, rgb, trace, known=None, previous=None):
         require(len(errors)-len(good)<2,'Multiple visible stripes disagree with the candidate camera')
         errors = known_blocks(rgb, camera, known)
         source = 'known_blocks'
+    elif saved is not None:
+        # Corner reprojection only tests the stored geometry. It does not
+        # establish that the camera is still in that position today.
+        require(len(good)==len(errors), f'Visible stripes conflict with saved camera, errors mm {errors}')
+        if len(good) < 3:
+            source = 'saved_corners'
+            trace.log('camera_fallback',source=source,live_verified=False,**camera['saved_view'])
+            print('Using saved front camera. Current placement unverified.',flush=True)
     else:
         require(len(good) >= 3, f'Cannot verify camera from stripes, errors mm {errors}. Use references or survey.')
         errors = good
     if previous is not None:
         check_same_camera(previous, camera)
     trace.log('live_registration', source=source, projection_errors_mm=errors,
+              saved_view=camera.get('saved_view'),
               front_from_base=camera['front_from_base'])
     return camera, source, errors
 
@@ -153,8 +165,8 @@ def stack_config(project, rgb, meta, trace, known, previous):
     close, opened = prior['jaw']['targets']
     width = prior['jaw']['held_width_pct']
     require(close+5 < width < opened-5, 'Station gripper prior is inconsistent')
-    # Only the camera projection is observed now. No invented contact, wrist
-    # or gripper observations. This object is never accepted as a saved survey.
+    # Projection may come from a historical view. Keep that provenance
+    # separate from any future survey of the physical setup.
     return dict(camera, domain='live_estimate', station=arm.REF['station'], tasks=['stack'],
                 arms=prior['arms'], encoder_spans={'right': prior['encoder_spans']},
                 calibration_ids={'right_arm':'so101_rf'}, urdf=str(COURSE_URDF),

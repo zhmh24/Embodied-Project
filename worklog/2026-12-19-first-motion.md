@@ -8,12 +8,13 @@ The console can enable Run after checking only the first prediction.
 
 ## Decisions for the team
 
-Only the tape decision has been made. All numbered items are open. The last
-column describes possible work unless a fallback is explicitly marked present.
+The team chose to allow an estimated camera pose on the first attempt and
+verify later if needed. See the [saved view tests](2026-12-19-saved-view.md).
+Items 2 through 11 are still open.
 
 | ID | What can prevent the first movement today | What could recover it |
 |---|---|---|
-| 1 | No verified camera-to-desk map. Every new Stack session starts with no active profile. Lift and Sort need a measured camera file or a verified Stack session. | Prepare a shorter independent reference measurement. Currently Stack requires collection, fit, review and activation. The shorter station-prior route still needs 18 accepted samples and may need more. |
+| 1 | Neither live markings nor usable saved corners give a camera-to-desk map. | All three first attempts now try the live outline, separate stripes, then the local front corners. Station 241 also has a bundled historical view. If none work, use a measured map or the optional Stack survey. |
 | 2 | A map exists but the camera, base, station, profile or raw view differs. Several visible stripes may disagree with the saved map. A correction applied during Check may be unavailable during Run. | Verify fixed landmarks in a fresh view or measure again. The current code cannot tell a physically shifted mount from some changes to the tape. |
 | 3 | The policy cannot locate the red cube for Lift or the first Sort pickup, or both cubes for Stack. Examples include glare, an obscured cube or ambiguous colors. | Alternate image processing and more fresh frames. Some contour and oriented-cube retries are present. A completely hidden target needs another observation. Green is needed later in Sort. |
 | 4 | A detected center is outside the allowed pickup area or the measured Stack region. | Re-estimate the position and uncertainty with another view. A truly misplaced target needs another layout or a separately verified reach plan. |

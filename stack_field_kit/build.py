@@ -96,6 +96,8 @@ def build(args, station):
                 note = (HERE/'lab_start.txt').read_text(encoding='utf8')
                 note = re.sub(r'(?<!live)241', station, note)
                 if station=='233':
+                    note=note.replace('This kit also includes the historical hz01 corners as a final backup.',
+                                      'This kit has no bundled corners. A saved view must come from this station.')
                     note=note.replace('183.173.132.233','STATION_233_HOST')
                 text = data.decode('utf8')
                 start = text.index('## 解压与启动')

@@ -89,6 +89,7 @@ def install(mod, args, root, ctx):
                 cfg, source, _ = register(args.project.resolve(), observation['images']['front'],
                                           trace, args.blocks_mm, previous)
                 ctx['registration'] = (devices,cfg)
+                ctx['camera_source'] = source
                 cfg = dict(cfg, visual_feedback=True, rectified_K=DEFAULT_RECT.tolist())
                 path, backup = source, None
             else:
@@ -132,6 +133,8 @@ def install(mod, args, root, ctx):
             result = execute(self, operation, name)
             if operation == 'check':
                 checked = ctx.get('registration',self.policy.policy.backup_version)
+                if ctx.get('camera_source')=='saved_corners':
+                    result += ' Using saved front camera. Current placement unverified.'
             return result
         except (Exception, SystemExit) as exc:
             error = repr(exc)

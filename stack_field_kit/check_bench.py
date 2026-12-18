@@ -36,6 +36,14 @@ def shared_camera(bench, project, controller, task, rgb, run, first=False):
         rgb[:] = image
         assert 'passed' in controller.execute('check',task)
         run()
+        from track1.field_table import INNER
+        path = project/'calibration'/'camera_views.json'
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(dict(front=dict(observed=pose.project(INNER*1000)[[0,1,3,2]].tolist()))))
+        rgb[:] = image
+        rgb[tape.reshape(480,640)] = 216
+        assert 'unverified' in controller.execute('check',task)
+        run()
         return
     meta = b.new_session(folder)
     cfg.update(station=meta['station'],domain=meta['domain'],valid_for_hardware=True,
@@ -244,11 +252,12 @@ def trial(kit, console, adapter, project, task, log, first_attempt=False):
     assert not any(r['event'] in ('diagnostic_error','console_copy_error') for r in rows)
     ends = [r for r in rows if r['event']=='end']
     if first_attempt:
-        assert [r['op'] for r in ends]==['check','run'] and ends[-1]['done']
-        assert [r['op'] for r in rows if r['event']=='live_registration']==['check','run']
-        assert all(ends[-1]['arms'][s]['motion']=='encoder_change' for s in sides)
+        assert [r['op'] for r in ends]==['check','run']*2
+        assert [r['source'] for r in rows if r['event']=='live_registration']==['live_tape']*2+['saved_corners']*2
+        for end in ends[1::2]:
+            assert end['done'] and all(end['arms'][s]['motion']=='encoder_change' for s in sides)
         if log:shutil.copyfile(path,log)
-        print('PASS first', task, ends[-1]['phase'],len(writes),'mock returns without calibration files')
+        print('PASS first', task, ends[-1]['phase'],len(writes),'mock returns with live and saved views')
         return
     assert 'FileNotFoundError' in ends[0]['error']
     backups = [r for r in rows if r['event']=='camera_fallback']
