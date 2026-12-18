@@ -214,6 +214,23 @@ def update_front(impl,inputs):
     enable(impl,q,bridge.CTX)
     return q
 
+def clearance_warning(stage, minimum, required, *, degrees=None, alternate=None):
+    # These are modeled lower bounds. Even zero does not prove physical contact.
+    gaps=np.asarray(minimum,float)
+    if not np.isfinite(gaps).all():
+        reason='invalid_estimate'
+    elif np.any(gaps<=0):
+        reason='separation_unconfirmed'
+    elif np.any(gaps<required):
+        reason='below_margin'
+    else:
+        return
+    info=dict(stage=stage,reason=reason,minimum_mm=gaps.tolist() if np.isfinite(gaps).all() else None,
+              required_mm=list(required),degrees=degrees,alternate_degrees=alternate)
+    bridge.CTX.setdefault('clearance_warnings',[]).append(info)
+    bridge.CTX['trace'].log('clearance_warning',**info)
+
+
 def preflight(impl,inputs):
     c=impl.controller
     bridge.CTX.pop('partial',None)
@@ -240,12 +257,14 @@ def preflight(impl,inputs):
     xy=c.start_centers(inputs['images']['front'])
     require(xy is not None,'请检查红绿块可见性、白平衡与四点范围，再 Check')
     gap=c.fold.clearance(q,xy)*1000
-    if bridge.CTX.get('partial'):
-        require(gap[2]>=5,'夹爪遮挡处与方块间隙不足 5 mm，请检查布局')
-    if 0<gap[2]<3:
+    partial=bridge.CTX.get('partial')
+    if not partial and 0<gap[2]<3:
         gap[2]=max(gap[2],oriented_clearance(c,q,xy,inputs['images']['front']))
     print('241 estimated clearance table,shoulder,cubes mm',np.round(gap,2),flush=True)
     bridge.CTX['gap_mm']=np.round(gap,2).tolist()
+    clearance_warning('home',gap,[5,0,5 if partial else 3])
+    if partial:
+        require(gap[2]>=5,'夹爪遮挡处与方块间隙不足 5 mm，请检查布局')
     require(np.isfinite(gap).all() and gap[0]>=5 and gap[1]>0 and gap[2]>=3,
             'Home 预测间隙不足，检查起姿、方块与机位 '+str(np.round(gap,2)))
     if impl.backend.station_fk.transform(q[:5])[2,3]<=.030:
@@ -254,6 +273,9 @@ def preflight(impl,inputs):
         model=None if bridge.CTX.get('partial') else square_model(c,xy,inputs['images']['front'])
         check_arc(probe,model)
         planned=probe.plan(q,xy)
+        for rejected in probe.clearance_warnings:
+            clearance_warning('unfold',rejected['minimum_mm'],probe.MIN_GAPS*1000,
+                              degrees=rejected['degrees'],alternate=probe.arc_degrees if planned else None)
         if planned and probe.arc_degrees!=16:
             bridge.CTX['trace'].log('unfold_retry',degrees=probe.arc_degrees)
         minimum=np.round(probe.minimum*1e3,2)
@@ -279,7 +301,7 @@ def preflight(impl,inputs):
             target=deg.copy()
             target[2]=np.rad2deg(first[2])*c.sign[2]+c.zero[2]
             require(abs(target[2]-deg[2])<=3*360/4095+.00001 and
-                    np.all(c.fold.clearance(first,xy)>=[.005,.0008,.008]),'低位起始目标未通过间隙检查')
+                    np.all(c.fold.clearance(first,xy)>=probe.MIN_GAPS),'低位起始目标未通过间隙检查')
             impl.backend.wait_native=degrees_to_normalized(target,impl.scales['right_arm'])
     return xy
 

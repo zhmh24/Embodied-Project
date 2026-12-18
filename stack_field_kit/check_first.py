@@ -12,7 +12,7 @@ def check_motion_retries():
     from track1.stack_station import StationStack
     start=np.r_[np.deg2rad([0,-90,85,67,0]),0.]
     centers=np.array([[.20,.03],[.25,-.01]])
-    for needed,blocked,expected in [(14,17,16),(13,15,14),(17,22,18),(14,10,None)]:
+    for needed,blocked,expected in [(14,17,16),(13,15,14),(14.8,15.5,15),(17,22,18),(14,10,None)]:
         fold=object.__new__(FoldedStart)
         fold.start=fold.blocked=None
         fold.arm=SimpleNamespace(offset=np.zeros(6),scale=np.ones(6))
@@ -27,7 +27,10 @@ def check_motion_retries():
         assert fold.plan(start,centers)==(expected is not None)
         if expected:
             assert fold.arc_degrees==expected and np.all(fold.minimum>=[.005,.0008,.008])
-        else:assert fold.start is None
+            if expected==15:
+                assert fold.clearance_warnings[0]['degrees']==16
+                assert fold.clearance_warnings[0]['minimum_mm'][2]==2.
+        else:assert fold.start is None and fold.clearance_warnings
     # One inconsistent image interleaved with matching frames.
     c=object.__new__(StationStack)
     c.estimated=True
@@ -75,6 +78,12 @@ def exercise(c,mod,b,project,root,frames,q,scale,wrist,log):
     from track1.field_table import INNER
     from live_start import register
     from motion_feedback import Attempt
+    from live241 import clearance_warning
+    with patch.dict(b.CTX,{'trace':Attempt(root,'test_clearance','stack')},clear=True):
+        clearance_warning('home',[4,2,9],[5,0,3])
+        clearance_warning('home',[0,2,9],[5,0,3])
+        clearance_warning('home',[6,2,9],[5,0,3])
+        assert [r['reason'] for r in b.CTX['clearance_warnings']]==['below_margin','separation_unconfirmed']
     check_motion_retries()
     front,pose = scene()
     start = q.copy()

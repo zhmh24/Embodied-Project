@@ -50,6 +50,10 @@ Watch for image_retry, pickup_refit and pickup_axis_retry in the event log.
 The initial camera poll and first image can retry three times each. Persistent
 feed loss still stops execution. For a folded start Stack can try other elbow
 arcs with the same joint, clearance and tracking checks.
+Stack clearance_warning records a predicted gap in table, shoulder, cube order.
+below_margin means positive but too small. separation_unconfirmed means the
+model cannot establish a positive gap. Neither is a contact sensor reading.
+An alternate arc may pass. If none does, do not run that layout.
 With no live references, a shifted camera or base may go undetected. Use the
 survey below if the setup has changed or no usable view is available.
 If the setup or clearance is uncertain, stop.

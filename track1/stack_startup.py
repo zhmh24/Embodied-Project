@@ -91,6 +91,8 @@ def meshes(path):
 class FoldedStart:
     """Precheck the whole elbow arc and check measured tracking at every callback."""
 
+    MIN_GAPS = np.array([.005, .0008, .008])  # table, shoulder, cubes in meters
+
     def __init__(self, controller, path, arm):
         self.policy, self.arm = controller, arm
         self.shoulder, self.fixed, self.moving, self.joint = meshes(Path(path).resolve())
@@ -178,6 +180,8 @@ class FoldedStart:
     def plan(self, q, xy):
         if self.start is not None or self.blocked:
             return False
+        self.clearance_warnings = []
+        self.minimum = np.full(3, np.inf)
         angles = np.rad2deg(np.r_[q[:5], (q[5]-self.arm.offset[5])/self.arm.scale[5]])
         if (not np.isfinite(angles).all() or np.any(angles < [-5,-100,72,56,-12,-10])
                 or np.any(angles > [16,-80,94,79,17,10])):
@@ -187,7 +191,8 @@ class FoldedStart:
             return False
         # Keep the same elbow-only sweep and maximum step. A shorter arc
         # can avoid a late obstacle, a longer one can reach the required height.
-        angles = (16,14,12,18,20) if getattr(self.policy,'estimated',False) else (16,)
+        # Search intermediate endpoints only if the original set fails.
+        angles = (16,14,12,18,20,15,17,13,19) if getattr(self.policy,'estimated',False) else (16,)
         for degrees in angles:
             path = np.tile(q, (4*degrees+1, 1))
             t = np.linspace(0., 1., len(path))
@@ -196,7 +201,15 @@ class FoldedStart:
                 continue
             distances = np.array([self.clearance(a, xy) for a in path])
             self.minimum = distances.min(axis=0)
-            if not np.all(self.minimum >= [.005, .0008, .008]) or np.any(np.diff(distances[:, 0]) < -1e-6):
+            if not np.isfinite(distances).all():
+                return False
+            if np.any(self.minimum < self.MIN_GAPS):
+                self.clearance_warnings.append(dict(degrees=degrees,minimum_mm=(self.minimum*1000).tolist()))
+                # Every arc starts at this same measured pose.
+                if np.any(distances[0] < self.MIN_GAPS):
+                    return False
+                continue
+            if np.any(np.diff(distances[:, 0]) < -1e-6):
                 continue
             self.start, self.path, self.xy = q.copy(), path[::2], xy.copy()
             self.path[:, 2] = np.minimum(self.path[:, 2], self.policy.upper[2])
@@ -207,7 +220,7 @@ class FoldedStart:
     def advance(self, q):
         if self.blocked:
             return q
-        if (not self.valid(q) or not np.all(self.clearance(q, self.xy) >= [.005, .0008, .008])
+        if (not self.valid(q) or not np.all(self.clearance(q, self.xy) >= self.MIN_GAPS)
                 or np.max(abs(q[:5] - self.path[self.index, :5])) > .035
                 or abs(q[5]-self.start[5]) > 1.):
             self.blocked = "fold_tracking_or_clearance"

@@ -269,6 +269,8 @@ def check_report(root,meta,record,error,project):
         note('Table / shoulder / block gaps','INFO',str(record['gap_mm'])+' mm')
     if record.get('path_mm') is not None:
         note('Unfolding path minimum gaps','INFO',str(record['path_mm'])+' mm')
+    for warning in record.get('clearance_warnings',[]):
+        note('Predicted clearance','WARNING',str(warning))
     if record.get('checked') is not None:
         note('Red / green XY','INFO',str(record['checked'])+' mm')
     if error:note('Console Check','BLOCKED',error)
@@ -380,6 +382,8 @@ def install(mod,root,meta,*,first_attempt=False,known=None):
                     if first:
                         self.field_ready+= (dev,CTX['estimate'])
                         warning=' Camera fit uncertain.' if CTX['estimate'].get('camera_warnings') else ''
+                        if CTX.get('clearance_warnings'):
+                            warning+=' Clearance warning. Alternate arc passed. See check_report.json.'
                         if CTX['estimate']['stack_station']['source']=='saved_corners':
                             return 'Saved camera ready. Placement unverified.'+warning+' Review last_check.png. '+str(CTX['checked'])
                         return 'Live estimate ready.'+warning+' Review last_check.png and clearance. '+str(CTX['checked'])
