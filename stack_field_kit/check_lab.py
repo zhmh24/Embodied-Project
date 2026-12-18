@@ -91,10 +91,16 @@ def trial(kit, console, adapter, project):
             return
         raise AssertionError('Run was allowed without a recent Check')
     blocked()
-    data = dict(levels=[0,30,60],fast=False,compact=True,paired=True,extra_top=[],
-                generation=0,samples={},delta=[0.]*4)
-    def sample(key):
+    args = SimpleNamespace(mode='collect',quick=False,full=False,top=False,
+                           repeat=False,levels=None,redo=None)
+    seen = []
+    def sample(folder,key,label):
         nonlocal q
+        assert folder == root and key not in seen
+        if len(seen)==5 and not (root/'paused').exists():
+            (root/'paused').touch()
+            raise KeyboardInterrupt()
+        seen.append(key)
         i = int(key[1:])-1
         p = points[i]
         frames.update(front=p['front'],wrist=p['wrist'])
@@ -109,18 +115,30 @@ def trial(kit, console, adapter, project):
             if 'sample saved.' not in str(exc): raise
         else:
             raise AssertionError('Survey check should report sample saved')
-        rec = b.read(root/'frames'/(b.read(root/'last.json')['id']+'.json'))
-        f.accept(root,meta,data,key,rec)
-    for key,_ in f.checklist(data):
-        sample(key)
-    assert not data['extra_top']
-    try:
-        version = f.solve(root,meta,data)
-    except f.NeedConfirm:
-        data['verify'] = True
-        sample('v1')
-        sample('v2')
-        version = f.solve(root,meta,data)
+        return b.read(root/'frames'/(b.read(root/'last.json')['id']+'.json'))
+    with patch.object(f,'wait',sample):
+        try:
+            f.guide(root,meta,args)
+        except KeyboardInterrupt:
+            assert len(b.read(root/'progress.json')['samples']) == 5
+        try:
+            f.fit_saved(root,meta)
+        except ValueError as exc:
+            assert 'collect' in str(exc)
+        else:
+            raise AssertionError('Incomplete data accepted')
+        f.guide(root,meta,args)
+        assert len(seen)==20 and not (root/'candidate.json').exists()
+        blocked()
+        try:
+            version = f.fit_saved(root,meta)
+        except f.NeedConfirm:
+            f.guide(root,meta,args)
+            assert seen[-2:]==['v1','v2']
+            version = f.fit_saved(root,meta)
+    data = b.read(root/'progress.json')
+    assert b.read(root/'state.json')['current'] is None
+    blocked()
     b.switch(root,'activate',meta,version['id'])
     blocked()
     q = quant(np.array(arm.REF['demo_initial'])-np.array([0,.4,-.7,-.4,0,0]))

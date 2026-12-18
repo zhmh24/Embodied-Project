@@ -302,10 +302,31 @@ def wait(root,k,prompt):
             if a['started']>=now:return read(root/'frames'/(a['id']+'.json'))
         time.sleep(.13)
 
+def fit_saved(root,meta):
+    """Fit accepted samples only. Never read the devices or activate a profile."""
+    file=root/'progress.json'
+    require(file.is_file(),'请先用 collect 采集数据')
+    data=read(file)
+    state=read(root/'state.json')
+    require(not state['current'] and data['generation']==state['generation'],'请确认当前会话未启用且机位未变')
+    missing=[k for k,_ in checklist(data) if k not in data['samples']]
+    require(not missing,'请先用 collect 续采 '+', '.join(missing))
+    (root/'candidate.json').unlink(missing_ok=True)
+    try:
+        version=solve(root,meta,data)
+    except NeedConfirm as why:
+        data['verify']=True
+        atomic(file,data)
+        raise NeedConfirm(f'{why}。请重跑 collect {root.name} 补采，然后 fit {root.name}') from why
+    preview(root,version,meta)
+    print('仅生成候选，尚未启用。检查 review.png、机位及范围后运行 activate',root.name)
+    return version
+
 def guide(root,meta,args):
     file=root/'progress.json'
     s=read(root/'state.json')
-    quick=getattr(args,'quick',False)
+    collect=args.mode=='collect'
+    quick=args.quick or (collect and not file.exists() and not (args.full or args.top or args.repeat))
     full=getattr(args,'full',False)
     require(not quick or not (args.repeat or args.top or full),'--quick 单独使用，重复对中请走完整模式')
     data=read(file) if file.exists() else dict(levels=j.check_levels([0,*(args.levels or [30,60])]),
@@ -427,6 +448,10 @@ def guide(root,meta,args):
             atomic(file,data)
             if k.startswith('w') and data.get('paired'):seq[:]=checklist(data)
             print(f'{ix}/{len(seq)} 已保存',flush=True)
+    if collect:
+        print('采集完成，尚未拟合或启用。数据保存在',file,'及',root/'frames')
+        print('保持控制台开启和机位不变，下一步运行 fit',root.name)
+        return
     # Recheck with the final model even after resuming an interrupted session.
     if file.is_file():data=read(file)
     try:version=solve(root,meta,data)
@@ -499,7 +524,7 @@ def rehearsal(root):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     sub=p.add_subparsers(dest='mode',required=True)
-    for k in ('console','guide','status','activate','rollback','pause','doctor','rehearse'):
+    for k in ('console','guide','collect','fit','status','activate','rollback','pause','doctor','rehearse'):
         a=sub.add_parser(k)
         if k not in ('doctor','rehearse'):a.add_argument('name')
         if k != 'rehearse':
@@ -507,7 +532,7 @@ def main():
         if k=='console':
             for opt in ('right-port','front-camera','right-camera','left-camera'):
                 a.add_argument('--'+opt)
-        if k=='guide':
+        if k in ('guide','collect'):
             a.add_argument('--quick',action='store_true',help='20 次起，遇遮挡仅补该位置顶图')
             a.add_argument('--full',action='store_true',help='快速模式未通过时再补齐 13 次关节采样')
             a.add_argument('--levels',type=float,nargs=2)
@@ -515,7 +540,7 @@ def main():
             a.add_argument('--repeat',action='store_true',help='每个位置独立触碰三次，合计多 12 次 Check')
             a.add_argument('--redo',nargs='+')
     args=p.parse_args()
-    if args.mode in ('doctor','console','guide','rehearse'):
+    if args.mode in ('doctor','console','guide','collect','fit','activate','rehearse'):
         manifest=HERE/'manifest.json'
         if manifest.is_file():
             for filename,checksum in read(manifest).items():
@@ -592,7 +617,7 @@ def main():
             if todo:print('下一项',*todo[0])
         return
     require(meta['domain']=='measured' and not (root/'closed.json').exists(),'请重新开现场会话')
-    if args.mode=='guide':
+    if args.mode in ('guide','collect','fit'):
         import contextlib
         with contextlib.ExitStack() as stack:
             if os.name=='posix':
@@ -600,6 +625,9 @@ def main():
                 lock=stack.enter_context((root/'guide.lock').open('a'))
                 try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 except BlockingIOError:raise ValueError('已有采集引导在运行')
+            if args.mode=='fit':
+                fit_saved(root,meta)
+                return
             while True:
                 try:return guide(root,meta,args)
                 except ValueError as exc:
@@ -629,7 +657,7 @@ def main():
 if __name__=='__main__':
     try:main()
     except KeyboardInterrupt:
-        print('已暂停，采集进度保留。控制台保持开启时可重跑 guide。')
+        print('已暂停，采集进度保留。控制台保持开启时可重跑原命令。')
     except (ValueError,RuntimeError,OSError,KeyError) as exc:
         print('未完成',exc,'，控制台会话内可重试。',file=sys.stderr)
         raise SystemExit(2)

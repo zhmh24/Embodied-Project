@@ -60,3 +60,33 @@ The observed 241 spans alone cannot verify the full signature. Check doctor, cam
 roles and physical clearance on site. Confirm staff can support manual sampling before
 using the guide. Keep the launcher open for the whole session. Reopening needs a new survey.
 No automatic reset, torque release or run. A successful Check is valid once for 120 seconds.
+
+## Separate collection and enhanced calibration
+
+Follow-up to `05ee8ef`. Use the same build and test commands above with
+`runs/enhanced` in place of `runs/desktop`. The new START files use three
+commands in terminal B while terminal A keeps the same console open.
+
+```bash
+python field_241/field.py collect round1
+python field_241/field.py fit round1
+# Inspect report.json and review.png before requesting activation.
+python field_241/field.py activate round1
+```
+
+Substitute field_233 on 233. Collection defaults to quick mode and resumes from
+sessions/round1/progress.json and frames/. Fit reads only the accepted samples
+and writes a candidate profile, report and overlay under versions/. If more
+independent points are needed, run collect again and repeat fit. Activation
+requires manual APPLY. The original guide still supports the combined procedure.
+Keep the camera, base, ports and session unchanged. A new console session still
+requires a new survey. The table alignment routine starts with world_to_camera.
+It does not recover the initial camera pose from unregistered tape alone.
+
+Both Linux package rehearsals passed. The lab harness drove the actual collection
+and fit functions with a synthetic Check in place of waiting for human input.
+Both recovered after interrupting at five accepted samples, rejected an incomplete
+fit and blocked Run after collection and again after fitting. 241 requested only
+v1 and v2 after its initial 20 samples. 233 accepted 20. Both produced eight
+finite targets in the mock controller after activation and a fresh Check.
+Logs are in runs/enhanced/trial{241,233}.txt and runs/enhanced/rehearse{241,233}.txt.

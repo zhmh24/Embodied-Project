@@ -30,14 +30,32 @@ Terminal B | Same desktop, same session
 
 cd ~/2026eai_proj/student_env_files/emb/stack241
 source ~/2026eai_proj/.venv/bin/activate
-python field_241/field.py guide round1 --quick
+python field_241/field.py collect round1
 
 Ask staff to confirm permitted static positioning and arm support before sampling.
 Read field_241/README.md. Use a 30 mm red block and the bare tabletop.
 Wait for each prompt in B. Once still, click Check once in the GUI.
 "sample saved. Survey only. Run disabled." is expected. B confirms each accepted sample.
 Allow 20 to 26 valid Checks plus any requested repeats or verification points.
-Only type APPLY after checking review.png, camera alignment, coverage and fit.
+Ctrl+C pauses collection. Repeat collect round1 in the same session to resume.
+Data stays in field_241/sessions/round1/frames and progress.json.
+Leave the console open. Keep the camera, arm base and ports unchanged.
+
+Terminal B | Fit a candidate from saved samples only
+
+python field_241/field.py fit round1
+
+If asked for v1 and v2, repeat collect round1 then fit round1.
+If a position needs repeating, use collect round1 --redo p3 for position 3.
+Use collect round1 --full only if requested and the extra references are available.
+After a successful fit, review the displayed report.json and review.png paths.
+Check the camera alignment, coverage and fit before continuing.
+
+Terminal B | Enable the reviewed candidate
+
+python field_241/field.py activate round1
+
+Type APPLY only after confirming this is the reviewed setup.
 Clear the area and follow staff's Reset and placement procedure. Check again.
 Inspect the actual clearance and field_241/sessions/round1/last_check.png.
 Only after "241 Geometry ready" and operator approval, click Run within 120 s.
@@ -47,6 +65,6 @@ Status from the stack241 directory
 
 python field_241/field.py status round1
 
-If the guide was interrupted, restart it with the same name while the GUI stays open.
+Use the same session name in all commands. The original guide --quick is also available.
 After closing the GUI, use a new name in both terminals and collect again.
 Keep logs in field_241/sessions. Do not reuse calibration across stations.
