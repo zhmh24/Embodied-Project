@@ -15,7 +15,6 @@ import threading
 import time
 from uuid import uuid4
 
-import av
 import numpy as np
 from PIL import Image, ImageDraw
 
@@ -75,6 +74,7 @@ def summary(root):
 
 class Video:
     def __init__(self, path):
+        import av
         self.file = av.open(str(path), "w")
         self.stream = self.file.add_stream("libx264", rate=30)
         codec = self.stream.codec_context
@@ -86,6 +86,7 @@ class Video:
         codec.thread_count = 1
 
     def add(self, image, ms):
+        import av
         frame = av.VideoFrame.from_ndarray(image, format="rgb24")
         frame.pts, frame.time_base = ms, Fraction(1,1000)
         for packet in self.stream.encode(frame):
@@ -174,12 +175,12 @@ class Episode:
                       red=getattr(c,"pickup_xy",None), green=getattr(c,"goal_xy",None),
                       shift=getattr(c,"front_shift_px",np.zeros(2)).tolist(),
                       local_shift=getattr(c, "local_shift_mm", None),
-                      base_height_mm=1000*getattr(c, "base_z", 0.),
+                      base_height_mm=1000*(getattr(c, "base_z", 0.)+getattr(c, "station_z", 0.)),
                       alignment=getattr(c,"last_alignment",None), visual=getattr(c,"inspection",None))
         # Freeze the latest compact planner evidence, including in-place updates.
         if self.task in ("stack","swap"):
             self.diagnostics = deepcopy({key:getattr(c,key) for key in
-                                         ("events","feedback_log","placement_log") if hasattr(c,key)})
+                                         ("events","feedback_log","placement_log","recovery_log") if hasattr(c,key)})
         self.items.put(("sample", (sample, state, None if target is None else target.tolist(), images)))
         self.count += 1
 

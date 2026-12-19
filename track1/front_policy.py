@@ -311,7 +311,54 @@ class CameraStack(FrontPolicy):
         yield from lift
         return True
 
+    def _raise_and_hold(self, observe, joints, tip, offset, green):
+        reference = tip.copy()
+        for dz in (.005, .010, .015, .020, .025):
+            angles, error = self._vertical_target(reference, dz, joints[:5])
+            if error > .0015 or np.max(abs(angles-joints[:5])) > .16:
+                break
+            yield Waypoint("lift", np.r_[angles, 0.], 7)
+            joints = observe()["state"]["right_arm"]
+            if not self._has_grip(joints):
+                return
+        tip = self._tip_transform(joints[:5])
+        held = tip @ offset
+        if held[2, 3] < .070:
+            # At full extension relax wrist attitude and come in slightly
+            # rather than trying to lift vertically past a joint limit.
+            goal = .94*held[:2, 3]
+            angles, err = transfer_target(self, tip, held, [*goal, .088], joints[:5])
+            samples = np.linspace(joints[:5], angles, 16)
+            xyz = np.array([(self._tip_transform(q) @ offset)[:3, 3] for q in samples])
+            if (err < .008 and np.max(abs(angles-joints[:5])) < .55
+                    and xyz[-1, 2] > .075 and np.min(np.diff(xyz[:, 2])) >= -.0001):
+                yield Waypoint("lift", np.r_[angles, 0.], 32)
+                joints = observe()["state"]["right_arm"]
+                if not self._has_grip(joints):
+                    return
+                tip = self._tip_transform(joints[:5])
+                held = tip @ offset
+        if green is not None and held[2, 3] >= .070:
+            delta = green - held[:2, 3]
+            distance = np.linalg.norm(delta)
+            if distance >= .048:
+                goal = held[:2, 3] + delta * min(.5, .035/distance)
+                angles, err = transfer_target(self, tip, held, [*goal, .095], joints[:5])
+                # Reject IK branch jumps or a transfer that loses clearance.
+                samples = np.linspace(joints[:5], angles, 16)
+                positions = np.array([(self._tip_transform(q) @ offset)[:3, 3] for q in samples])
+                if (err < .006 and np.max(abs(angles-joints[:5])) < .45
+                        and positions[:, 2].min() >= .065
+                        and np.linalg.norm(positions[-1, :2]-goal) < .006):
+                    yield Waypoint("carry", np.r_[angles, 0.], 32)
+                    joints = observe()["state"]["right_arm"]
+                    if not self._has_grip(joints):
+                        return
+        yield Waypoint("hold_red", np.r_[joints[:5], 0.], 30)
+
     def _stack_phases(self, observe):
+        grasp_first = getattr(self, "grasp_first", False)
+        observe_support = False
         self.pickup_xy = self.goal_xy = self.inspection = None
         self.last_alignment = None
         self.clear_start = False
@@ -349,15 +396,36 @@ class CameraStack(FrontPolicy):
                 if support is not None and np.linalg.norm(red - support[0]) >= .048:
                     green = support[0]
                     partial_green = True
-            if quality < .80 and not partial_green:
-                return
+            if grasp_first and (quality < .90 or partial_green):
+                green = None
+            elif quality < .80 and not partial_green:
+                if not (getattr(self, "high_support_check", False) and self.clear_start
+                        and self._can_observe_support(observe(), red, green, quality)):
+                    return
+                observe_support = True
         else:
             green = self.locator.locate(image, "green", max_residual_px=10)
         self.pickup_xy = red.tolist()
         self.goal_xy = None if green is None else green.tolist()
         original_camera = self.locator
-        result = yield from self._guarded_pickup(observe, red, yaw)
-        if np.any(self.front_shift_px):
+        pickup_path = self._guarded_pickup(observe, red, yaw)
+        if observe_support:
+            # Only use the already planned high, open approach. Never descend
+            # without a new independent view of the support and red target.
+            first = next(pickup_path, None)
+            if first is None or not self._clear_approach(observe(), first):
+                pickup_path.close()
+                return
+            yield first
+            verified = self._recheck_support(observe(), red, yaw, green)
+            if verified is None:
+                pickup_path.close()
+                return
+            green, quality = verified
+            image = observe()["image"]["front"]
+            self.goal_xy = green.tolist()
+        result = yield from pickup_path
+        if not grasp_first and np.any(self.front_shift_px):
             # Reproject the original green outline with the corrected camera.
             if partial_green:
                 green = reproject_center(original_camera, self.locator, green)
@@ -393,6 +461,13 @@ class CameraStack(FrontPolicy):
         if not self._has_grip(joints):
             return
         tip = self._tip(joints, origin)
+        if grasp_first:
+            # After a verified grip, prioritize vertical clearance. Failure to
+            # localize the support must not trigger a blind sideways move.
+            if np.any(self.front_shift_px):
+                green = None
+            yield from self._raise_and_hold(observe, joints, tip, offset, green)
+            return
         held = self._read_held(reading, tip, offset)
         pickup_axis = tip[:2, 0].copy()
         offset = np.linalg.solve(tip, held)

@@ -43,11 +43,15 @@ class DummyPolicy:
         self.remaining = 0
         self.finished = False
         self.hold = None
+        self.station_fk = None
+        self.camera_hold = None
+        self.wait_native = None
+        self.recheck_after = 0
 
     def enable_normalized(self):
         self.normalized = True
 
-    def set_normalized_scales(self, scales, *, calibration=None, urdf=None):
+    def set_normalized_scales(self, scales, *, calibration=None, urdf=None, via_v2=False):
         if not self.normalized or self.plan is not None:
             raise RuntimeError("Reset in Normalized mode before configuring Stack")
         scale = matrix(scales["right_arm"], (6,)).copy()
@@ -103,6 +107,26 @@ class DummyPolicy:
             if cfg["geometry_calibration"] != {}:
                 from track1.stack_selfcal import SelfCalStack
                 backend = SelfCalStack
+        if "stack_station" in cfg and "stack_field" not in cfg:
+            raise ValueError("A station requires stack_field")
+        if "stack_field" in cfg:
+            if calibration is None and os.environ.get("TRACK1_V2_OFFLINE") != "1":
+                raise ValueError("Use the unified policy_v2 entry for a field station")
+            if cfg.get("domain") in ("measured", "live_estimate"):
+                if not via_v2 or cfg.get("offline_only"):
+                    raise ValueError("A measured field station requires unified V2 preflight")
+            elif not (cfg.get("domain") == "offline" or cfg.get("offline_only") is True):
+                raise ValueError("Choose measured V2 or an explicit offline fixture")
+            if mode != "geometry" or not cfg.get("geometry_calibration"):
+                raise ValueError("stack_field needs robust Stack geometry")
+            from track1.stack_field import FieldStack
+            backend = FieldStack
+            if "stack_station" in cfg:
+                from track1.stack_station import StationStack
+                from track1.kinematics import UrdfKinematics
+                backend = StationStack
+                urdf = urdf or os.getenv("STACK_V2_URDF") or stack_urdf()
+                self.station_fk = UrdfKinematics(urdf)
         if mode == "feedback":
             from track1.feedback_v2 import ConsoleStack as backend
             if cfg.get("auto_table") or cfg.get("rigid_tracking"):
@@ -164,7 +188,7 @@ class DummyPolicy:
         p = self.controller
         tip = p._tip_transform(self.joints[:5])[:3, 3] * 1000
         print("Stack geometry, right base, mm. Predicted tip XYZ", np.round(tip, 1),
-              "red XY", np.round(np.asarray(p.pickup_xy) * 1000, 1),
+              "red XY", None if p.pickup_xy is None else np.round(np.asarray(p.pickup_xy) * 1000, 1),
               "green XY", None if p.goal_xy is None else np.round(np.asarray(p.goal_xy) * 1000, 1),
               flush=True)
         if tip[2] < 0:
@@ -208,10 +232,13 @@ class DummyPolicy:
         native = matrix(inputs["state"]["right_arm"], (6,))
         if np.any(abs(native[:5]) > 100) or not 0 <= native[5] <= 100:
             raise ValueError("Invalid normalized observation")
-        images = inputs["images"]
+        station = self.station_fk is not None
+        images = inputs.get("images") or {}
         for view in ("front", "wrist"):
-            frame = images[view]
-            if frame.dtype != np.uint8 or frame.shape != (480, 640, 3):
+            frame = images.get(view)
+            if not isinstance(frame, np.ndarray) or frame.dtype != np.uint8 or frame.shape != (480, 640, 3):
+                if station:
+                    return self._wait_camera(native, "missing_" + view)
                 raise ValueError("Expected 640x480 RGB uint8 for both cameras")
         q = normalized_to_degrees(native, self.scale).astype(float)
         q[:5] = np.deg2rad((q[:5]-self.controller.zero)*self.controller.sign)
@@ -220,6 +247,37 @@ class DummyPolicy:
         self.controller.record_width(q[5])
         if "geometry_recovery" in self.calibration:
             self.controller.record_state(q, self.phase)
+        gate = getattr(self.controller, "frame_gate", None)
+        if gate is not None:
+            gate.update(images, q)
+            if station and (gate.invalid or max(gate.age.values()) > 9):
+                return self._wait_camera(native, "invalid_or_frozen_view")
+            if self.plan is None and gate.invalid:
+                raise ValueError("No usable image at startup")
+        if station:
+            if self.wait_native is None:
+                self.wait_native = native.astype(np.float32).copy()
+            if self.camera_hold is not None:
+                if gate and (gate.settled < 2 or max(gate.age.values()) >= min(4, gate.settled)):
+                    return self.camera_hold.copy()
+                if (self.plan is not None and self.command is not None and
+                        np.max(abs(self.command[:5]-q[:5])) > .05):
+                    self.controller.status("tracking_error_after_frame_loss")
+                    return self.camera_hold.copy()
+                self.camera_hold = None
+                self.controller.status("")
+            if not self.controller.start_checked:
+                target = self.controller.startup(q, images["front"], self.station_fk)
+                if target is not None:
+                    if self.controller.reason != "unfold":
+                        if self.controller.fold and self.controller.fold.blocked:
+                            return self._wait_camera(native, self.controller.fold.blocked)
+                        return self.wait_native.copy()
+                    self.command = target.copy()
+                    self.wait_native = None
+                    return self._encode_command()
+            if self.plan is None and self.controller.clock < self.recheck_after:
+                return self.wait_native.copy()
         if self.plan is None:
             self.table_fit = None
             if self.stack_mode != "feedback":
@@ -228,10 +286,26 @@ class DummyPolicy:
             self.plan = self.controller.phases(self._observe)
         limit = np.r_[TARGET_DELTA_LIMIT[:5], 1.5]
         if self.remaining == 0 and not self.finished:
+            if gate is not None:
+                decision = gate.gate(self.phase)
+                if decision == "wait":
+                    return self._encode_command()
+                if decision == "stop":
+                    if station:
+                        return self._wait_camera(native, "waiting_for_settled_view")
+                    self.controller._log("stale_or_moving", age=dict(gate.age))
+                    self.plan.close()
             waypoint = self._advance(q)
             if self.pending is not None:
                 return self._encode_command()
             if waypoint is None:
+                if station and self.phase == "ready":
+                    self.plan = None
+                    self.recheck_after = self.controller.clock + 6
+                    if self.controller.reason != "outside_checked_region":
+                        self.controller.status("reacquire_targets")
+                        self.controller.request_clear_view(q)
+                    return self.wait_native.copy()
                 self.finished = True
                 if self.phase == "ready":
                     raise RuntimeError("No Stack pickup plan. Check RGB and calibration")
@@ -240,6 +314,9 @@ class DummyPolicy:
                     # the arm pose once and keep the jaw command unchanged.
                     self.hold = np.r_[q[:5], self.command[5]]
             else:
+                if station:
+                    self.controller.status("")
+                    self.wait_native = None
                 self.phase = waypoint.phase
                 self.remaining = waypoint.steps
                 self.target = matrix(waypoint.target, (6,)).copy()
@@ -257,3 +334,23 @@ class DummyPolicy:
         elif self.hold is not None:
             self.command += np.clip(self.hold-self.command, -limit, limit)
         return self._encode_command()
+
+    def _wait_camera(self, native, reason):
+        """Latch once. Never restart a partially executed plan or release a held cube."""
+        self.controller.status(reason)
+        if self.camera_hold is None:
+            self.camera_hold = native.astype(np.float32).copy()
+            if self.command is not None and self.plan is not None and not self.finished:
+                # The measured arm can lag by a waypoint. Keep exactly the
+                # last issued target while pausing the generator. Recapturing
+                # the lagging encoder pose would prevent tracking recovery.
+                self.camera_hold = self._encode_command().copy()
+            elif self.command is not None:
+                self.camera_hold[5] = self.command[5]
+            if self.controller.frame_gate:
+                self.controller.frame_gate.settled = 0
+                self.controller.frame_gate.waits = 0
+            self.controller.samples.clear()
+            self.controller.last_xy = None
+        self.controller.record_command(self.camera_hold)
+        return self.camera_hold.copy()

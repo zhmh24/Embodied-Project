@@ -136,6 +136,12 @@ def setup(args, bus, adapter, view):
         if args.stack_mode == "feedback":
             cfg.update(cross_view=False, rigid_tracking=False, visual_feedback=True,
                        placement_feedback=True, auto_table=False)
+    if args.grasp_first:
+        os.environ["TRACK1_GRASP_FIRST"] = "1"
+    if args.field_sim:
+        os.environ["TRACK1_V2_OFFLINE"] = "1"
+        cfg.pop("recorded_view", None)
+        cfg["stack_field"] = dict(color=True, fresh_frames=False)
     path = args.out / (view+"-offline.json")
     if not path.exists():
         path.write_text(json.dumps(cfg))
@@ -147,13 +153,32 @@ def setup(args, bus, adapter, view):
         adapter.set_normalized_scales(bus.scales)
 
 
+def grasp_metrics(result, history, phase):
+    """Simulator evaluation only. Never expose scene labels to the policy."""
+    start = np.asarray(result["start"])
+    hold = next((row[0] for row in reversed(history) if row[1] == "hold_red"), None)
+    samples = [(row[0], np.asarray(row[1])) for row in result["centers"]]
+    red = samples[-1][1] if samples else start[0]
+    heights = [pos[2]-start[0, 2] for tick, pos in samples if hold is not None and tick >= hold]
+    held = bool(phase == "hold_red" and len(heights) >= 2 and samples[-1][0]-hold >= 30
+                and min(heights) >= .05 and not result["contact"])
+    gain = np.linalg.norm(start[0,:2]-start[1,:2])-np.linalg.norm(red[:2]-start[1,:2])
+    return dict(red_held=held, final_rise_mm=float(1000*(red[2]-start[0,2])),
+                closer_mm=float(1000*gain), toward=bool(held and gain >= .010))
+
+
 def episode(args, worker, bus, adapter, domain, seed):
     task = args.task
     view = "sort_late" if task == "sort" and seed % 2 else task
     setup(args, bus, adapter, view)
     p = adapter.policy
-    scene = worker.call("reset", seed=seed, view=view, domain=domain)
+    scene_domain = (domain[:-5] or "nominal") if task == "stack" and domain.endswith("blind") else domain
+    scene = worker.call("reset", seed=seed, view=view, domain=scene_domain)
     q, cap = bus.read(scene["q"])[0], scene["cap"]
+    rescue = None
+    if args.rescue:
+        from worklog.robust.rescue import Rescue
+        rescue = Rescue(q, args.bank)
     steps, history, records, note = 0, [], [], ""
     names = ["front", "wrist"] if task == "stack" else ["front"]
     images = {}
@@ -163,6 +188,8 @@ def episode(args, worker, bus, adapter, domain, seed):
         nonlocal frames
         if frames != steps:
             images.update(worker.images(names))
+            if task == "stack" and domain.endswith("blind"):
+                images["wrist"] = np.zeros_like(images["wrist"])
             if args.raw:
                 from raw import distort
                 images["front"] = distort(images["front"], view)
@@ -176,13 +203,33 @@ def episode(args, worker, bus, adapter, domain, seed):
         obs = dict(images=images, state=state, task=dict(prompt=PROMPTS[task]))
         return adapter.get_action(obs, strict=True)
 
-    if task == "stack":
-        observe = p._observe
-
+    def bind(policy):
+        observe = policy._observe
         def fresh():
             render()
             return observe()
-        p._observe = fresh
+        policy._observe = fresh
+        if rescue:
+            rescue.bind_stack(policy, lambda: steps)
+
+    if task == "stack":
+        bind(p)
+
+    def retry(reason):
+        nonlocal steps, q, p
+        if rescue is None:
+            return False
+        series = rescue.recover_view(q, cap-steps, p.phase, steps, reason)
+        if series is None:
+            return False
+        q = bus.read(worker.call("advance", actions=bus.decode(series))["q"])[-1]
+        steps += len(series)
+        setup(args, bus, adapter, view)
+        p = adapter.policy
+        if task == "stack":
+            bind(p)
+        render()
+        return True
 
     while steps < cap:
         if not steps or task != "stack":
@@ -190,11 +237,15 @@ def episode(args, worker, bus, adapter, domain, seed):
         try:
             first = action(q)
         except (RuntimeError, ValueError) as exc:
+            if retry(str(exc)):
+                continue
             note = str(exc)
             break
         if getattr(p, "finished", False) or getattr(p, "done", False):
             last = "left_park" if task == "sort" else "right_lift"
-            if p.phase not in (last, "retreat", "reseat_retreat"):
+            if p.phase not in (last, "retreat", "reseat_retreat", "hold_red"):
+                if retry("stopped_"+p.phase):
+                    continue
                 note = "stopped_"+p.phase
             else:
                 n = min(30, cap-steps)
@@ -217,9 +268,11 @@ def episode(args, worker, bus, adapter, domain, seed):
         q = states[-1]
         records.append(q[:, 5].tolist())
     result = worker.call("finish")
+    if args.grasp_first:
+        result.update(grasp_metrics(result, history, p.phase))
     stable = bool(result["final"]["success"] and not note and not result["contact"])
     ctrl = p.controller if task == "stack" else p.arms["right"]
-    return dict(stack_mode=getattr(p, "stack_mode", None),
+    return dict(interventions=rescue.events if rescue else [], stack_mode=getattr(p, "stack_mode", None),
                 placement_checks=len(getattr(ctrl, "placement_log", [])),
                 pickup_checks=len(getattr(ctrl, "feedback_log", [])),
                 task=task, domain=domain, seed=seed, view=view, stable=stable, note=note,
@@ -245,11 +298,26 @@ def main():
     parser.add_argument("--auto", action="store_true")
     parser.add_argument("--feedback", action="store_true")
     parser.add_argument("--stack-mode", choices=("geometry", "feedback", "fusion"), default="geometry")
+    parser.add_argument("--grasp-first", action="store_true", help="Prioritize a stable red lift")
+    parser.add_argument("--field-sim", action="store_true", help="Use offline FieldStack on synthetic frames")
+    parser.add_argument("--rescue", action="store_true", help="Replan in the same simulated episode")
+    parser.add_argument("--stack-demos", type=Path, help="Stack demonstration dataset for retry timing")
     args = parser.parse_args()
+    if args.grasp_first and not args.field_sim:
+        parser.error("--grasp-first requires --field-sim")
+    if (args.field_sim or (args.rescue and args.task == "stack")) and (args.task != "stack" or args.stack_mode != "geometry" or not args.auto or not args.feedback):
+        parser.error("Stack rescue and field simulation need stack geometry --auto --feedback")
+    if args.stack_demos and (not args.rescue or args.task != "stack"):
+        parser.error("--stack-demos requires stack --rescue")
     if args.task != "stack" and args.stack_mode != "geometry":
         parser.error("--stack-mode applies only to Stack")
     args.out.mkdir(parents=True, exist_ok=False)
     (args.out/"args.json").write_text(json.dumps(vars(args), default=str))
+    args.bank = None
+    if args.stack_demos:
+        from worklog.robust.rescue import GraspBank
+        args.bank = GraspBank(args.stack_demos)
+        print("Indexed Stack grasps", len(args.bank.ids))
     bus = Encoders(args.task)
     adapter = PolicyFileAdapter(ROOT/("stack_v2_policy.py" if args.task == "stack" else "lift_sort_v2_policy.py"))
     with contextlib.closing(Worker(args.task, args.worker)) as worker, (args.out/"results.jsonl").open("x") as log:
@@ -259,7 +327,7 @@ def main():
                 t = time.monotonic()
                 with contextlib.redirect_stdout(io.StringIO()):
                     row = episode(args, worker, bus, adapter, domain, seed)
-                passes += row["stable"]
+                passes += row["red_held" if args.grasp_first else "stable"]
                 print(json.dumps(row, default=lambda x: np.asarray(x).tolist(), allow_nan=False), file=log, flush=True)
                 print(args.task, domain, seed, f"{passes}/{i}", row["steps"], row["phase"],
                       row["note"], round(time.monotonic()-t, 2), flush=True)

@@ -83,16 +83,24 @@ class DummyPolicy:
             raise RuntimeError("Reset in Normalized mode before supplying calibration")
         self.scales = {key: validate_scale(value) for key, value in scales.items()}
 
-    def configure(self, task):
+    def configure(self, task, *, live_estimate=None):
         if not self.normalized:
             raise RuntimeError("policy_v2.py requires Normalized mode")
-        path = os.environ.get("TRACK1_V2_PROFILE")
-        if not path:
-            raise RuntimeError("Set TRACK1_V2_PROFILE to the V2 rig JSON")
-        cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
         offline = os.getenv("TRACK1_V2_OFFLINE") == "1"
-        if cfg.get("domain") != ("offline" if offline else "measured"):
-            raise ValueError("Profile domain does not match selected runtime")
+        if live_estimate is None:
+            path = os.environ.get("TRACK1_V2_PROFILE")
+            if not path:
+                raise RuntimeError("Set TRACK1_V2_PROFILE to the V2 rig JSON")
+            cfg = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+            if cfg.get("domain") != ("offline" if offline else "measured"):
+                raise ValueError("Profile domain does not match selected runtime")
+            urdf = (Path(path).parent / cfg["urdf"]).resolve(strict=True)
+        else:
+            cfg = live_estimate
+            if (offline or task != "stack" or cfg.get("domain") != "live_estimate"
+                    or "stack_station" not in cfg or cfg.get("offline_only") or cfg.get("valid_for_hardware") is False):
+                raise ValueError("Expected the current Stack frame and live driver readings")
+            urdf = Path(cfg["urdf"]).resolve(strict=True)
         monitor = getattr(sys.modules.get("track1.stack_record"), "ACTIVE", None)
         if offline and monitor is not None and (monitor.operation or {}).get("simulated") is False:
             raise ValueError("Offline profiles cannot be used in live operation")
@@ -100,7 +108,6 @@ class DummyPolicy:
             raise ValueError("Use the dedicated Swap session")
         if task not in cfg["tasks"]:
             raise ValueError(f"{task} is not enabled for this rig")
-        urdf = (Path(path).parent / cfg["urdf"]).resolve(strict=True)
         if not offline:
             self.fk = UrdfKinematics(urdf)
         self.sides = ("left_arm", "right_arm") if task in ("sort","swap") else ("right_arm",)
@@ -142,7 +149,7 @@ class DummyPolicy:
                 if not mount["corrected"]:
                     raise ValueError("Stack geometry requires a corrected URDF or measured wrist_from_tip")
                 cfg = dict(cfg, wrist_from_tip=mount["wrist_from_tip"], wrist_source="urdf")
-            policy.set_normalized_scales(self.scales, calibration=cfg, urdf=urdf)
+            policy.set_normalized_scales(self.scales, calibration=cfg, urdf=urdf, via_v2=True)
             self.calibration = policy.calibration
         else:
             profile = geometry_profile(cfg, self.scales)
@@ -166,7 +173,8 @@ class DummyPolicy:
             if np.any(abs(q[:5]) > 100) or not 0 <= q[5] <= 100:
                 raise ValueError("Out-of-range normalized feedback")
             state[side] = normalized_to_degrees(q, self.scales[side])
-            if self.fk and self.steps == 0:
+            # StationStack calls the same check on the measured handoff pose.
+            if self.fk and self.steps == 0 and getattr(self.backend, "station_fk", None) is None:
                 from track1.console_policy import ArmMap
                 arm = ArmMap(self.calibration["arms"][side.removesuffix("_arm")])
                 check_start(self.fk, arm.to_model(state[side]))
@@ -176,10 +184,18 @@ class DummyPolicy:
             self.phase, self.finished, self.reason = p.phase, p.finished, p.controller.status
         elif task == "stack":
             # Use the teammate's native percent jaw logic and record only once.
-            target = p._predict(inputs)
+            monitor = getattr(sys.modules.get("track1.stack_record"), "ACTIVE", None)
+            operation = getattr(monitor, "operation", None) or {}
+            if p.station_fk is not None and operation.get("match_camera_views"):
+                target = p._wait_camera(np.asarray(inputs["state"]["right_arm"]), "need_raw_camera_views")
+            else:
+                target = p._predict(inputs)
             self.phase, self.finished = p.phase, p.finished
+            if p.station_fk is not None:
+                self.reason = p.controller.reason
             if p.finished:
-                self.reason = ("stopped after " if p.hold is not None else "completed ") + p.phase
+                self.reason = ("holding red target, verify grip" if p.phase == "hold_red" else
+                               ("stopped after " if p.hold is not None else "completed ") + p.phase)
         else:
             angles = p.get_action(dict(inputs, state=state)).reshape(-1, 6)
             raw = []
