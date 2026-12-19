@@ -9,6 +9,16 @@ from scipy.spatial.transform import Rotation
 from track1.arm_spec import CUBE_HALF
 
 
+def recover_dim_rgb(frame):
+    """Bounded common gain on dim RGB. Preserve channel ratios and frame subtype."""
+    thumb = frame[::8, ::8]
+    dark, white = np.percentile(thumb.max(axis=2), [5, 90])
+    if white >= 150 or white < 32 or white-dark < 15:
+        return frame
+    lut = np.minimum(255, np.arange(256)*min(2.5, 175/white)).astype(np.uint8)
+    return lut[frame].view(type(frame))
+
+
 class FrontCubeLocator:
     def __init__(self, intrinsics, world_to_camera):
         self.intrinsics = np.asarray(intrinsics, dtype=float)

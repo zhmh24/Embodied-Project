@@ -148,7 +148,8 @@ class PhaseFrames:
 class FieldStack(SelfCalStack):
     def __init__(self, urdf, calibration, scale, limits):
         super().__init__(urdf,calibration,scale,limits)
-        self.grasp_first = os.getenv("TRACK1_GRASP_FIRST") == "1"
+        self.intent = os.getenv("TRACK1_INTENT") == "1"
+        self.grasp_first = self.intent or os.getenv("TRACK1_GRASP_FIRST") == "1"
         opts=calibration['stack_field']
         flags={'color','fresh_frames','high_support_check','high_rescan','prefer_survey'}
         if (not isinstance(opts,dict) or not opts or set(opts)-flags-{'jaw_key'}

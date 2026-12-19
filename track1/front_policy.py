@@ -326,18 +326,23 @@ class CameraStack(FrontPolicy):
         if held[2, 3] < .070:
             # At full extension relax wrist attitude and come in slightly
             # rather than trying to lift vertically past a joint limit.
-            goal = .94*held[:2, 3]
-            angles, err = transfer_target(self, tip, held, [*goal, .088], joints[:5])
-            samples = np.linspace(joints[:5], angles, 16)
-            xyz = np.array([(self._tip_transform(q) @ offset)[:3, 3] for q in samples])
-            if (err < .008 and np.max(abs(angles-joints[:5])) < .55
-                    and xyz[-1, 2] > .075 and np.min(np.diff(xyz[:, 2])) >= -.0001):
-                yield Waypoint("lift", np.r_[angles, 0.], 32)
-                joints = observe()["state"]["right_arm"]
-                if not self._has_grip(joints):
-                    return
-                tip = self._tip_transform(joints[:5])
-                held = tip @ offset
+            candidates = [(.94, .088)]
+            if getattr(self, "intent", False):
+                candidates.extend([(.90, .085), (.88, .080)])
+            for fraction, height in candidates:
+                goal = fraction*held[:2, 3]
+                angles, err = transfer_target(self, tip, held, [*goal, height], joints[:5])
+                samples = np.linspace(joints[:5], angles, 16)
+                xyz = np.array([(self._tip_transform(q) @ offset)[:3, 3] for q in samples])
+                if (err < .008 and np.max(abs(angles-joints[:5])) < .55
+                        and xyz[-1, 2] > .075 and np.min(np.diff(xyz[:, 2])) >= -.0001):
+                    yield Waypoint("lift", np.r_[angles, 0.], 32)
+                    joints = observe()["state"]["right_arm"]
+                    if not self._has_grip(joints):
+                        return
+                    tip = self._tip_transform(joints[:5])
+                    held = tip @ offset
+                    break
         if green is not None and held[2, 3] >= .070:
             delta = green - held[:2, 3]
             distance = np.linalg.norm(delta)

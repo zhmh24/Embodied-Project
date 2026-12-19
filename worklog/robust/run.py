@@ -136,6 +136,8 @@ def setup(args, bus, adapter, view):
         if args.stack_mode == "feedback":
             cfg.update(cross_view=False, rigid_tracking=False, visual_feedback=True,
                        placement_feedback=True, auto_table=False)
+    if args.intent:
+        os.environ["TRACK1_INTENT"] = "1"
     if args.grasp_first:
         os.environ["TRACK1_GRASP_FIRST"] = "1"
     if args.field_sim:
@@ -167,6 +169,27 @@ def grasp_metrics(result, history, phase):
                 closer_mm=float(1000*gain), toward=bool(held and gain >= .010))
 
 
+def intent_metrics(task, result):
+    """Post-episode physical proxies, independent of the simulator's full score."""
+    start = np.asarray(result["start"])
+    samples = np.asarray([row[1:] for row in result["centers"]])
+    if len(samples) == 0:
+        return dict(intent_met=False, red_lifted=False)
+    rise = samples[:, 0, 2] - start[0, 2]
+    lifted = bool(rise.max() >= .05 and not result["contact"])
+    metrics = dict(red_lifted=lifted, red_peak_mm=float(1000*rise.max()))
+    if task == "sort":
+        right = start[0, 1] - samples[-1, 0, 1]
+        left = samples[-1, 1, 1] - start[1, 1]
+        metrics.update(right_mm=float(1000*right), left_mm=float(1000*left))
+        met = lifted and right >= .05 and left >= .05 and samples[-1, 1, 2]-start[1, 2] >= .05
+    elif task == "stack":
+        met = result["toward"]
+    else:
+        met = lifted and rise[-1] >= .05
+    return dict(metrics, intent_met=bool(met))
+
+
 def episode(args, worker, bus, adapter, domain, seed):
     task = args.task
     view = "sort_late" if task == "sort" and seed % 2 else task
@@ -193,6 +216,12 @@ def episode(args, worker, bus, adapter, domain, seed):
             if args.raw:
                 from raw import distort
                 images["front"] = distort(images["front"], view)
+            if args.dim:
+                images["front"] = (images["front"]*.38).astype(np.uint8)
+            if args.wrist_crop:
+                masked = images["wrist"].copy()
+                masked[:, :240] = 0
+                images["wrist"] = masked
             frames = steps
             if args.frames:
                 for name, frame in images.items():
@@ -243,7 +272,7 @@ def episode(args, worker, bus, adapter, domain, seed):
             break
         if getattr(p, "finished", False) or getattr(p, "done", False):
             last = "left_park" if task == "sort" else "right_lift"
-            if p.phase not in (last, "retreat", "reseat_retreat", "hold_red"):
+            if p.phase not in (last, "retreat", "reseat_retreat", "hold_red", "right_intent_hold", "left_intent_hold"):
                 if retry("stopped_"+p.phase):
                     continue
                 note = "stopped_"+p.phase
@@ -270,6 +299,8 @@ def episode(args, worker, bus, adapter, domain, seed):
     result = worker.call("finish")
     if args.grasp_first:
         result.update(grasp_metrics(result, history, p.phase))
+    if args.intent:
+        result.update(intent_metrics(task, result))
     stable = bool(result["final"]["success"] and not note and not result["contact"])
     ctrl = p.controller if task == "stack" else p.arms["right"]
     return dict(interventions=rescue.events if rescue else [], stack_mode=getattr(p, "stack_mode", None),
@@ -298,11 +329,18 @@ def main():
     parser.add_argument("--auto", action="store_true")
     parser.add_argument("--feedback", action="store_true")
     parser.add_argument("--stack-mode", choices=("geometry", "feedback", "fusion"), default="geometry")
+    parser.add_argument("--intent", action="store_true", help="Prioritize grasp and task direction")
+    parser.add_argument("--wrist-crop", action="store_true", help="Mask left 240 columns of Stack wrist RGB")
+    parser.add_argument("--dim", action="store_true", help="Scale front RGB to 38 percent")
     parser.add_argument("--grasp-first", action="store_true", help="Prioritize a stable red lift")
     parser.add_argument("--field-sim", action="store_true", help="Use offline FieldStack on synthetic frames")
     parser.add_argument("--rescue", action="store_true", help="Replan in the same simulated episode")
     parser.add_argument("--stack-demos", type=Path, help="Stack demonstration dataset for retry timing")
     args = parser.parse_args()
+    if args.wrist_crop and args.task != "stack":
+        parser.error("--wrist-crop only applies to Stack")
+    if args.intent and args.task == "stack":
+        args.grasp_first = True
     if args.grasp_first and not args.field_sim:
         parser.error("--grasp-first requires --field-sim")
     if (args.field_sim or (args.rescue and args.task == "stack")) and (args.task != "stack" or args.stack_mode != "geometry" or not args.auto or not args.feedback):
@@ -327,7 +365,7 @@ def main():
                 t = time.monotonic()
                 with contextlib.redirect_stdout(io.StringIO()):
                     row = episode(args, worker, bus, adapter, domain, seed)
-                passes += row["red_held" if args.grasp_first else "stable"]
+                passes += row["intent_met" if args.intent else "red_held" if args.grasp_first else "stable"]
                 print(json.dumps(row, default=lambda x: np.asarray(x).tolist(), allow_nan=False), file=log, flush=True)
                 print(args.task, domain, seed, f"{passes}/{i}", row["steps"], row["phase"],
                       row["note"], round(time.monotonic()-t, 2), flush=True)

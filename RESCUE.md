@@ -67,3 +67,36 @@ at the sampled endpoints during the hold and no reported arm contact. The
 toward diagnostic also requires a final horizontal distance reduction of at
 least 10 mm relative to the initial green center. These are engineering
 proxies, not grading criteria. The stable field retains full Stack semantics.
+
+## Intent mode for all three tasks
+
+Use a fresh lab build. Follow the START file for doctor, station selection,
+placement, Reset, Check readiness and operator approval. In the same shell
+enable the option before starting the GUI. For station 233 change S to 233.
+
+```sh
+export TRACK1_INTENT=1
+S=241
+python field_$S/bench.py lift lift01
+# Close the GUI before launching a different task. Use new session names.
+python field_$S/field.py console stack01
+python field_$S/bench.py sort sort01
+```
+
+Lift waits for jaw feedback before raising red. Stack uses grasp-first and
+tries extra inward lift poses at long reach. Sort still needs a verified red
+release and parked right arm to start the left. The left arm holds green
+at the elevated destination. If a lower plan is unavailable, the right
+arm may remain holding red. The operator must arrange safe recovery with
+staff before changing tasks. Never reach into an active arm's workspace.
+Unset TRACK1_INTENT and relaunch to restore normal mode. The separate
+TRACK1_RESCUE and TRACK1_GRASP_FIRST flags are not needed.
+
+Offline evaluation adds --intent --dim to the normal simulator runner with
+--auto --feedback --raw. Stack also needs --field-sim and supports --wrist-crop.
+The dim test multiplies RGB by 0.38 and crop blacks out the left 240 wrist
+columns. These are synthetic stressors. intent_met requires a 50 mm lift
+and no reported arm contact. Lift must finish elevated. Stack requires
+the held and toward conditions above. Sort also needs 50 mm movement
+in each color's intended direction and green ending at least 50 mm up.
+The normal stable score is unchanged. No grading guarantee is implied.

@@ -112,6 +112,7 @@ class DummyPolicy:
     def _sequence(self):
         from track1.pickup_feedback import face_axis, recheck, table_pose
         self.adjustments = []
+        intent = os.getenv("TRACK1_INTENT") == "1"
         for side in reversed(self.sides):
             self.side = side
             arm = self.arms[side]
@@ -167,6 +168,20 @@ class DummyPolicy:
                         yield Waypoint("clear", np.r_[clear, .65], 10)
                 yield wp
                 last = wp.phase
+                if intent and wp.phase == "close":
+                    # A short stationary interval lets the encoder settle.
+                    yield Waypoint("grip_wait", wp.target.copy(), 8)
+                if intent and ((not self.dual and wp.phase == "lift")
+                               or (self.dual and side == "left" and wp.phase == "carry")):
+                    if not arm._has_grip(self.q[side]):
+                        raise RuntimeError(f"{side} grip lost during transfer")
+                    yield Waypoint("intent_hold", wp.target.copy(), 30)
+                    return
+            # Right placement and parking are required before the left arm
+            # can move. A failed lower plan must never start the other arm.
+            if intent and self.dual and last == "carry" and arm._has_grip(self.q[side]):
+                yield Waypoint("intent_hold", wp.target.copy(), 30)
+                return
             if last != ("retreat" if self.dual else "lift"):
                 raise RuntimeError(f"{side} incomplete after {last}, check grip and reach")
             if self.dual:
@@ -199,7 +214,11 @@ class DummyPolicy:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 Image.fromarray(frame).save(path)
                 print("Saved front RGB", path, flush=True)
-            self.table_fit = self.arms["right"].align_front(self.cfg, frame, "sort" if self.dual else "lift")
+            front = frame
+            if os.getenv("TRACK1_INTENT") == "1":
+                from track1.front_cube import recover_dim_rgb
+                front = recover_dim_rgb(frame)
+            self.table_fit = self.arms["right"].align_front(self.cfg, front, "sort" if self.dual else "lift")
             if self.dual:
                 self.arms["left"].locator = self.arms["right"].locator
             self.start = self.q.copy()
@@ -207,6 +226,9 @@ class DummyPolicy:
             self.plan = self._sequence()
         if not self.done and not self.remaining:
             self.rgb = self.arms["right"].rectify["front"](frame)
+            if os.getenv("TRACK1_INTENT") == "1":
+                from track1.front_cube import recover_dim_rgb
+                self.rgb = recover_dim_rgb(self.rgb)
             wp = next(self.plan, None)
             if wp is None:
                 self.done = True

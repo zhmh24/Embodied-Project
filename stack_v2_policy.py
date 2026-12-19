@@ -159,6 +159,9 @@ class DummyPolicy:
         if self.reading is None:
             images = {view: rectify(self.images[view]).copy()
                       for view, rectify in self.controller.rectify.items()}
+            if os.getenv("TRACK1_INTENT") == "1":
+                from track1.front_cube import recover_dim_rgb
+                images["front"] = recover_dim_rgb(images["front"])
             self.reading = {"state": {"right_arm": self.joints}, "image": images}
         return self.reading
 
@@ -281,7 +284,11 @@ class DummyPolicy:
         if self.plan is None:
             self.table_fit = None
             if self.stack_mode != "feedback":
-                self.table_fit = self.controller.align_front(self.calibration, images["front"], "stack")
+                front = images["front"]
+                if os.getenv("TRACK1_INTENT") == "1":
+                    from track1.front_cube import recover_dim_rgb
+                    front = recover_dim_rgb(front)
+                self.table_fit = self.controller.align_front(self.calibration, front, "stack")
             self.command = q.copy()
             self.plan = self.controller.phases(self._observe)
         limit = np.r_[TARGET_DELTA_LIMIT[:5], 1.5]
