@@ -28,6 +28,24 @@ def check_visible_stripes(arm, frame):
 
 
 class DummyPolicy(Standalone):
+    def reset(self):
+        super().reset()
+        self.cfg = None
+        self.adapter_scales = None
+
+    def set_normalized_scales(self, scales):
+        # Some console versions call this before the first camera frame.
+        # Only prepare() has both the measured scales and the camera model.
+        reported = {s: np.array(scales[s+'_arm'], dtype=float, copy=True) for s in self.sides}
+        if self.arms:
+            self._compare_scales(reported, self.scales)
+        self.adapter_scales = reported
+
+    def _compare_scales(self, reported, live):
+        for s in self.sides:
+            if reported[s].shape != (6,) or not np.allclose(reported[s], live[s], atol=1e-6, rtol=0):
+                raise ValueError(f'{s} adapter and live follower scales disagree')
+
     def _path_for_hint(self, arm, xy):
         return super()._path(arm,'red','right',xy,None)
 
@@ -58,7 +76,9 @@ class DummyPolicy(Standalone):
     def prepare(self, camera, scales, backup, trace):
         self.trace = trace
         self.cfg = corrected(camera)
-        self.set_normalized_scales(scales)
+        super().set_normalized_scales(scales)
+        if self.adapter_scales is not None:
+            self._compare_scales(self.adapter_scales, self.scales)
         self.guard = MotionGuard(self)
         self.backup_version = None
         if backup is None:

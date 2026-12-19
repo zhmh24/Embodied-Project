@@ -36,8 +36,27 @@ def audit(kit,root,replay=False):
                    visual_feedback=True)
         p = DummyPolicy(DummyPolicyConfig('dual_arm' if dual else 'single_arm'))
         p.enable_normalized()
-        p.prepare(cfg,dict(right_arm=field.arm.SCALE,
-                          left_arm=np.r_[np.array([2555,2386,2203,2280,4095])*360/4095/200,1.]),None,trace)
+        scales = dict(right_arm=field.arm.SCALE,
+                      left_arm=np.r_[np.array([2555,2386,2203,2280,4095])*360/4095/200,1.])
+        p.set_normalized_scales(scales)
+        assert not p.arms
+        p.prepare(cfg,scales,None,trace)
+        original = p.arms.copy()
+        p.set_normalized_scales(scales)
+        assert p.arms == original
+        p.reset()
+        p.enable_normalized()
+        p.set_normalized_scales(dict(scales,right_arm=scales['right_arm']*0.9))
+        assert not p.arms
+        try:
+            p.prepare(cfg,scales,None,trace)
+        except ValueError as exc:
+            assert 'scales disagree' in str(exc)
+        else:
+            raise AssertionError('Unexpected scale mismatch accepted')
+        p.reset()
+        p.enable_normalized()
+        p.prepare(cfg,scales,None,trace)
         p.rgb = np.zeros((480,640,3),np.uint8)
         p.side,p.phase = 'right','right_approach'
         guard = p.guard

@@ -207,6 +207,11 @@ def trial(kit, console, adapter, project, task, log, first_attempt=False):
     def connect(names, robots, *, normalized):
         assert normalized and list(names) == sides
         c.scales = scales
+        if first_attempt:
+            # Newer consoles notify the policy before the first camera frame.
+            # The enhanced tests still exercise the older callback-free adapter.
+            c.policy.policy.set_normalized_scales(scales)
+            assert not c.policy.policy.arms
         for side in sides:
             # Distinguish the observed reset from the console's mean target.
             observed = np.array(bench.field.arm.REF['demo_initial'] if side=='right_arm'
