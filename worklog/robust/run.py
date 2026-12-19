@@ -136,6 +136,8 @@ def setup(args, bus, adapter, view):
         if args.stack_mode == "feedback":
             cfg.update(cross_view=False, rigid_tracking=False, visual_feedback=True,
                        placement_feedback=True, auto_table=False)
+    if args.grasp_first:
+        os.environ["TRACK1_GRASP_FIRST"] = "1"
     if args.field_sim:
         os.environ["TRACK1_V2_OFFLINE"] = "1"
         cfg.pop("recorded_view", None)
@@ -149,6 +151,20 @@ def setup(args, bus, adapter, view):
     adapter.reset(task, normalized=True)
     if task != "lift":
         adapter.set_normalized_scales(bus.scales)
+
+
+def grasp_metrics(result, history, phase):
+    """Simulator evaluation only. Never expose scene labels to the policy."""
+    start = np.asarray(result["start"])
+    hold = next((row[0] for row in reversed(history) if row[1] == "hold_red"), None)
+    samples = [(row[0], np.asarray(row[1])) for row in result["centers"]]
+    red = samples[-1][1] if samples else start[0]
+    heights = [pos[2]-start[0, 2] for tick, pos in samples if hold is not None and tick >= hold]
+    held = bool(phase == "hold_red" and len(heights) >= 2 and samples[-1][0]-hold >= 30
+                and min(heights) >= .05 and not result["contact"])
+    gain = np.linalg.norm(start[0,:2]-start[1,:2])-np.linalg.norm(red[:2]-start[1,:2])
+    return dict(red_held=held, final_rise_mm=float(1000*(red[2]-start[0,2])),
+                closer_mm=float(1000*gain), toward=bool(held and gain >= .010))
 
 
 def episode(args, worker, bus, adapter, domain, seed):
@@ -227,7 +243,7 @@ def episode(args, worker, bus, adapter, domain, seed):
             break
         if getattr(p, "finished", False) or getattr(p, "done", False):
             last = "left_park" if task == "sort" else "right_lift"
-            if p.phase not in (last, "retreat", "reseat_retreat"):
+            if p.phase not in (last, "retreat", "reseat_retreat", "hold_red"):
                 if retry("stopped_"+p.phase):
                     continue
                 note = "stopped_"+p.phase
@@ -252,6 +268,8 @@ def episode(args, worker, bus, adapter, domain, seed):
         q = states[-1]
         records.append(q[:, 5].tolist())
     result = worker.call("finish")
+    if args.grasp_first:
+        result.update(grasp_metrics(result, history, p.phase))
     stable = bool(result["final"]["success"] and not note and not result["contact"])
     ctrl = p.controller if task == "stack" else p.arms["right"]
     return dict(interventions=rescue.events if rescue else [], stack_mode=getattr(p, "stack_mode", None),
@@ -280,10 +298,13 @@ def main():
     parser.add_argument("--auto", action="store_true")
     parser.add_argument("--feedback", action="store_true")
     parser.add_argument("--stack-mode", choices=("geometry", "feedback", "fusion"), default="geometry")
+    parser.add_argument("--grasp-first", action="store_true", help="Prioritize a stable red lift")
     parser.add_argument("--field-sim", action="store_true", help="Use offline FieldStack on synthetic frames")
     parser.add_argument("--rescue", action="store_true", help="Replan in the same simulated episode")
     parser.add_argument("--stack-demos", type=Path, help="Stack demonstration dataset for retry timing")
     args = parser.parse_args()
+    if args.grasp_first and not args.field_sim:
+        parser.error("--grasp-first requires --field-sim")
     if (args.field_sim or (args.rescue and args.task == "stack")) and (args.task != "stack" or args.stack_mode != "geometry" or not args.auto or not args.feedback):
         parser.error("Stack rescue and field simulation need stack geometry --auto --feedback")
     if args.stack_demos and (not args.rescue or args.task != "stack"):
@@ -306,7 +327,7 @@ def main():
                 t = time.monotonic()
                 with contextlib.redirect_stdout(io.StringIO()):
                     row = episode(args, worker, bus, adapter, domain, seed)
-                passes += row["stable"]
+                passes += row["red_held" if args.grasp_first else "stable"]
                 print(json.dumps(row, default=lambda x: np.asarray(x).tolist(), allow_nan=False), file=log, flush=True)
                 print(args.task, domain, seed, f"{passes}/{i}", row["steps"], row["phase"],
                       row["note"], round(time.monotonic()-t, 2), flush=True)

@@ -194,7 +194,8 @@ class DummyPolicy:
             if p.station_fk is not None:
                 self.reason = p.controller.reason
             if p.finished:
-                self.reason = ("stopped after " if p.hold is not None else "completed ") + p.phase
+                self.reason = ("holding red target, verify grip" if p.phase == "hold_red" else
+                               ("stopped after " if p.hold is not None else "completed ") + p.phase)
         else:
             angles = p.get_action(dict(inputs, state=state)).reshape(-1, 6)
             raw = []

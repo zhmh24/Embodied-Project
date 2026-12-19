@@ -39,3 +39,31 @@ The targeted Stack pairs scored 1/3 vs 3/3 blind and 3/3 vs 3/3 nominal.
 The retry alone had already passed these cases in a previous experiment.
 Lift and Sort passed two nominal and two mixed simulations each. These
 small checks do not estimate hardware performance.
+
+## Red grasp first
+
+Use a fresh extraction of the matching lab package and follow its START file,
+including doctor, Reset and Check. In the extracted directory run one of these
+commands with a fresh session name. This is an optional Stack mode only.
+
+```sh
+TRACK1_GRASP_FIRST=1 python field_241/field.py console red1
+TRACK1_GRASP_FIRST=1 python field_233/field.py console red1
+```
+
+Keep both cubes visible for startup clearance. The arm verifies its grasp,
+raises the red block, then attempts a short transfer if the green target is
+reliable and the elevated path is reachable. It holds closed and does not
+lower or release the block. Follow the operator's procedure to end the trial
+and recover the block. A hold command is not a success detector. Omitting
+the variable restores normal Stack behavior. Live camera freshness, workspace,
+grasp, device and folded-start checks remain active. An invalid wrist feed
+can still prevent startup. No live run has been performed.
+
+Use the Stack simulation command above with --grasp-first. Omit --rescue and
+--stack-demos to evaluate the regular simulated grasp logic. The red_held
+diagnostic requires a hold phase spanning at least 30 ticks, a rise of 50 mm
+at the sampled endpoints during the hold and no reported arm contact. The
+toward diagnostic also requires a final horizontal distance reduction of at
+least 10 mm relative to the initial green center. These are engineering
+proxies, not grading criteria. The stable field retains full Stack semantics.

@@ -130,7 +130,8 @@ class StationStack(FieldStack):
         for attempt in range(2):
             started = False
             for waypoint in super()._stack_phases(observe):
-                if not started and not (self.inside(self.pickup_xy) and self.inside(self.goal_xy)):
+                support_ok = self.inside(self.goal_xy) or (self.grasp_first and self.goal_xy is None)
+                if not started and not (self.inside(self.pickup_xy) and support_ok):
                     self.status("outside_checked_region")
                     return
                 started = True
