@@ -133,3 +133,11 @@ diagnostics. The simulator uses the tape registration routine without the
 physical station's device checks, fresh-frame timing or low-start unfolding.
 The real station uses its own registration and clearance checks. No physical
 run or real success rate is claimed.
+
+Optional Stack wrist hint for the overhead launch above
+-------------------------------------------------------
+Also export `TRACK1_WRIST_HINT=1` before opening the console. This keeps
+the overhead checks mandatory. Only an accepted full overhead detection
+can receive a 15% wrist adjustment (at most 0.225 mm). Missing, blank,
+repeated or inconsistent estimates leave the overhead estimate unchanged.
+Unset TRACK1_WRIST_HINT for strict overhead-only operation.

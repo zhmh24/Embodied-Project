@@ -149,6 +149,9 @@ class FieldStack(SelfCalStack):
     def __init__(self, urdf, calibration, scale, limits):
         super().__init__(urdf,calibration,scale,limits)
         self.top_only = os.getenv("TRACK1_TOP_ONLY") == "1"
+        self.wrist_hint = self.top_only and os.getenv("TRACK1_WRIST_HINT") == "1"
+        self.last_hint_frame = None
+        self.wrist_hints = 0
         self.intent = self.top_only or os.getenv("TRACK1_INTENT") == "1"
         self.grasp_first = self.intent or os.getenv("TRACK1_GRASP_FIRST") == "1"
         opts=calibration['stack_field']
@@ -185,6 +188,27 @@ class FieldStack(SelfCalStack):
             if self.frame_gate is None or 'jaw_key' not in opts:
                 raise ValueError("Field mode requires a per-device jaw and frame checks")
 
+    def _blend_hint(self, reading, prior, yaw, top):
+        frame = reading["image"].get("wrist")
+        if frame is None or np.array_equal(frame, self.last_hint_frame):
+            return top
+        self.last_hint_frame = frame.copy()
+        if np.ptp(frame) < 20:
+            return top
+        try:
+            wrist = self._wrist_xy(reading, prior, yaw)
+        except (ValueError, np.linalg.LinAlgError, cv2.error, FloatingPointError):
+            return top
+        # Both endpoints must pass the original top-view acceptance radius.
+        if (wrist is None or not np.isfinite(wrist).all()
+                or np.linalg.norm(wrist - prior) > .0015
+                or np.linalg.norm(wrist - top) > .0015):
+            return top
+        self.wrist_hints += 1
+        delta = .15 * (wrist - top)
+        self._log("wrist_hint", shift_mm=float(np.linalg.norm(delta)*1000))
+        return top + delta
+
     def _pickup_center(self, reading, prior, yaw=0., calibration_samples=None):
         if not self.top_only:
             return super()._pickup_center(reading, prior, yaw, calibration_samples)
@@ -192,6 +216,8 @@ class FieldStack(SelfCalStack):
         rgb = reading["image"]["front"]
         full = loc.tabletop_red_center(rgb, loc.intrinsics, loc.world_to_camera, prior, yaw)
         if full is not None and np.linalg.norm(full-prior) <= .0015:
+            if self.wrist_hint:
+                return self._blend_hint(reading, prior, yaw, full)
             return full
         # A jaw cuts into the contour. Only trust the original, clear
         # location when visible edges still constrain both translation axes.

@@ -30,3 +30,27 @@ class IntentTests(unittest.TestCase):
         r = dict(start=[[.2,0,.015]], contact=False,
                  centers=[[1,[.2,0,.1]],[2,[.2,0,.015]]])
         self.assertFalse(intent_metrics('lift',r)['intent_met'])
+
+
+class WristHintTests(unittest.TestCase):
+    def test_bounded_and_optional(self):
+        from types import SimpleNamespace
+        from track1.stack_field import FieldStack
+        top = np.zeros(2)
+        ctrl = SimpleNamespace(last_hint_frame=None, wrist_hints=0,
+                               _log=lambda *a, **kw: None,
+                               _wrist_xy=lambda *a: np.array([.001, 0]))
+        images = {}
+        def blend():
+            return FieldStack._blend_hint(ctrl, {"image": images}, top, 0, top)
+        self.assertIs(blend(), top)
+        images["wrist"] = np.zeros((10,10,3), np.uint8)
+        self.assertIs(blend(), top)
+        images["wrist"][0] = 100
+        np.testing.assert_allclose(blend(), [.00015, 0])
+        self.assertIs(blend(), top)
+        for i, x in enumerate([.003, np.nan, np.inf]):
+            images["wrist"][1] = i + 1
+            ctrl._wrist_xy = lambda *a: np.array([x, 0])
+            self.assertIs(blend(), top)
+        self.assertEqual(ctrl.wrist_hints, 1)

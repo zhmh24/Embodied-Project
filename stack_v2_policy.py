@@ -163,6 +163,12 @@ class DummyPolicy:
             if os.getenv("TRACK1_INTENT") == "1":
                 from track1.front_cube import recover_dim_rgb
                 images["front"] = recover_dim_rgb(images["front"])
+            if getattr(self.controller, "wrist_hint", False):
+                frame = self.images.get("wrist")
+                rectify_wrist = self.controller.rectify.get("wrist")
+                if (rectify_wrist is not None and isinstance(frame, np.ndarray)
+                        and frame.dtype == np.uint8 and frame.shape == (480, 640, 3)):
+                    images["wrist"] = rectify_wrist(frame).copy()
             self.reading = {"state": {"right_arm": self.joints}, "image": images}
         return self.reading
 
@@ -208,7 +214,8 @@ class DummyPolicy:
             return next(self.plan, None)
         if self.pending is None:
             self.started = time.monotonic()
-            self.images = {v: self.images[v].copy() for v in ("front", "wrist")}
+            self.images = {v: self.images[v].copy() for v in ("front", "wrist")
+                           if isinstance(self.images.get(v), np.ndarray)}
             self.pending = self.worker.submit(next, self.plan, None)
         if not self.pending.done():
             return None

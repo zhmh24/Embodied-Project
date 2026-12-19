@@ -305,7 +305,8 @@ def episode(args, worker, bus, adapter, domain, seed):
         result.update(intent_metrics(task, result))
     stable = bool(result["final"]["success"] and not note and not result["contact"])
     ctrl = p.controller if task == "stack" else p.arms["right"]
-    return dict(interventions=rescue.events if rescue else [], stack_mode=getattr(p, "stack_mode", None),
+    return dict(wrist_hints=getattr(ctrl, "wrist_hints", 0),
+                interventions=rescue.events if rescue else [], stack_mode=getattr(p, "stack_mode", None),
                 placement_checks=len(getattr(ctrl, "placement_log", [])),
                 pickup_checks=len(getattr(ctrl, "feedback_log", [])),
                 task=task, domain=domain, seed=seed, view=view, stable=stable, note=note,
