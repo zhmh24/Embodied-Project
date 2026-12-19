@@ -100,3 +100,36 @@ and no reported arm contact. Lift must finish elevated. Stack requires
 the held and toward conditions above. Sort also needs 50 mm movement
 in each color's intended direction and green ending at least 50 mm up.
 The normal stable score is unchanged. No grading guarantee is implied.
+
+## Top-only Stack
+
+Build a fresh lab kit and follow its START file for doctor, device binding,
+Reset, Check and Run. Use the matching station and a new session name.
+
+```sh
+export TRACK1_INTENT=1
+export TRACK1_TOP_ONLY=1
+S=241  # or 233
+python field_$S/field.py console top01
+```
+
+Keep the wrist device connected and configured. The course console and
+session recorder still require both streams. The Stack controller uses
+only fresh overhead RGB, joint feedback and the calibrated gripper band.
+A folded startup still needs both cubes for path clearance. Check the
+estimated red and green centers against the actual layout. Stop and
+recheck if the camera or base moves. A closed hold requires staff-assisted
+recovery. Unset TRACK1_TOP_ONLY to restore wrist verification.
+
+Lift and Sort already use overhead RGB. Launch them with the intent commands
+above. Top-only affects the field Stack controller, not other tasks.
+
+For simulation use --field-sim --top-only --dim --auto --feedback --raw
+with --domains offset offsetblind mixedblind and seeds 190001 through 190008.
+The offset test shifts camera XY by (+12,-9) mm and pitches it by 2 degrees.
+On these eight layouts 7/8 held red and moved closer to green under each
+condition. Offset and offsetblind had identical paired histories and final
+diagnostics. The simulator uses the tape registration routine without the
+physical station's device checks, fresh-frame timing or low-start unfolding.
+The real station uses its own registration and clearance checks. No physical
+run or real success rate is claimed.

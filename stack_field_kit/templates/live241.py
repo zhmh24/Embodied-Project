@@ -398,7 +398,8 @@ class DummyPolicy:
                 ctx['estimate']=stack_config(ctx['project'],inputs['images']['front'],ctx['meta'],
                                              ctx['trace'],ctx['known'],ctx['previous'])
             self.impl=bridge.backend(ctx['profile'],ctx['meta'],ctx['scales'],ctx.get('estimate'))
-            recheck_grasp(self.impl.controller)
+            if not self.impl.controller.top_only:
+                recheck_grasp(self.impl.controller)
             xy=preflight(self.impl,inputs)
             if ctx.get('expected') is not None:
                 delta=np.linalg.norm(1000*xy-np.asarray(ctx['expected']),axis=1)
@@ -413,7 +414,8 @@ class DummyPolicy:
             print('241 Geometry | red,green mm',ctx['checked'],flush=True)
         elif self.impl.backend.phase=='ready':
             update_front(self.impl,inputs)
-        remember(self.impl,inputs)
+        if not self.impl.controller.top_only:
+            remember(self.impl,inputs)
         action=self.impl.get_action(inputs)
         if ctx.get('trace') is not None:
             bridge.observe(ctx['trace'].tick,self.impl)

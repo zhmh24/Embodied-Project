@@ -160,7 +160,8 @@ class StationStack(FieldStack):
 
     def record_width(self, percent):
         # The 241 archive has no verified grasp labels. Require the existing
-        # six samples + wrist consistency + short test lift even at the median.
+        # six samples and a checked trial lift. Top-only uses projected red
+        # contours for the trial, default mode uses wrist evidence.
         self.held_ticks = 0
 
     def request_clear_view(self, q):

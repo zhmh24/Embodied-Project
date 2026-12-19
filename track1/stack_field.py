@@ -148,7 +148,8 @@ class PhaseFrames:
 class FieldStack(SelfCalStack):
     def __init__(self, urdf, calibration, scale, limits):
         super().__init__(urdf,calibration,scale,limits)
-        self.intent = os.getenv("TRACK1_INTENT") == "1"
+        self.top_only = os.getenv("TRACK1_TOP_ONLY") == "1"
+        self.intent = self.top_only or os.getenv("TRACK1_INTENT") == "1"
         self.grasp_first = self.intent or os.getenv("TRACK1_GRASP_FIRST") == "1"
         opts=calibration['stack_field']
         flags={'color','fresh_frames','high_support_check','high_rescan','prefer_survey'}
@@ -169,6 +170,8 @@ class FieldStack(SelfCalStack):
             rectify=self.rectify['front']
             self.rectify['front']=lambda rgb:rectify(rgb).view(FrontFrame)
         self.frame_gate=PhaseFrames() if opts.get('fresh_frames') else None
+        if self.top_only and self.frame_gate is not None:
+            self.frame_gate.age = {"front": 0}
         self.high_support_check=opts.get('high_support_check',False)
         self.high_rescan=opts.get('high_rescan',False)
         self.prefer_survey=opts.get('prefer_survey',False)
@@ -181,6 +184,78 @@ class FieldStack(SelfCalStack):
                 raise ValueError("High observation motions are for simulator evaluation only")
             if self.frame_gate is None or 'jaw_key' not in opts:
                 raise ValueError("Field mode requires a per-device jaw and frame checks")
+
+    def _pickup_center(self, reading, prior, yaw=0., calibration_samples=None):
+        if not self.top_only:
+            return super()._pickup_center(reading, prior, yaw, calibration_samples)
+        loc = self.locator
+        rgb = reading["image"]["front"]
+        full = loc.tabletop_red_center(rgb, loc.intrinsics, loc.world_to_camera, prior, yaw)
+        if full is not None and np.linalg.norm(full-prior) <= .0015:
+            return full
+        # A jaw cuts into the contour. Only trust the original, clear
+        # location when visible edges still constrain both translation axes.
+        if not self.clear_start:
+            return full
+        pixels = loc._colored_pixels(rgb, "red")
+        if pixels is None or len(pixels) < 90:
+            return full
+        from scipy.spatial.transform import Rotation
+        corners = Rotation.from_euler("z", yaw).apply(loc.corners) + [*prior, 0]
+        uv = loc._project(corners, loc.intrinsics, loc.world_to_camera)
+        theta = np.arange(48)*np.pi/24
+        normals = np.stack([np.cos(theta), np.sin(theta)], axis=1)
+        residual = (pixels @ normals.T).max(0) + .45 - (uv @ normals.T).max(0)
+        good = abs(residual) <= 1.3
+        axes = normals[good]
+        if (residual.max() > 1.8 or len(axes) < 16
+                or np.linalg.eigvalsh(axes.T @ axes / len(axes))[0] < .16):
+            return full
+        delta = np.linalg.lstsq(axes, residual[good], rcond=None)[0]
+        if np.linalg.norm(delta) > .8:
+            return full
+        self._log("front_edges", count=int(good.sum()))
+        return prior.copy()
+
+    def _guarded_pickup(self, observe, red, yaw=0.):
+        if not self.top_only:
+            return (yield from super()._guarded_pickup(observe, red, yaw))
+        from track1.front_policy import CameraStack
+        self.pickup_yaw = yaw
+        return (yield from CameraStack._guarded_pickup(self, observe, red, yaw))
+
+    def _has_grip(self, joints):
+        if not self.top_only:
+            return super()._has_grip(joints)
+        lo, hi = self.profile["band"]
+        return (self.reading is not None and self.phase in ("close", "lift", "carry")
+                and lo <= joints[5] <= hi and self._width_stable(self.profile["width"], 1.1))
+
+    def _checked_lift(self, observe, lift, offset):
+        if not self.top_only:
+            return (yield from super()._checked_lift(observe, lift, offset))
+        for index, wp in enumerate(lift):
+            yield wp
+            if index not in (1, len(lift)-1):
+                continue
+            reading = observe()
+            q = reading["state"]["right_arm"]
+            if not self._has_grip(q):
+                return False
+            # Verify visible red pixels against the expected elevated cube.
+            loc = self.locator
+            pixels = loc._colored_pixels(reading["image"]["front"], "red")
+            if pixels is None or len(pixels) < 40:
+                return False
+            pose = self._tip_transform(q[:5]) @ offset
+            corners = (loc.corners-[0,0,.015]) @ pose[:3,:3].T + pose[:3,3]
+            hull = cv2.convexHull(loc._project(corners,loc.intrinsics,loc.world_to_camera).astype(np.float32))
+            mask = np.zeros((480,640), np.uint8)
+            cv2.fillConvexPoly(mask,np.rint(hull).astype(np.int32),1)
+            u,v = pixels.astype(int).T
+            if mask[v,u].mean() < .75:
+                return False
+        return True
 
     def _pan_target(self,obs,partial_green=False):
         from track1.stack_tracking import palm_center
@@ -313,6 +388,19 @@ class FieldStack(SelfCalStack):
         if task!='stack':
             raise ValueError("Stack field profile selected for another task")
         im=self.rectify['front'](rgb)
+        if self.top_only and cfg.get("offline_only") and cfg.get("front_dist") is not None:
+            # Simulate the lab's initial table registration. StationStack
+            # already receives this fit from the checked live launcher.
+            from track1.field_table import propose
+            try:
+                estimate, _ = propose(rgb, cfg)
+                loc = type(self.locator)(self.locator.intrinsics,
+                                         np.asarray(estimate["front_from_base"]))
+                self.locator, report = align_table(loc, im)
+                self._log("top_registered", **report)
+                return report
+            except (ValueError, cv2.error, np.linalg.LinAlgError):
+                pass
         try:
             self.locator,report=align_table(self.locator,im)
         except ValueError:

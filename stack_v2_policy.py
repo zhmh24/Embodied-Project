@@ -158,7 +158,8 @@ class DummyPolicy:
     def _observe(self):
         if self.reading is None:
             images = {view: rectify(self.images[view]).copy()
-                      for view, rectify in self.controller.rectify.items()}
+                      for view, rectify in self.controller.rectify.items()
+                      if view == "front" or not getattr(self.controller, "top_only", False)}
             if os.getenv("TRACK1_INTENT") == "1":
                 from track1.front_cube import recover_dim_rgb
                 images["front"] = recover_dim_rgb(images["front"])
@@ -237,7 +238,8 @@ class DummyPolicy:
             raise ValueError("Invalid normalized observation")
         station = self.station_fk is not None
         images = inputs.get("images") or {}
-        for view in ("front", "wrist"):
+        views = ("front",) if getattr(self.controller, "top_only", False) else ("front", "wrist")
+        for view in views:
             frame = images.get(view)
             if not isinstance(frame, np.ndarray) or frame.dtype != np.uint8 or frame.shape != (480, 640, 3):
                 if station:

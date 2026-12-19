@@ -124,6 +124,22 @@ class TestStation(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.p.configure("stack")
 
+    @patch.dict(os.environ, TRACK1_TOP_ONLY="1", TRACK1_INTENT="1")
+    def test_top_only_keeps_front_freshness_without_wrist(self):
+        obs = self.input()
+        rgb = np.zeros((480,640,3),np.uint8)
+        rgb[:,320:] = 128
+        obs["images"] = {"front": rgb}
+        for i in range(5):
+            rgb[0,0,0] = i
+            self.p.get_action(obs)
+        self.assertEqual(self.p.reason, "reacquire_targets")
+        self.assertEqual(set(self.p.controller.frame_gate.age), {"front"})
+        for _ in range(12):
+            self.p.get_action(obs)
+        self.assertEqual(self.p.reason, "invalid_or_frozen_view")
+        self.assertFalse(self.p.finished)
+
     def test_frame_loss_recovers_without_tape_or_blind_grip(self):
         obs = self.input()
         native = obs["state"]["right_arm"]

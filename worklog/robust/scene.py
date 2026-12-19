@@ -23,6 +23,11 @@ CV = np.array([[0, -1, 0], [0, 0, -1], [1, 0, 0]])
 
 
 def sample(seed, size, domain):
+    if domain == "offset":
+        params = sample(seed, size, "nominal")
+        params["front_mm"][:2] = [12., -9.]
+        params["front_deg"][0] = 2.
+        return params
     if domain not in ("nominal", "camera", "rotated", "mixed", "stress", "nudge"):
         raise ValueError(domain)
     rng = np.random.default_rng([1729, seed])

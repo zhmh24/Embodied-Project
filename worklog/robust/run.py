@@ -136,6 +136,8 @@ def setup(args, bus, adapter, view):
         if args.stack_mode == "feedback":
             cfg.update(cross_view=False, rigid_tracking=False, visual_feedback=True,
                        placement_feedback=True, auto_table=False)
+    if args.top_only:
+        os.environ["TRACK1_TOP_ONLY"] = "1"
     if args.intent:
         os.environ["TRACK1_INTENT"] = "1"
     if args.grasp_first:
@@ -329,6 +331,7 @@ def main():
     parser.add_argument("--auto", action="store_true")
     parser.add_argument("--feedback", action="store_true")
     parser.add_argument("--stack-mode", choices=("geometry", "feedback", "fusion"), default="geometry")
+    parser.add_argument("--top-only", action="store_true", help="Use overhead RGB and joint feedback only")
     parser.add_argument("--intent", action="store_true", help="Prioritize grasp and task direction")
     parser.add_argument("--wrist-crop", action="store_true", help="Mask left 240 columns of Stack wrist RGB")
     parser.add_argument("--dim", action="store_true", help="Scale front RGB to 38 percent")
@@ -337,6 +340,8 @@ def main():
     parser.add_argument("--rescue", action="store_true", help="Replan in the same simulated episode")
     parser.add_argument("--stack-demos", type=Path, help="Stack demonstration dataset for retry timing")
     args = parser.parse_args()
+    if args.top_only:
+        args.intent = True
     if args.wrist_crop and args.task != "stack":
         parser.error("--wrist-crop only applies to Stack")
     if args.intent and args.task == "stack":
