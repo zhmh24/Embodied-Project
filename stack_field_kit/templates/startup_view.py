@@ -87,4 +87,13 @@ def retry_center(locator, rgb, color):
     if pose is not None:
         return pose
     retry = ContrastLocator(locator.intrinsics,locator.world_to_camera)
-    return retry.locate_oriented(rgb,color,max_residual_px=3)
+    result = retry.locate_oriented(rgb,color,max_residual_px=3)
+    if result is not None:
+        return result
+    from track1.stack_field import exposure_mask
+    mask = exposure_mask(rgb, color)
+    if mask is None:
+        return None
+    adjusted = np.zeros_like(rgb)
+    adjusted[mask] = np.minimum(rgb[mask].astype(float)*2, 255).astype(np.uint8)
+    return locator.locate_oriented(adjusted, color, max_residual_px=3)

@@ -1,5 +1,6 @@
 """Opt-in field observation handling for the right-arm V2 Stack policy."""
 import zlib
+import os
 
 import cv2
 import numpy as np
@@ -21,6 +22,26 @@ def component(mask):
     return labels == 1 + np.argmax(boxes[1:, 4])
 
 
+def exposure_mask(rgb, color):
+    """Require agreement of two exposure adjustments on the same front frame."""
+    if os.getenv("TRACK1_RESCUE") != "1":
+        return None
+    channel = {"red": 0, "green": 1}[color]
+    main = rgb[:, :, channel].astype(np.int16)
+    other = np.max(np.delete(rgb, channel, axis=2), axis=2).astype(np.int16)
+    masks = []
+    for gain in (1.6, 2.0):
+        mask = component((main >= 38) & (gain*main > 72) &
+                         (main > 1.45*other) & (gain*(main-other) > 40))
+        if mask is None or not 100 <= mask.sum() <= 3500:
+            return None
+        masks.append(mask)
+    a, b = masks
+    if (a & b).sum() < .90*(a | b).sum():
+        return None
+    return a & b
+
+
 class FieldLocator(ConsoleLocator):
     @classmethod
     def _colored_pixels(cls, rgb, color):
@@ -39,6 +60,8 @@ class FieldLocator(ConsoleLocator):
         else:
             raise ValueError(color)
         mask=component(seed)
+        if mask is None:
+            mask = exposure_mask(rgb, color)
         if mask is None:
             return None
         # Never infer new edges from a white printed character.
